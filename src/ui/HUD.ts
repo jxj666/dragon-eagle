@@ -273,18 +273,6 @@ export class HUD {
   }
 
   // ---------- 血条系统 ----------
-  /** 注册旗帜血条 */
-  registerTowerLabel(tower: Tower): void {
-    this.addLabel(
-      tower.id,
-      () => tower.pos.clone().add(new THREE.Vector3(0, 2.5, 0)),
-      () => tower.hp,
-      () => tower.maxHp,
-      tower.team,
-      () => tower.inVision,
-    );
-  }
-
   /** 注册单位血条 */
   registerUnitLabel(unit: Unit): void {
     const y = unit.stats.model === 'tank' ? 1.15 : 1.25;

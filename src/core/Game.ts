@@ -1,4 +1,4 @@
-﻿// ============ 游戏主类：编排渲染、系统与输入 ============
+// ============ 游戏主类：编排渲染、系统与输入 ============
 
 import * as THREE from 'three';
 import { ARENA, getUnitDef, reloadUnitDefs } from '../config';
@@ -83,8 +83,6 @@ export class Game {
       },
     );
 
-    // 注册旗帜血条
-    for (const t of this.battle.towers) this.hud.registerTowerLabel(t);
 
     // 事件接线
     this.events.on('spend-elixir', (cost: number) => this.economy.spend(cost));
@@ -120,7 +118,6 @@ export class Game {
       this.economy.reset();
       this.ai.reset();
       this.hud.resetToIntro();
-      for (const t of this.battle.towers) this.hud.registerTowerLabel(t);
       this.started = true;
       this.paused = false;
       this.hud.hideIntroAndStart();
@@ -133,8 +130,6 @@ export class Game {
       this.economy.reset();
       this.ai.reset();
       this.hud.resetToIntro();
-      // 重建旗帜后重新注册血条
-      for (const t of this.battle.towers) this.hud.registerTowerLabel(t);
     });
 
     // 点击部署
