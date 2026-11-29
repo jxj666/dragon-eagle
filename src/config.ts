@@ -1,8 +1,7 @@
 // ============ 龙与鹰 · 全局配置 ============
 
 import {
-  loadEditorTables,
-  tableForTeam,
+  loadEditorTable,
   unitDefsFromTable,
   UnitDef,
 } from './data/EditorData';
@@ -45,16 +44,22 @@ export const BATTLE = {
 
 export const HAND_SIZE = 10;
 
-// ---------- 兵种数据库缓存（来自编辑器的两张表） ----------
-let cachedTables = loadEditorTables();
-let allyDefs: UnitDef[] = unitDefsFromTable(tableForTeam(cachedTables, 'ally'));
-let enemyDefs: UnitDef[] = unitDefsFromTable(tableForTeam(cachedTables, 'enemy'));
+// ---------- 兵种数据库缓存（来自编辑器的单表，按阵营行拆分） ----------
+let allyDefs: UnitDef[] = [];
+let enemyDefs: UnitDef[] = [];
+
+function refreshUnitDefs(): void {
+  const table = loadEditorTable();
+  const parsed = unitDefsFromTable(table);
+  allyDefs = parsed.ally;
+  enemyDefs = parsed.enemy;
+}
+
+refreshUnitDefs();
 
 /** 重新从 localStorage 读取兵种数据（编辑器关闭后调用） */
 export function reloadUnitDefs(): void {
-  cachedTables = loadEditorTables();
-  allyDefs = unitDefsFromTable(tableForTeam(cachedTables, 'ally'));
-  enemyDefs = unitDefsFromTable(tableForTeam(cachedTables, 'enemy'));
+  refreshUnitDefs();
 }
 
 /** 取某阵营的全部兵种 */

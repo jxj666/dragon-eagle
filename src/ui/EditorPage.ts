@@ -1,26 +1,27 @@
-// ============ 棋子参数编辑页面 ============
-// 全屏覆盖层：龙方 / 鹰方两张表，行列均可扩展。
-// 列 = 兵种棋子（+ 列），行 = 棋子属性（+ 行），单元格可直接编辑并自动保存。
+// ============ 棋子参数编辑页面（单表 + 阵营行） ============
+// 一张表：列 = 兵种棋子（+ 列），行 = 棋子属性（+ 行）。
+// 「阵营」行：0 = 龙方(ally)，1 = 鹰方(enemy)。单元格可直接编辑并自动保存。
 
 import { EventBus } from '../core/EventBus';
 import {
   EditorTable,
   escapeHtml,
-  exportTablesJson,
-  loadEditorTables,
-  saveEditorTables,
+  exportTableJson,
+  isTeamRow,
+  loadEditorTable,
+  saveEditorTable,
 } from '../data/EditorData';
 
 export class EditorPage {
   private root: HTMLElement;
   private events: EventBus;
-  private tables: EditorTable[];
+  private table: EditorTable;
   private el: HTMLElement;
 
   constructor(root: HTMLElement, events: EventBus) {
     this.root = root;
     this.events = events;
-    this.tables = loadEditorTables();
+    this.table = loadEditorTable();
 
     this.el = document.createElement('div');
     this.el.id = 'editor-overlay';
@@ -43,60 +44,59 @@ export class EditorPage {
   }
 
   private render(): void {
-    const tablesHtml = this.tables.map((t) => this.tableHtml(t)).join('');
     this.el.innerHTML = `
       <div class="editor-head">
         <div>
           <h1>⚙ 棋子参数数据库</h1>
-          <div class="hint">列 = 兵种棋子（点「+ 列」增加兵种）；行 = 棋子属性（点「+ 行」增加属性）；修改自动保存</div>
+          <div class="hint">列 = 兵种棋子（点「+ 列」增加兵种）；行 = 棋子属性（点「+ 行」增加属性）；「阵营」行：0 = 龙方，1 = 鹰方；修改自动保存</div>
         </div>
         <div class="editor-actions">
           <button class="editor-export" id="editor-export">⬇ 导出 JSON</button>
           <button class="editor-close" id="editor-close">关闭 ✕</button>
         </div>
       </div>
-      <div class="editor-tables">${tablesHtml}</div>
+      <div class="editor-tables single">${this.tableHtml()}</div>
       <div class="editor-save-tip">数据保存在本地浏览器（localStorage），刷新不丢失；「导出 JSON」可下载全部参数</div>
     `;
     this.bindEvents();
   }
 
-  private tableHtml(t: EditorTable): string {
-    // 列名可直接编辑
+  private tableHtml(): string {
+    const t = this.table;
     const head = t.columns
       .map(
         (c, ci) =>
-          `<th><input class="name-input" data-col-name="${t.id}" data-col-index="${ci}" value="${escapeHtml(c)}"></th>`,
+          `<th><input class="name-input" data-col-name="${ci}" value="${escapeHtml(c)}"></th>`,
       )
       .join('');
     const rowsHtml = t.rows
       .map((r, ri) => {
+        const isTeam = isTeamRow(r);
         const cellsHtml = t.columns
           .map((_c, ci) => {
             const v = t.cells[ri]?.[ci] ?? 0;
-            return `<td><input type="number" step="any" data-table="${t.id}" data-row="${ri}" data-col="${ci}" value="${v}"></td>`;
+            const extra = isTeam ? ' min="0" max="1"' : '';
+            return `<td><input type="number" step="any" data-cell="${ri},${ci}" value="${v}"${extra}></td>`;
           })
           .join('');
-        // 行名可直接编辑
-        return `<tr><th class="row-head"><input class="name-input" data-row-name="${t.id}" data-row-index="${ri}" value="${escapeHtml(r)}"></th>${cellsHtml}<td></td></tr>`;
+        const title = isTeam ? ' title="阵营行：0 龙方 / 1 鹰方"' : '';
+        return `<tr><th class="row-head"><input class="name-input" data-row-name="${ri}" value="${escapeHtml(r)}"${title}></th>${cellsHtml}<td></td></tr>`;
       })
       .join('');
-    const teamColor = t.team === 'ally' ? '#e63946' : '#3a86ff';
     return `
       <div class="editor-table-card">
-        <h2><span class="team-dot" style="background:${teamColor}"></span>${escapeHtml(t.name)}</h2>
         <table class="editor-table">
           <thead>
             <tr>
               <th>属性 \\ 兵种</th>
               ${head}
-              <th><button class="editor-add-btn" data-add-col="${t.id}">+ 列</button></th>
+              <th><button class="editor-add-btn" data-add-col>+ 列</button></th>
             </tr>
           </thead>
           <tbody>
             ${rowsHtml}
             <tr>
-              <th class="row-head"><button class="editor-add-btn" data-add-row="${t.id}">+ 行</button></th>
+              <th class="row-head"><button class="editor-add-btn" data-add-row>+ 行</button></th>
               <td colspan="${t.columns.length}"></td>
             </tr>
           </tbody>
@@ -108,9 +108,9 @@ export class EditorPage {
   private bindEvents(): void {
     this.el.querySelector('#editor-close')!.addEventListener('click', () => this.close());
 
-    // 导出 JSON：下载全部棋子参数
+    // 导出 JSON
     this.el.querySelector('#editor-export')!.addEventListener('click', () => {
-      const json = exportTablesJson(this.tables);
+      const json = exportTableJson(this.table);
       const blob = new Blob([json], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -121,51 +121,46 @@ export class EditorPage {
     });
 
     // 单元格编辑
-    this.el.querySelectorAll<HTMLInputElement>('input[data-table]').forEach((inp) => {
+    this.el.querySelectorAll<HTMLInputElement>('input[data-cell]').forEach((inp) => {
       inp.addEventListener('change', () => {
-        const t = this.tables.find((x) => x.id === inp.dataset.table);
-        if (!t) return;
-        const ri = Number(inp.dataset.row);
-        const ci = Number(inp.dataset.col);
-        if (t.cells[ri]) t.cells[ri][ci] = Number(inp.value) || 0;
-        saveEditorTables(this.tables);
+        const [ri, ci] = String(inp.dataset.cell).split(',').map(Number);
+        if (this.table.cells[ri]) this.table.cells[ri][ci] = Number(inp.value) || 0;
+        saveEditorTable(this.table);
       });
     });
 
     // 列名编辑（兵种名称）
     this.el.querySelectorAll<HTMLInputElement>('input[data-col-name]').forEach((inp) => {
       inp.addEventListener('change', () => {
-        const t = this.tables.find((x) => x.id === inp.dataset.colName);
-        if (!t) return;
-        const ci = Number(inp.dataset.colIndex);
+        const ci = Number(inp.dataset.colName);
         const name = inp.value.trim();
-        if (name) t.columns[ci] = name;
-        saveEditorTables(this.tables);
+        if (name) this.table.columns[ci] = name;
+        saveEditorTable(this.table);
       });
     });
 
     // 行名编辑（属性名称）
     this.el.querySelectorAll<HTMLInputElement>('input[data-row-name]').forEach((inp) => {
       inp.addEventListener('change', () => {
-        const t = this.tables.find((x) => x.id === inp.dataset.rowName);
-        if (!t) return;
-        const ri = Number(inp.dataset.rowIndex);
+        const ri = Number(inp.dataset.rowName);
         const name = inp.value.trim();
-        if (name) t.rows[ri] = name;
-        saveEditorTables(this.tables);
+        if (name) this.table.rows[ri] = name;
+        saveEditorTable(this.table);
       });
     });
 
-    // + 列：增加兵种棋子
+    // + 列：增加兵种棋子（默认阵营 0 = 龙方）
     this.el.querySelectorAll<HTMLButtonElement>('[data-add-col]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const t = this.tables.find((x) => x.id === btn.dataset.addCol);
-        if (!t) return;
         const name = window.prompt('新兵种（棋子）名称：');
         if (!name) return;
-        t.columns.push(name);
-        for (const row of t.cells) row.push(0);
-        saveEditorTables(this.tables);
+        this.table.columns.push(name);
+        const teamRow = this.table.rows.findIndex(isTeamRow);
+        const defaultTeam = 0;
+        this.table.cells.forEach((row, ri) => {
+          row.push(ri === teamRow ? defaultTeam : 0);
+        });
+        saveEditorTable(this.table);
         this.render();
       });
     });
@@ -173,13 +168,11 @@ export class EditorPage {
     // + 行：增加棋子属性
     this.el.querySelectorAll<HTMLButtonElement>('[data-add-row]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const t = this.tables.find((x) => x.id === btn.dataset.addRow);
-        if (!t) return;
         const name = window.prompt('新属性名称：');
         if (!name) return;
-        t.rows.push(name);
-        t.cells.push(new Array(t.columns.length).fill(0));
-        saveEditorTables(this.tables);
+        this.table.rows.push(name);
+        this.table.cells.push(new Array(this.table.columns.length).fill(0));
+        saveEditorTable(this.table);
         this.render();
       });
     });

@@ -1,4 +1,4 @@
-﻿/* ========== 龙与鹰 · 全局样式 ========== */
+/* ========== 龙与鹰 · 全局样式 ========== */
 * {
   margin: 0;
   padding: 0;
@@ -602,4 +602,9 @@ body {
 #btn-reroll.disabled {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+/* 单表模式：占满整行 */
+.editor-tables.single {
+  grid-template-columns: 1fr;
 }
