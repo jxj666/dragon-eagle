@@ -61,8 +61,10 @@ export class Unit {
   }
 
   setTarget(t: UnitTarget | null): void {
+    // 目标未变化时保持现有路径计时，避免每帧重复 BFS
+    const same = this.target !== null && t !== null && this.target.id === t.id && this.target.kind === t.kind;
     this.target = t;
-    this.repathTimer = 0;
+    if (!same) this.repathTimer = 0;
   }
 
   /** 单位到目标的格子距离（欧氏，按格中心） */

@@ -61,6 +61,8 @@ export class BattleSystem {
     this.events = events;
     this.fog = new FogLayer(scene, ARENA.width + 3, ARENA.depth + 3);
     this.buildArena();
+    // 开局即刷新视野/迷雾（开始对局前也能正确显示迷雾范围）
+    this.updateVisibility();
   }
 
   // ---------- 场景搭建 ----------
