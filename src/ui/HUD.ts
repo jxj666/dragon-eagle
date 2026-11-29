@@ -39,6 +39,7 @@ export class HUD {
   private scoreEls: { ally: HTMLElement; enemy: HTMLElement };
   private currentElixir = ELIXIR.start;
   private pauseOverlay: HTMLDivElement;
+  private gameOverOverlay!: HTMLDivElement;
   private introEl: HTMLElement;
   private labels = new Map<string, WorldLabel>();
   private rerollBtn!: HTMLButtonElement;
@@ -107,6 +108,12 @@ export class HUD {
       </div>
     `;
     this.root.appendChild(this.pauseOverlay);
+
+    // 游戏结束结算遮罩
+    this.gameOverOverlay = document.createElement('div');
+    this.gameOverOverlay.id = 'gameover-overlay';
+    this.gameOverOverlay.className = 'hidden';
+    this.root.appendChild(this.gameOverOverlay);
 
     // 暂停 / 恢复
     const pauseBtn = ctrl.querySelector('#btn-pause')!;
@@ -191,7 +198,7 @@ export class HUD {
         this.labels.delete(u.id);
       }
     });
-    this.events.on('game-over', (winner: string) => this.showToast(winner === 'ally' ? '🎉 胜利！' : '😢 失败…'));
+    this.events.on('game-over', (winner: string) => this.showGameOver(winner === 'ally'));
   }
 
   // ---------- 手牌 ----------
@@ -379,6 +386,35 @@ export class HUD {
   updateScore(ally: number, enemy: number): void {
     this.scoreEls.ally.textContent = String(ally);
     this.scoreEls.enemy.textContent = String(enemy);
+  }
+
+  /** 显示游戏结束结算界面 */
+  private showGameOver(win: boolean): void {
+    this.gameOverOverlay.innerHTML = `
+      <div class="gameover-box">
+        <h2>${win ? '🎉 胜利！' : '😢 失败…'}</h2>
+        <p>${win ? '你占领了全部旗帜，赢下了对局！' : '敌方占领了全部旗帜…'}</p>
+        <div class="gameover-actions">
+          <button id="btn-restart">🔄 再来一局</button>
+          <button id="btn-home">🏠 返回主界面</button>
+        </div>
+      </div>
+    `;
+    this.gameOverOverlay.classList.remove('hidden');
+    this.gameOverOverlay.querySelector('#btn-restart')!.addEventListener('click', () => {
+      this.gameOverOverlay.classList.add('hidden');
+      this.events.emit('game-restart', undefined);
+    });
+    this.gameOverOverlay.querySelector('#btn-home')!.addEventListener('click', () => {
+      this.gameOverOverlay.classList.add('hidden');
+      this.events.emit('game-exit', undefined);
+    });
+  }
+
+  /** 隐藏开始面板并直接开始（用于再来一局） */
+  hideIntroAndStart(): void {
+    if (this.introEl) this.introEl.classList.add('hidden');
+    this.events.emit('game-start', undefined);
   }
 
   /** 退出对局：回到开始界面并重置手牌 */

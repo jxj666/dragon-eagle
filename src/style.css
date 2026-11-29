@@ -668,3 +668,64 @@ body {
 .card.card-inf .card-name { color: #1b5e20; }
 .card.card-tank .card-name { color: #263238; }
 .card.card-veh .card-name { color: #4e342e; }
+/* 游戏结束结算界面 */
+#gameover-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(20, 30, 40, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  z-index: 20;
+}
+
+#gameover-overlay.hidden {
+  display: none;
+}
+
+.gameover-box {
+  background: rgba(30, 42, 62, 0.92);
+  border-radius: 22px;
+  padding: 36px 52px;
+  color: #fff;
+  text-align: center;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  backdrop-filter: blur(8px);
+}
+
+.gameover-box h2 {
+  font-size: 34px;
+  margin-bottom: 10px;
+}
+
+.gameover-box p {
+  font-size: 15px;
+  opacity: 0.85;
+  margin-bottom: 22px;
+}
+
+.gameover-actions {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+}
+
+.gameover-actions button {
+  background: linear-gradient(90deg, #06d6a0, #4cc9f0);
+  border: none;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 800;
+  padding: 12px 26px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.gameover-actions button:hover {
+  transform: scale(1.04);
+}
+
+#btn-home {
+  background: rgba(255, 255, 255, 0.15);
+}

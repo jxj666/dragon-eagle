@@ -114,6 +114,17 @@ export class Game {
     this.events.on('game-pause', (paused: boolean) => {
       this.paused = paused;
     });
+    this.events.on('game-restart', () => {
+      // 再来一局：重置战场并直接开始
+      this.battle.reset();
+      this.economy.reset();
+      this.ai.reset();
+      this.hud.resetToIntro();
+      for (const t of this.battle.towers) this.hud.registerTowerLabel(t);
+      this.started = true;
+      this.paused = false;
+      this.hud.hideIntroAndStart();
+    });
     this.events.on('game-exit', () => {
       // 退出：停止对局并重置
       this.started = false;
