@@ -1,0 +1,337 @@
+// ============ 战斗系统（格子制） ============
+// 管理单位、旗帜、弹道；处理格子占用、寻敌、攻击、占领与胜负判定。
+
+import * as THREE from 'three';
+import { Team, TEAM_COLORS, OCCUPY, UNIT_DEFS, UnitStats } from '../config';
+import { pieceDB } from '../data/PieceDatabase';
+import { Grid, GRID, Cell, cellCenter, worldToCell, walkable, neighborsOf, cellEqual } from '../core/Grid';
+import { Unit, UnitTarget } from '../entities/Unit';
+import { Tower } from '../entities/Tower';
+import { Projectile } from '../entities/Projectile';
+import {
+  buildFlag, buildSoldier, setFlagVisual,
+} from '../models/ModelFactory';
+import { EventBus } from '../core/EventBus';
+
+/** 塔的世界坐标（格子中心）：每方 1 主塔 + 6 副塔 */
+function towerCells(): Array<{ cell: Cell; king: boolean; team: Team }> {
+  // 交错网格奇数行右移 0.5：col 15 在奇数行 x=0（居中），偶数行 x=-0.5
+  const ally: Array<{ col: number; row: number; king: boolean }> = [
+    // 主塔（后方中央，col 15 row 1 → x=0 居中）
+    { col: 15, row: 1, king: true },
+    // 副塔前排（row 13 → z ≈ -4.5）：左中右
+    { col: 5, row: 13, king: false },
+    { col: 15, row: 13, king: false },
+    { col: 26, row: 13, king: false },
+    // 副塔后排（row 7 → z ≈ -10.5）：左中右（错开一列）
+    { col: 3, row: 7, king: false },
+    { col: 15, row: 7, king: false },
+    { col: 28, row: 7, king: false },
+  ];
+  const enemy = ally.map((t) => ({ col: t.col, row: GRID.rows - 1 - t.row, king: t.king }));
+  return [
+    ...ally.map((t) => ({ cell: { col: t.col, row: t.row }, king: t.king, team: 'ally' as Team })),
+    ...enemy.map((t) => ({ cell: { col: t.col, row: t.row }, king: t.king, team: 'enemy' as Team })),
+  ];
+}
+
+export class BattleSystem {
+  units: Unit[] = [];
+  towers: Tower[] = [];
+  projectiles: Projectile[] = [];
+  scene: THREE.Scene;
+  events: EventBus;
+  grid: Grid = new Grid();
+  private nextId = 1;
+  private towerCount: Record<Team, number> = { ally: 7, enemy: 7 };
+
+  constructor(scene: THREE.Scene, events: EventBus) {
+    this.scene = scene;
+    this.events = events;
+    this.buildArena();
+  }
+
+  // ---------- 场景搭建 ----------
+  private buildArena(): void {
+    for (const t of towerCells()) {
+      const mesh = buildFlag(TEAM_COLORS[t.team], t.king, t.team);
+      // 旗帜参数从数据库读取（可扩展维护）
+      const flagDef = pieceDB.get('building', t.king ? 'flag-king' : 'flag-small');
+      const hp = (flagDef?.hp as number) ?? (t.king ? 1400 : 900);
+      const dmg = (flagDef?.damage as number) ?? 0;
+      const range = (flagDef?.range as number) ?? 0;
+      const tower = new Tower(
+        `${t.team}-${t.king ? 'king' : 'tower'}-${t.cell.col}-${t.cell.row}`,
+        t.team,
+        t.cell,
+        mesh,
+        hp,
+        dmg,
+        range,
+        1.0,
+      );
+      this.towers.push(tower);
+      mesh.position.copy(tower.pos);
+      this.scene.add(mesh);
+      this.grid.occupy(t.cell, tower.id); // 旗帜占据格子
+    }
+  }
+
+  // ---------- 出兵 ----------
+  /** 部署单位：x/z 为世界坐标，自动换算为格子并做占用/己方 3 圈检查 */
+  deployUnit(unitId: string, team: Team, x: number, z: number): boolean {
+    const stats = UNIT_DEFS[unitId];
+    if (!stats) return false;
+    const cell = worldToCell(x, z);
+    return this.deployAt(unitId, team, cell);
+  }
+
+  /** 部署到指定格子 */
+  deployAt(unitId: string, team: Team, cell: Cell): boolean {
+    const stats = UNIT_DEFS[unitId];
+    if (!stats) return false;
+    // 只能在自己的棋（旗帜/单位）周围 3 圈内部署
+    if (!this.canDeployNearOwn(cell, team)) return false;
+    // 全场陆地可通行；占用检查（旗帜与单位都占格）
+    if (!walkable(cell, stats.flying)) return false;
+    if (this.grid.isOccupied(cell)) return false;
+
+    const mesh = this.buildUnitMesh(stats, team);
+    const unit = new Unit(`u${this.nextId++}`, team, stats, cell, mesh, this.grid);
+    this.grid.occupy(cell, unit.id);
+    mesh.position.copy(unit.pos);
+    this.scene.add(mesh);
+    this.units.push(unit);
+    return true;
+  }
+
+  /** 部署点是否在己方棋子（旗帜或单位）周围 3 圈（格距 ≤ 3）内 */
+  private canDeployNearOwn(cell: Cell, team: Team): boolean {
+    // 己方旗帜
+    for (const t of this.towers) {
+      if (t.alive() && t.team === team) {
+        if (this.cellDist(cell, t.cell) <= 3) return true;
+      }
+    }
+    // 己方单位
+    for (const u of this.units) {
+      if (u.alive() && u.team === team) {
+        if (this.cellDist(cell, u.cell) <= 3) return true;
+      }
+    }
+    return false;
+  }
+
+  private buildUnitMesh(stats: UnitStats, team: Team): THREE.Group {
+    // 当前仅保留小兵一种兵种
+    const g = buildSoldier(TEAM_COLORS[team]);
+    g.scale.setScalar(stats.scale);
+    return g;
+  }
+
+  // ---------- 更新 ----------
+  update(dt: number): void {
+    this.updateTowers(dt);
+    this.updateOccupations(dt);
+    this.updateTargets();
+    this.updateUnits(dt);
+    this.updateProjectiles(dt);
+    this.cleanupDead();
+  }
+
+  /**
+   * 占领判定：棋子站在旗帜邻近格且没有对手方棋子时推进占领。
+   * - 10s：旗面变灰
+   * - 20s：旗帜归占领方所有（变阵营色）
+   * - 占领期间出现对手方棋子 → 打断，计时归零
+   */
+  private updateOccupations(dt: number): void {
+    for (const tower of this.towers) {
+      if (!tower.alive()) continue;
+      // 旗帜邻近 6 格
+      const near = neighborsOf(tower.cell);
+      const adjacentUnits = this.units.filter(
+        (u) => u.alive() && near.some((n) => cellEqual(n, u.cell)),
+      );
+      // 防守方（旗帜阵营的棋子）与占领方（对手阵营的棋子）
+      const defenders = adjacentUnits.filter((u) => u.team === tower.team);
+      const attackers = adjacentUnits.filter((u) => u.team !== tower.team);
+
+      if (defenders.length === 0 && attackers.length > 0) {
+        // 无对手棋子：占领方推进
+        const attackerTeam = attackers[0].team;
+        if (tower.occupyTeam !== attackerTeam) {
+          tower.occupyTeam = attackerTeam;
+          tower.occupyProgress = 0;
+        }
+        tower.occupyProgress += dt;
+
+        // 10s：旗面变灰（占领中）
+        if (tower.occupyProgress >= OCCUPY.grayTime && tower.visualState !== 'gray') {
+          tower.visualState = 'gray';
+          setFlagVisual(tower.mesh, tower.team, true);
+        }
+
+        // 20s：占领完成，旗帜易主
+        if (tower.occupyProgress >= OCCUPY.totalTime) {
+          tower.team = attackerTeam;
+          tower.occupyTeam = null;
+          tower.occupyProgress = 0;
+          tower.visualState = 'own';
+          setFlagVisual(tower.mesh, attackerTeam, false);
+          this.events.emit('flag-captured', tower);
+          this.checkFlagVictory();
+        }
+      } else {
+        // 有对手方棋子（或邻近无人）：打断，计时重置
+        if (tower.occupyTeam !== null) {
+          tower.occupyTeam = null;
+          tower.occupyProgress = 0;
+        }
+        if (tower.visualState === 'gray') {
+          tower.visualState = 'own';
+          setFlagVisual(tower.mesh, tower.team, false);
+        }
+      }
+    }
+  }
+
+  /**
+   * 占领制胜利判定：某方占领全部旗帜（所有旗帜归同一方）即游戏结束。
+   */
+  private checkFlagVictory(): void {
+    const allyFlags = this.towers.filter((t) => t.alive() && t.team === 'ally').length;
+    const enemyFlags = this.towers.filter((t) => t.alive() && t.team === 'enemy').length;
+    if (allyFlags === 0 && enemyFlags > 0) {
+      this.events.emit('game-over', 'enemy');
+    } else if (enemyFlags === 0 && allyFlags > 0) {
+      this.events.emit('game-over', 'ally');
+    }
+  }
+
+  private updateTowers(dt: number): void {
+    // 旗帜为静态占领目标，不主动攻击；仅推进计时器
+    for (const tower of this.towers) {
+      if (!tower.alive()) continue;
+      tower.update(dt);
+    }
+  }
+
+  private cellDist(a: Cell, b: Cell): number {
+    const pa = cellCenter(a.col, a.row);
+    const pb = cellCenter(b.col, b.row);
+    return Math.sqrt((pa.x - pb.x) ** 2 + (pa.z - pb.z) ** 2);
+  }
+
+  /**
+   * 目标选择优先级（兵棋任务）：
+   * 1. 攻击范围内存在敌人 → 优先攻击最近的敌人（消灭附近敌人）
+   * 2. 攻击范围内没有敌人 → 前往最近的敌方旗帜，逐层占领
+   */
+  private updateTargets(): void {
+    for (const u of this.units) {
+      if (!u.alive()) continue;
+      const myRange = u.stats.range;
+
+      // 1. 攻击范围内最近的敌方单位（优先消灭附近敌人）
+      let bestEnemy: UnitTarget | null = null;
+      let bestEnemyD = Infinity;
+      for (const o of this.units) {
+        if (o === u || !o.alive() || o.team === u.team) continue;
+        const d = this.cellDist(u.cell, o.cell);
+        if (d <= myRange && d < bestEnemyD) {
+          bestEnemyD = d;
+          bestEnemy = this.toTarget(o);
+        }
+      }
+      if (bestEnemy) {
+        u.setTarget(bestEnemy);
+        continue;
+      }
+
+      // 2. 无敌人 → 最近的敌方旗帜（逐层占领）
+      let bestFlag: UnitTarget | null = null;
+      let bestFlagD = Infinity;
+      for (const t of this.towers) {
+        if (!t.alive() || t.team === u.team) continue;
+        const d = this.cellDist(u.cell, t.cell);
+        if (d < bestFlagD) {
+          bestFlagD = d;
+          bestFlag = this.toTarget(t);
+        }
+      }
+      u.setTarget(bestFlag);
+    }
+  }
+
+  private toTarget(o: Unit | Tower): UnitTarget {
+    if (o instanceof Unit) {
+      return {
+        id: o.id, kind: 'unit', team: o.team, hp: o.hp,
+        getCell: () => o.getCell(), alive: () => o.alive(),
+      };
+    }
+    return {
+      id: o.id, kind: 'building', team: o.team, hp: o.hp,
+      getCell: () => o.getCell(), alive: () => o.alive(),
+    };
+  }
+
+  private updateUnits(dt: number): void {
+    for (const u of this.units) {
+      if (!u.alive()) continue;
+      u.update(dt);
+      u.mesh.position.set(u.pos.x, 0, u.pos.z);
+      if (u.flying) u.mesh.position.y = 0.5 + Math.sin(performance.now() / 300) * 0.08;
+    }
+  }
+
+  private updateProjectiles(dt: number): void {
+    for (const p of this.projectiles) {
+      const done = p.update(dt);
+      if (done) this.applyHit(p);
+    }
+  }
+
+  private applyHit(p: Projectile): void {
+    const unit = this.units.find((u) => u.id === p.getTargetId());
+    const tower = this.towers.find((t) => t.id === p.getTargetId());
+    if (unit && unit.alive()) unit.hp -= p.applyDamage();
+    if (tower && tower.alive()) tower.hp -= p.applyDamage();
+    this.scene.remove(p.mesh!);
+    p.mesh = null;
+  }
+
+  private cleanupDead(): void {
+    // 死亡单位：释放格子
+    const deadUnits = this.units.filter((u) => !u.alive());
+    for (const u of deadUnits) {
+      this.grid.release(u.cell);
+      this.scene.remove(u.mesh);
+      this.events.emit('unit-dead', u);
+    }
+    this.units = this.units.filter((u) => u.alive());
+
+    // 被摧毁的建筑：释放格子（防御性代码，当前旗帜不被攻击）
+    const deadTowers = this.towers.filter((t) => !t.alive());
+    for (const t of deadTowers) {
+      if (!t.destroyed) {
+        t.destroy();
+        this.towerCount[t.team]--;
+        this.grid.release(t.cell);
+        this.events.emit('tower-destroyed', t);
+        if (this.towerCount[t.team] === 0) {
+          this.events.emit('game-over', t.team === 'ally' ? 'enemy' : 'ally');
+        }
+      }
+      this.scene.remove(t.mesh);
+    }
+    this.towers = this.towers.filter((t) => t.alive());
+
+    this.projectiles = this.projectiles.filter((p) => p.mesh !== null);
+  }
+
+  getTowerCount(team: Team): number {
+    return this.towerCount[team];
+  }
+}

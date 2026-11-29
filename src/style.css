@@ -1,0 +1,271 @@
+/* ========== 龙与鹰 · 全局样式 ========== */
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+  background: #a5d6a7;
+}
+
+#app {
+  position: relative;
+}
+
+#game-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+
+#game-canvas.deploying {
+  cursor: crosshair;
+}
+
+/* ========== HUD 布局 ========== */
+#hud {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  user-select: none;
+}
+
+.hud-panel {
+  pointer-events: auto;
+  position: absolute;
+}
+
+/* 顶部：比分 / 双方圣水 */
+#top-bar {
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  background: rgba(30, 42, 62, 0.72);
+  border-radius: 16px;
+  padding: 8px 18px;
+  color: #fff;
+  font-weight: 700;
+  backdrop-filter: blur(6px);
+}
+
+.team-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 110px;
+  justify-content: center;
+}
+
+.team-label .dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.team-label.ally .dot { background: #e63946; }
+.team-label.enemy .dot { background: #3a86ff; }
+
+.tower-score {
+  font-size: 18px;
+  letter-spacing: 1px;
+}
+
+/* 圣水条 */
+#elixir-wrap {
+  position: absolute;
+  bottom: 110px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(560px, 70vw);
+  pointer-events: none;
+}
+
+#elixir-bar {
+  height: 26px;
+  border-radius: 14px;
+  background: rgba(20, 28, 44, 0.75);
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  overflow: hidden;
+  position: relative;
+}
+
+#elixir-fill {
+  height: 100%;
+  width: 50%;
+  border-radius: 12px;
+  background: linear-gradient(90deg, #b5179e, #f72585);
+  transition: width 0.12s ease-out;
+}
+
+#elixir-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-weight: 800;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+  font-size: 14px;
+}
+
+/* 手牌 */
+#card-hand {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 10px;
+  pointer-events: auto;
+}
+
+.card {
+  width: 86px;
+  height: 108px;
+  border-radius: 12px;
+  background: linear-gradient(160deg, #ffd9a0, #c8a2ff);
+  border: 3px solid rgba(255, 255, 255, 0.6);
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.35);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px;
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+  position: relative;
+}
+
+.card:hover {
+  transform: translateY(-6px);
+}
+
+.card.selected {
+  border-color: #ffe066;
+  transform: translateY(-10px) scale(1.04);
+  box-shadow: 0 10px 22px rgba(255, 224, 102, 0.5);
+}
+
+.card.disabled {
+  filter: grayscale(0.75) brightness(0.7);
+  cursor: not-allowed;
+}
+
+.card .card-icon {
+  font-size: 34px;
+  line-height: 1;
+  margin-top: 8px;
+}
+
+.card .card-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: #3b2f4d;
+  text-align: center;
+}
+
+.card .card-cost {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #f72585, #b5179e);
+  color: #fff;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+}
+
+/* 提示 toast */
+#toast {
+  position: absolute;
+  top: 90px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(30, 42, 62, 0.85);
+  color: #fff;
+  padding: 8px 18px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 600;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+  pointer-events: none;
+}
+
+#toast.show {
+  opacity: 1;
+}
+
+/* 引导面板 */
+#intro-panel {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background: rgba(30, 42, 62, 0.88);
+  border-radius: 20px;
+  padding: 26px 34px;
+  color: #fff;
+  text-align: center;
+  max-width: 420px;
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  pointer-events: auto;
+}
+
+#intro-panel h1 {
+  font-size: 30px;
+  margin-bottom: 8px;
+  background: linear-gradient(90deg, #ffd166, #f72585);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+#intro-panel p {
+  font-size: 14px;
+  line-height: 1.7;
+  color: #d9e2f3;
+  margin-bottom: 18px;
+}
+
+#intro-panel button {
+  background: linear-gradient(90deg, #06d6a0, #4cc9f0);
+  border: none;
+  color: #fff;
+  font-size: 16px;
+  font-weight: 800;
+  padding: 12px 34px;
+  border-radius: 999px;
+  cursor: pointer;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
+  transition: transform 0.15s ease;
+}
+
+#intro-panel button:hover {
+  transform: scale(1.06);
+}
+
+.hidden {
+  display: none !important;
+}
