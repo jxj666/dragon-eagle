@@ -42,7 +42,7 @@ export const BATTLE = {
   maxChase: 10, // 棋子追击/攻击视野内目标的最大距离（格）
 };
 
-export const HAND_SIZE = 10;
+export const HAND_SIZE = 8;
 
 // ---------- 兵种数据库缓存（来自编辑器的单表，按阵营行拆分） ----------
 let allyDefs: UnitDef[] = [];

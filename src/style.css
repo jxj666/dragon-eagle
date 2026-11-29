@@ -238,6 +238,7 @@ body {
   backdrop-filter: blur(8px);
   border: 1px solid rgba(255, 255, 255, 0.25);
   pointer-events: auto;
+  z-index: 100; /* 开始对战弹窗置顶，位于所有遮罩之上 */
 }
 
 #intro-panel h1 {
