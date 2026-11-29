@@ -189,13 +189,15 @@ export function buildBush(): THREE.Group {
   return g;
 }
 
-// ---------- 地面（全场草地） ----------
+// ---------- 地面（全场草地，与背景同色） ----------
 export function buildGround(width: number, depth: number): THREE.Group {
   const g = new THREE.Group();
-  // 草地淡绿色背景
-  const ground = mesh(new THREE.PlaneGeometry(width, depth), mat(0xa5d6a7), 0, 0, 0);
+  // 与背景完全一致的淡绿：MeshBasicMaterial 不受光照影响，渲染色与背景 0xa5d6a7 相同
+  const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(width, depth),
+    new THREE.MeshBasicMaterial({ color: 0xa5d6a7 }),
+  );
   ground.rotation.x = -Math.PI / 2;
-  ground.receiveShadow = true;
   g.add(ground);
   return g;
 }
