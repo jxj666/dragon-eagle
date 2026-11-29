@@ -1,4 +1,4 @@
-// ============ 经济系统（圣水） ============
+﻿// ============ 经济系统（圣水） ============
 
 import { ELIXIR } from '../config';
 import { EventBus } from '../core/EventBus';
@@ -9,6 +9,11 @@ export class EconomySystem {
 
   constructor(events: EventBus) {
     this.events = events;
+  }
+
+  reset(): void {
+    this.elixir = ELIXIR.start;
+    this.events.emit('elixir-changed', this.elixir);
   }
 
   update(dt: number): void {

@@ -25,6 +25,8 @@ export class HUD {
   private onDeploy: (unitId: string, x: number, z: number) => boolean;
   private scoreEls: { ally: HTMLElement; enemy: HTMLElement };
   private currentElixir = ELIXIR.start;
+  private pauseOverlay: HTMLDivElement;
+  private introEl: HTMLElement;
 
   constructor(root: HTMLElement, events: EventBus, camera: THREE.PerspectiveCamera, onDeploy: (unitId: string, x: number, z: number) => boolean) {
     this.root = root;
@@ -58,6 +60,52 @@ export class HUD {
     this.elixirFill = elixirWrap.querySelector('#elixir-fill')!;
     this.elixirText = elixirWrap.querySelector('#elixir-text')!;
 
+    // 右上角控制栏（暂停/退出）
+    const ctrl = document.createElement('div');
+    ctrl.className = 'hud-panel';
+    ctrl.id = 'ctrl-bar';
+    ctrl.innerHTML = `
+      <button id="btn-pause" title="暂停">⏸ 暂停</button>
+      <button id="btn-exit" title="退出">✕ 退出</button>
+    `;
+    this.root.appendChild(ctrl);
+
+    // 暂停遮罩
+    this.pauseOverlay = document.createElement('div');
+    this.pauseOverlay.id = 'pause-overlay';
+    this.pauseOverlay.className = 'hidden';
+    this.pauseOverlay.innerHTML = `
+      <div class="pause-box">
+        <h2>⏸ 已暂停</h2>
+        <button id="btn-resume">继续对战</button>
+      </div>
+    `;
+    this.root.appendChild(this.pauseOverlay);
+
+    // 暂停 / 恢复
+    const pauseBtn = ctrl.querySelector('#btn-pause')!;
+    const resumeBtn = this.pauseOverlay.querySelector('#btn-resume')!;
+    const togglePause = () => {
+      const isPaused = !this.pauseOverlay.classList.contains('hidden');
+      if (isPaused) {
+        this.pauseOverlay.classList.add('hidden');
+        pauseBtn.textContent = '⏸ 暂停';
+        this.events.emit('game-pause', false);
+      } else {
+        this.pauseOverlay.classList.remove('hidden');
+        pauseBtn.textContent = '▶ 继续';
+        this.events.emit('game-pause', true);
+      }
+    };
+    pauseBtn.addEventListener('click', togglePause);
+    resumeBtn.addEventListener('click', togglePause);
+
+    // 退出：回主界面
+    ctrl.querySelector('#btn-exit')!.addEventListener('click', () => {
+      this.pauseOverlay.classList.add('hidden');
+      this.events.emit('game-exit', undefined);
+    });
+
     // 手牌
     const hand = document.createElement('div');
     hand.id = 'card-hand';
@@ -71,6 +119,7 @@ export class HUD {
     // 引导面板
     const intro = document.createElement('div');
     intro.id = 'intro-panel';
+    this.introEl = intro;
     intro.innerHTML = `
       <h1>🐉 龙与鹰 🦅</h1>
       <p>可爱 3D 兵棋对战 · 旗帜占领<br/>
@@ -192,6 +241,25 @@ export class HUD {
   updateScore(ally: number, enemy: number): void {
     this.scoreEls.ally.textContent = String(ally);
     this.scoreEls.enemy.textContent = String(enemy);
+  }
+
+  /** 退出对局：回到开始界面并重置手牌 */
+  resetToIntro(): void {
+    // 隐藏暂停遮罩
+    if (this.pauseOverlay) this.pauseOverlay.classList.add('hidden');
+    // 重置手牌
+    for (const cd of this.cards) cd.el.remove();
+    this.cards = [];
+    this.handQueue = [...DECK];
+    this.selected = null;
+    for (let i = 0; i < HAND_SIZE; i++) this.drawCard();
+    // 显示引导面板（开始按钮的绑定在构造时已建立）
+    if (this.introEl) {
+      this.introEl.classList.remove('hidden');
+    }
+    // 计分归位
+    this.updateScore(7, 7);
+    this.refreshCardStates();
   }
 
   private showToast(msg: string): void {

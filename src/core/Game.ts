@@ -1,4 +1,4 @@
-// ============ 游戏主类：编排渲染、系统与输入 ============
+﻿// ============ 游戏主类：编排渲染、系统与输入 ============
 
 import * as THREE from 'three';
 import { ARENA, UNIT_DEFS } from '../config';
@@ -22,6 +22,7 @@ export class Game {
   private ai: AISystem;
   private hud: HUD;
   private started = false;
+  private paused = false;
   private clock = new THREE.Clock();
 
   constructor(canvas: HTMLCanvasElement) {
@@ -106,6 +107,18 @@ export class Game {
     this.events.on('game-start', () => {
       this.started = true;
     });
+    this.events.on('game-pause', (paused: boolean) => {
+      this.paused = paused;
+    });
+    this.events.on('game-exit', () => {
+      // 退出：停止对局并重置
+      this.started = false;
+      this.paused = false;
+      this.battle.reset();
+      this.economy.reset();
+      this.ai.reset();
+      this.hud.resetToIntro();
+    });
 
     // 点击部署
     canvas.addEventListener('pointerdown', (e) => {
@@ -162,7 +175,7 @@ export class Game {
     const aspect = window.innerWidth / window.innerHeight;
     this.camera.update(aspect);
 
-    if (this.started) {
+    if (this.started && !this.paused) {
       this.economy.update(dt);
       this.ai.update(dt);
       this.battle.update(dt);

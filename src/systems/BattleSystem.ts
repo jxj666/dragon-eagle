@@ -1,4 +1,4 @@
-// ============ 战斗系统（格子制） ============
+﻿// ============ 战斗系统（格子制） ============
 // 管理单位、旗帜、弹道；处理格子占用、寻敌、攻击、占领与胜负判定。
 
 import * as THREE from 'three';
@@ -48,6 +48,22 @@ export class BattleSystem {
   constructor(scene: THREE.Scene, events: EventBus) {
     this.scene = scene;
     this.events = events;
+    this.buildArena();
+  }
+
+  /** 重置对局：清空单位/弹道并重建旗帜 */
+  reset(): void {
+    for (const u of this.units) this.scene.remove(u.mesh);
+    this.units = [];
+    for (const t of this.towers) this.scene.remove(t.mesh);
+    this.towers = [];
+    for (const p of this.projectiles) {
+      if (p.mesh) this.scene.remove(p.mesh);
+    }
+    this.projectiles = [];
+    this.grid = new Grid();
+    this.towerCount = { ally: 7, enemy: 7 };
+    this.nextId = 1;
     this.buildArena();
   }
 

@@ -1,4 +1,4 @@
-// ============ 敌方 AI 系统 ============
+﻿// ============ 敌方 AI 系统 ============
 // 简单的自动出牌：攒够圣水就在随机位置部署随机单位。
 // 圣水在部署成功后才扣除（由 Game 转发 ai-deploy-success 事件）。
 
@@ -18,6 +18,11 @@ export class AISystem {
     this.events.on('ai-deploy-success', (cost: number) => {
       this.aiElixir = Math.max(0, this.aiElixir - cost);
     });
+  }
+
+  reset(): void {
+    this.aiElixir = 4;
+    this.timer = 2;
   }
 
   update(dt: number): void {

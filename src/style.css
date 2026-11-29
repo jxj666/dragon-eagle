@@ -1,4 +1,4 @@
-/* ========== 龙与鹰 · 全局样式 ========== */
+﻿/* ========== 龙与鹰 · 全局样式 ========== */
 * {
   margin: 0;
   padding: 0;
@@ -264,6 +264,79 @@ body,
 
 #intro-panel button:hover {
   transform: scale(1.06);
+}
+
+/* 右上角控制栏 */
+#ctrl-bar {
+  top: 12px;
+  right: 14px;
+  display: flex;
+  gap: 8px;
+}
+
+#ctrl-bar button {
+  background: rgba(30, 42, 62, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 6px 14px;
+  border-radius: 999px;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  transition: background 0.15s ease;
+}
+
+#ctrl-bar button:hover {
+  background: rgba(30, 42, 62, 0.9);
+}
+
+#ctrl-bar #btn-exit:hover {
+  background: rgba(220, 60, 60, 0.9);
+}
+
+/* 暂停遮罩 */
+#pause-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(20, 30, 40, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  z-index: 10;
+}
+
+#pause-overlay.hidden {
+  display: none;
+}
+
+.pause-box {
+  background: rgba(30, 42, 62, 0.9);
+  border-radius: 20px;
+  padding: 30px 44px;
+  color: #fff;
+  text-align: center;
+}
+
+.pause-box h2 {
+  margin-bottom: 20px;
+  font-size: 26px;
+}
+
+.pause-box button {
+  background: linear-gradient(90deg, #06d6a0, #4cc9f0);
+  border: none;
+  color: #fff;
+  font-size: 16px;
+  font-weight: 800;
+  padding: 12px 30px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.pause-box button:hover {
+  transform: scale(1.05);
 }
 
 .hidden {
