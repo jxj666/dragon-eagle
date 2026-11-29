@@ -91,94 +91,174 @@ export function buildEagle(teamColor: number): THREE.Group {
   return g;
 }
 
-// ---------- 列兵（持枪，圆滚滚，以格子中心为对称轴） ----------
-// bodyColor：主体色（淡绿，与棋盘同色）；accentColor：阵营色点缀
+// ---------- 列兵（持枪士兵，以格子中心为对称轴） ----------
+// bodyColor：军装主体色（淡绿，与棋盘同色）；accentColor：阵营色点缀
 export function buildRifleman(bodyColor: number, accentColor: number): THREE.Group {
   const g = new THREE.Group();
-  const body = mesh(new THREE.SphereGeometry(0.32, 12, 10), mat(bodyColor), 0, 0.34, 0);
-  body.scale.set(1, 1.15, 0.85);
-  const head = mesh(new THREE.SphereGeometry(0.2, 12, 10), mat(0xffe0b2), 0, 0.72, 0);
-  const helmet = mesh(new THREE.SphereGeometry(0.23, 12, 10), mat(accentColor), 0, 0.79, -0.02);
-  helmet.scale.y = 0.72;
-  // 阵营色腰带环
-  const belt = mesh(new THREE.CylinderGeometry(0.335, 0.335, 0.09, 14), mat(accentColor), 0, 0.3, 0);
-  belt.scale.set(1, 1, 0.87);
-  // 左右护肩（阵营色小球）
-  const pauldronL = mesh(new THREE.SphereGeometry(0.085, 10, 8), mat(accentColor), -0.27, 0.56, 0);
-  const pauldronR = pauldronL.clone(); pauldronR.position.x = 0.27;
+  // 军装身体
+  const body = mesh(new THREE.SphereGeometry(0.3, 12, 10), mat(bodyColor), 0, 0.38, 0);
+  body.scale.set(1, 1.2, 0.85);
+  // 战术背心
+  const vest = mesh(new THREE.BoxGeometry(0.4, 0.24, 0.1), mat(0x6f8f6f), 0, 0.46, 0.22);
+  // 腰带（阵营色）
+  const belt = mesh(new THREE.CylinderGeometry(0.315, 0.315, 0.08, 14), mat(accentColor), 0, 0.3, 0);
+  // 头
+  const head = mesh(new THREE.SphereGeometry(0.17, 12, 10), mat(0xffe0b2), 0, 0.74, 0);
+  // 军用头盔 + 盔沿
+  const helmet = mesh(new THREE.SphereGeometry(0.2, 12, 10), mat(0x4f6f4f), 0, 0.8, -0.01);
+  helmet.scale.y = 0.75;
+  const brim = mesh(new THREE.CylinderGeometry(0.215, 0.225, 0.05, 12), mat(0x3f5f3f), 0, 0.74, 0.02);
+  // 护肩（阵营色）
+  const pauldronL = mesh(new THREE.SphereGeometry(0.08, 10, 8), mat(accentColor), -0.26, 0.58, 0);
+  const pauldronR = pauldronL.clone();
+  pauldronR.position.x = 0.26;
+  // 背包
+  const pack = mesh(new THREE.BoxGeometry(0.24, 0.3, 0.16), mat(0x5c7a5c), 0, 0.42, -0.28);
+  // 步枪（右侧斜持）：枪管 + 护木 + 弹匣 + 枪托
+  const rifle = new THREE.Group();
+  const barrel = mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.62, 8), mat(0x3d3d3d), 0, 0.18, 0);
+  const handguard = mesh(new THREE.BoxGeometry(0.05, 0.12, 0.05), mat(0x4a4e57), 0, 0.06, 0);
+  const mag = mesh(new THREE.BoxGeometry(0.045, 0.1, 0.04), mat(0x2b2b2b), 0, -0.05, 0.02);
+  mag.rotation.x = 0.15;
+  const stock = mesh(new THREE.BoxGeometry(0.06, 0.22, 0.045), mat(0x6b4f2a), 0, -0.24, 0);
+  rifle.add(barrel, handguard, mag, stock);
+  rifle.position.set(0.3, 0.5, 0.18);
+  rifle.rotation.set(0.35, 0, -0.25);
+  // 军靴
+  const feet = mesh(new THREE.SphereGeometry(0.065, 8, 6), mat(0x3d4a3d), -0.1, 0.03, 0);
+  const feet2 = feet.clone();
+  feet2.position.x = 0.1;
 
-  // 长枪（斜持）：枪杆 + 枪口
-  const gunGroup = new THREE.Group();
-  const barrel = mesh(new THREE.CylinderGeometry(0.025, 0.03, 1.0, 8), mat(0x5c4b3b), 0, 0, 0);
-  const muzzle = mesh(new THREE.CylinderGeometry(0.035, 0.045, 0.16, 8), mat(0x3d3d3d), 0, 0.58, 0);
-  const stock = mesh(new THREE.BoxGeometry(0.08, 0.3, 0.05), mat(0x6b4f2a), 0, -0.42, 0);
-  gunGroup.add(barrel, muzzle, stock);
-  // 斜挎在身体右侧：向右上倾斜
-  gunGroup.position.set(0.32, 0.52, 0.12);
-  gunGroup.rotation.z = -0.35;
-  gunGroup.rotation.x = 0.12;
-
-  const feet = mesh(new THREE.SphereGeometry(0.07, 8, 6), mat(0x8d99ae), -0.1, 0.03, 0);
-  const feet2 = feet.clone(); feet2.position.x = 0.1;
-
-  g.add(body, head, helmet, belt, pauldronL, pauldronR, gunGroup, feet, feet2);
-  eyes(g, 0.05, 0.74, 0.17, 0.08);
-  cheek(g, 0xff9e9e, 0.68, 0.15, 0.12, 0.03);
+  g.add(body, vest, belt, head, helmet, brim, pauldronL, pauldronR, pack, rifle, feet, feet2);
+  eyes(g, 0.05, 0.76, 0.15, 0.07);
   return g;
 }
 
-// ---------- 坦克（可爱低多边形） ----------
+// ---------- 主战坦克（履带 + 倾斜装甲 + 圆形炮塔 + 长炮管） ----------
 export function buildTank(bodyColor: number, accentColor: number): THREE.Group {
   const g = new THREE.Group();
 
-  // 履带（左右两条，深灰）
-  const trackMat = mat(0x4a4e57);
+  // 履带与负重轮
   for (const side of [-1, 1]) {
-    const track = mesh(new THREE.BoxGeometry(0.26, 0.24, 1.0), trackMat, side * 0.38, 0.14, 0);
+    const track = mesh(new THREE.BoxGeometry(0.2, 0.26, 1.15), mat(0x3a3d42), side * 0.36, 0.16, 0);
     g.add(track);
-    // 负重轮
-    for (const z of [-0.3, 0, 0.3]) {
-      const wheel = mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.28, 10), mat(0x6c7078), side * 0.38, 0.14, z);
+    for (const z of [-0.4, -0.13, 0.14, 0.41]) {
+      const wheel = mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.24, 10), mat(0x5a5f66), side * 0.36, 0.16, z);
+      wheel.rotation.z = Math.PI / 2;
+      g.add(wheel);
+    }
+    // 侧裙板
+    const skirt = mesh(new THREE.BoxGeometry(0.04, 0.16, 1.02), mat(0x6b7a6b), side * 0.47, 0.3, 0);
+    g.add(skirt);
+  }
+
+  // 车体装甲
+  const hull = mesh(new THREE.BoxGeometry(0.78, 0.3, 1.05), mat(bodyColor), 0, 0.4, 0);
+  g.add(hull);
+  // 前部倾斜装甲
+  const glacis = mesh(new THREE.BoxGeometry(0.76, 0.24, 0.4), mat(bodyColor), 0, 0.42, 0.6);
+  glacis.rotation.x = -0.5;
+  g.add(glacis);
+  // 发动机舱（后部）
+  const engine = mesh(new THREE.BoxGeometry(0.7, 0.16, 0.3), mat(0x8fa88f), 0, 0.52, -0.5);
+  g.add(engine);
+
+  // 圆形炮塔 + 座圈
+  const turret = mesh(new THREE.CylinderGeometry(0.3, 0.34, 0.22, 12), mat(bodyColor), 0, 0.66, -0.05);
+  g.add(turret);
+  const turretRing = mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.05, 12), mat(accentColor), 0, 0.56, -0.05);
+  g.add(turretRing);
+  // 炮盾
+  const mantlet = mesh(new THREE.BoxGeometry(0.26, 0.18, 0.2), mat(0x8fa88f), 0, 0.64, 0.3);
+  g.add(mantlet);
+
+  // 火炮
+  const gun = mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.95, 10), mat(0x3d3d3d), 0, 0.66, 0.72);
+  gun.rotation.x = Math.PI / 2;
+  g.add(gun);
+  const muzzle = mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.1, 10), mat(0x2b2b2b), 0, 0.66, 1.2);
+  muzzle.rotation.x = Math.PI / 2;
+  g.add(muzzle);
+
+  // 舱盖
+  const hatch = mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.04, 10), mat(0x8fa88f), 0.12, 0.79, -0.12);
+  g.add(hatch);
+
+  // 天线 + 阵营色小旗
+  const antenna = mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.5, 6), mat(0x343a40), -0.2, 1.0, -0.2);
+  g.add(antenna);
+  const flag = mesh(new THREE.BoxGeometry(0.16, 0.1, 0.02), mat(accentColor), -0.1, 1.17, -0.2);
+  g.add(flag);
+
+  // 车头大灯
+  const lampL = mesh(new THREE.SphereGeometry(0.04, 8, 6), mat(0xffe082), -0.25, 0.42, 0.78);
+  const lampR = lampL.clone();
+  lampR.position.x = 0.25;
+  g.add(lampL, lampR);
+
+  // 可爱眼睛（车体正面）
+  eyes(g, 0.045, 0.42, 0.7, 0.12);
+  return g;
+}
+
+// ---------- 步战车（修长车体 + 小炮塔 + 机关炮 + 载员舱） ----------
+export function buildIFV(bodyColor: number, accentColor: number): THREE.Group {
+  const g = new THREE.Group();
+
+  // 窄履带
+  for (const side of [-1, 1]) {
+    const track = mesh(new THREE.BoxGeometry(0.16, 0.22, 1.3), mat(0x3a3d42), side * 0.32, 0.14, 0);
+    g.add(track);
+    for (const z of [-0.45, -0.15, 0.15, 0.45]) {
+      const wheel = mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.2, 10), mat(0x5a5f66), side * 0.32, 0.14, z);
       wheel.rotation.z = Math.PI / 2;
       g.add(wheel);
     }
   }
 
-  // 车身（淡绿）
-  const hull = mesh(new THREE.BoxGeometry(0.9, 0.3, 1.0), mat(bodyColor), 0, 0.38, 0);
-  hull.geometry.translate(0, 0, 0);
+  // 修长车体
+  const hull = mesh(new THREE.BoxGeometry(0.6, 0.24, 1.25), mat(bodyColor), 0, 0.34, 0);
   g.add(hull);
-  // 车身后部（略高）
-  const rear = mesh(new THREE.BoxGeometry(0.9, 0.18, 0.35), mat(bodyColor), 0, 0.56, -0.32);
-  g.add(rear);
+  const glacis = mesh(new THREE.BoxGeometry(0.58, 0.2, 0.36), mat(bodyColor), 0, 0.36, 0.66);
+  glacis.rotation.x = -0.55;
+  g.add(glacis);
+  // 后部载员舱
+  const troop = mesh(new THREE.BoxGeometry(0.56, 0.18, 0.45), mat(0x8fa88f), 0, 0.52, -0.38);
+  g.add(troop);
 
-  // 炮塔（圆柱，淡绿 + 阵营色描边环）
-  const turret = mesh(new THREE.CylinderGeometry(0.3, 0.34, 0.24, 12), mat(bodyColor), 0, 0.66, 0.04);
+  // 小炮塔 + 座圈
+  const turret = mesh(new THREE.CylinderGeometry(0.17, 0.2, 0.16, 10), mat(bodyColor), 0, 0.52, 0.16);
   g.add(turret);
-  const turretRing = mesh(new THREE.CylinderGeometry(0.345, 0.345, 0.06, 12), mat(accentColor), 0, 0.55, 0.04);
-  g.add(turretRing);
+  const ring = mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.04, 10), mat(accentColor), 0, 0.45, 0.16);
+  g.add(ring);
 
-  // 炮管（朝前 +z）
-  const gun = mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.8, 10), mat(0x3d3d3d), 0, 0.66, 0.45);
+  // 机关炮（细长）
+  const gun = mesh(new THREE.CylinderGeometry(0.028, 0.032, 0.7, 8), mat(0x3d3d3d), 0, 0.52, 0.55);
   gun.rotation.x = Math.PI / 2;
   g.add(gun);
-  const muzzle = mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.1, 10), mat(0x2b2b2b), 0, 0.66, 0.88);
-  muzzle.rotation.x = Math.PI / 2;
-  g.add(muzzle);
 
-  // 阵营色小旗（天线）
-  const antenna = mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.5, 6), mat(0x343a40), -0.18, 0.95, -0.1);
+  // 侧面射击孔
+  for (const side of [-1, 1]) {
+    for (const z of [-0.1, 0.2]) {
+      const port = mesh(new THREE.BoxGeometry(0.03, 0.06, 0.08), mat(0x2b2b2b), side * 0.31, 0.36, z);
+      g.add(port);
+    }
+  }
+
+  // 天线 + 阵营色小旗
+  const antenna = mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.45, 6), mat(0x343a40), -0.16, 0.85, -0.5);
   g.add(antenna);
-  const flag = mesh(new THREE.BoxGeometry(0.18, 0.1, 0.02), mat(accentColor), -0.08, 1.12, -0.1);
+  const flag = mesh(new THREE.BoxGeometry(0.14, 0.09, 0.02), mat(accentColor), -0.07, 1.0, -0.5);
   g.add(flag);
 
-  // 大眼睛（可爱风格）
-  const eyeL = mesh(new THREE.SphereGeometry(0.075, 10, 8), mat(0xffffff), -0.13, 0.5, 0.42);
-  const eyeR = eyeL.clone(); eyeR.position.x = 0.13;
-  const pupilL = mesh(new THREE.SphereGeometry(0.04, 8, 6), mat(0x222222), -0.13, 0.5, 0.48);
-  const pupilR = pupilL.clone(); pupilR.position.x = 0.13;
-  g.add(eyeL, eyeR, pupilL, pupilR);
+  // 大灯
+  const lampL = mesh(new THREE.SphereGeometry(0.035, 8, 6), mat(0xffe082), -0.2, 0.36, 0.83);
+  const lampR = lampL.clone();
+  lampR.position.x = 0.2;
+  g.add(lampL, lampR);
 
+  // 可爱眼睛
+  eyes(g, 0.04, 0.36, 0.76, 0.1);
   return g;
 }
 

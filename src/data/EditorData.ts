@@ -25,7 +25,7 @@ export interface UnitDef {
   range: number; // 射程（格）
   attackSpeed: number; // 攻速：每秒攻击次数
   visionRange: number; // 视野（格）
-  model: 'rifleman' | 'tank';
+  model: 'rifleman' | 'tank' | 'ifv';
   scale: number;
   speed?: number; // 移动速度（格/秒）
   flying?: boolean;
@@ -159,13 +159,14 @@ function buildUnitDef(t: EditorTable, ci: number): UnitDef {
   const moveDir = moveRow >= 0 ? Number(t.cells[moveRow]?.[ci] ?? 0) : undefined;
 
   const colName = t.columns[ci] ?? '兵种';
-  const isArmor = /坦克|步战车|装甲车|tank/i.test(colName);
-  const isWheeled = /步战车|装甲车/i.test(colName);
+  const isTank = /坦克|tank/i.test(colName);
+  const isIFV = !isTank && /步战车|装甲车|战车/i.test(colName);
+  const isArmored = isTank || isIFV;
 
   return {
     id: colName,
     name: colName,
-    icon: isWheeled ? '🚙' : isArmor ? '🛡️' : '🔫',
+    icon: isTank ? '🛡️' : isIFV ? '🚙' : '🔫',
     cost: Math.max(0, v.cost ?? 1),
     hp: Math.max(1, v.hp ?? 10),
     damage: Math.max(0, v.damage ?? 1),
@@ -174,9 +175,9 @@ function buildUnitDef(t: EditorTable, ci: number): UnitDef {
     range: Math.max(0.5, v.range ?? 1.5),
     attackSpeed: Math.max(0.1, v.attackSpeed ?? 1),
     visionRange: Math.max(1, v.visionRange ?? 5),
-    model: isArmor ? 'tank' : 'rifleman',
-    scale: isWheeled ? 1.0 : isArmor ? 1.15 : 0.95,
-    speed: Math.max(0.2, v.speed ?? (isArmor ? 1.8 : 2.6)),
+    model: isTank ? 'tank' : isIFV ? 'ifv' : 'rifleman',
+    scale: isArmored ? 1.0 : 0.95,
+    speed: Math.max(0.2, v.speed ?? (isArmored ? 1.8 : 2.6)),
     flying: false,
     moveDir,
   };

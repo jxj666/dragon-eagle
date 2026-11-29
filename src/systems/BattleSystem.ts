@@ -15,7 +15,7 @@ import { Tower } from '../entities/Tower';
 import { Projectile } from '../entities/Projectile';
 import { FogLayer } from '../entities/FogLayer';
 import {
-  buildFlag, buildRifleman, buildTank, setFlagVisual,
+  buildFlag, buildIFV, buildRifleman, buildTank, setFlagVisual,
 } from '../models/ModelFactory';
 import { EventBus } from '../core/EventBus';
 
@@ -140,7 +140,9 @@ export class BattleSystem {
     const g =
       stats.model === 'tank'
         ? buildTank(0xa5d6a7, TEAM_COLORS[team])
-        : buildRifleman(0xa5d6a7, TEAM_COLORS[team]);
+        : stats.model === 'ifv'
+          ? buildIFV(0xa5d6a7, TEAM_COLORS[team])
+          : buildRifleman(0xa5d6a7, TEAM_COLORS[team]);
     g.scale.setScalar(stats.scale);
     return g;
   }
