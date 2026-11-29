@@ -317,8 +317,17 @@ export class BattleSystem {
       }
 
       // 3. 最近的敌方旗帜（含正在被占领的敌方灰旗）
+      //    按「移动」属性偏好选择左侧(0) / 右侧(1) 的旗帜；该侧无旗时回退全局最近
+      const wantSide = u.stats.moveDir;
+      const sideOk = (t: Tower): boolean => {
+        if (wantSide !== 0 && wantSide !== 1) return true;
+        const x = cellCenter(t.cell.col, t.cell.row).x;
+        return wantSide === 0 ? x < 0 : x > 0;
+      };
       let nearestFlag: UnitTarget | null = null;
       let nearestD = Infinity;
+      let sideFlag: UnitTarget | null = null;
+      let sideD = Infinity;
       for (const t of this.towers) {
         if (!t.alive() || t.team === u.team) continue;
         const d = this.cellDist(u.cell, t.cell);
@@ -326,8 +335,12 @@ export class BattleSystem {
           nearestD = d;
           nearestFlag = this.toTarget(t);
         }
+        if (sideOk(t) && d < sideD) {
+          sideD = d;
+          sideFlag = this.toTarget(t);
+        }
       }
-      u.setTarget(nearestFlag);
+      u.setTarget(sideFlag ?? nearestFlag);
     }
   }
 

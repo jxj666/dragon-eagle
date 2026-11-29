@@ -608,3 +608,18 @@ body {
 .editor-tables.single {
   grid-template-columns: 1fr;
 }
+
+/* 编辑器下拉选择 */
+.editor-table select {
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #fff;
+  border-radius: 6px;
+  padding: 3px 6px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.editor-table select:focus {
+  outline: 1px solid #7ee0a1;
+}

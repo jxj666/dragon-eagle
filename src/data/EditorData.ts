@@ -29,6 +29,7 @@ export interface UnitDef {
   scale: number;
   speed?: number; // 移动速度（格/秒），默认按模型赋值
   flying?: boolean;
+  moveDir?: number; // 移动方向偏好：0 = 左，1 = 右
 }
 
 const STORAGE_KEY = 'long-eagle-editor-v1';
@@ -40,11 +41,19 @@ export function isTeamRow(name: string): boolean {
   return TEAM_ROW_NAMES.includes(String(name).trim());
 }
 
-/** 默认单表：4 个兵种列（龙方列兵/坦克、鹰方列兵/坦克），含阵营行 */
+/** 移动方向行的名称（左 / 右） */
+const MOVE_ROW_NAMES = ['移动', '移动方向', '方向', 'move'];
+
+export function isMoveRow(name: string): boolean {
+  return MOVE_ROW_NAMES.includes(String(name).trim());
+}
+
+/** 默认单表：阵营行在第一行；4 个兵种列；含移动方向行 */
 export function defaultEditorTable(): EditorTable {
-  const rows = ['生命', '攻击', '装甲', '射程', '攻速', '费用', '破甲', '视野', '阵营'];
+  const rows = ['阵营', '生命', '攻击', '装甲', '射程', '攻速', '费用', '破甲', '视野', '移动'];
   const columns = ['龙方列兵', '龙方坦克', '鹰方列兵', '鹰方坦克'];
   const values: Record<string, number[]> = {
+    阵营: [0, 0, 1, 1],
     生命: [10, 50, 10, 50],
     攻击: [3, 9, 3, 9],
     装甲: [0, 10, 0, 10],
@@ -53,9 +62,25 @@ export function defaultEditorTable(): EditorTable {
     费用: [1, 5, 1, 5],
     破甲: [0, 11, 0, 11],
     视野: [5, 5, 5, 5],
-    阵营: [0, 0, 1, 1],
+    移动: [0, 0, 1, 1],
   };
   return { columns, rows, cells: rows.map((r) => [...values[r]]) };
+}
+
+/** 规范化单表：阵营行置于第一行，并确保存在移动行 */
+export function normalizeTable(t: EditorTable): EditorTable {
+  const teamIdx = t.rows.findIndex(isTeamRow);
+  if (teamIdx > 0) {
+    const row = t.rows.splice(teamIdx, 1)[0];
+    const cells = t.cells.splice(teamIdx, 1)[0];
+    t.rows.unshift(row);
+    t.cells.unshift(cells);
+  }
+  if (!t.rows.some(isMoveRow)) {
+    t.rows.push('移动');
+    t.cells.push(new Array(t.columns.length).fill(0));
+  }
+  return t;
 }
 
 /** 读取本地保存的单表；旧版双表会自动迁移；损坏时回退默认值 */
@@ -70,7 +95,7 @@ export function loadEditorTable(): EditorTable {
         saveEditorTable(migrated);
         return migrated;
       }
-      if (isValidTable(parsed)) return parsed;
+      if (isValidTable(parsed)) return normalizeTable(parsed);
     }
   } catch {
     /* 解析失败回退默认 */
@@ -126,7 +151,7 @@ function migrateLegacy(legacy: Array<{ columns: string[]; rows: string[]; cells:
       return r >= 0 ? Number(src.table.cells[r]?.[src.ci] ?? 0) : 0;
     }),
   );
-  return { columns, rows, cells };
+  return normalizeTable({ columns, rows, cells });
 }
 
 /** 属性行名 -> 兵种字段（支持常见别名，不含阵营） */
@@ -170,6 +195,10 @@ function buildUnitDef(t: EditorTable, ci: number): UnitDef {
       v[key] = Number.isFinite(num) ? num : 0;
     }
   });
+  // 移动方向行：0 = 左，1 = 右
+  const moveRow = t.rows.findIndex(isMoveRow);
+  const moveDir = moveRow >= 0 ? Number(t.cells[moveRow]?.[ci] ?? 0) : undefined;
+
   const colName = t.columns[ci] ?? '兵种';
   const isTank = /坦克|tank/i.test(colName);
   return {
@@ -188,6 +217,7 @@ function buildUnitDef(t: EditorTable, ci: number): UnitDef {
     scale: isTank ? 1.15 : 0.95,
     speed: isTank ? 1.8 : 2.6,
     flying: false,
+    moveDir,
   };
 }
 

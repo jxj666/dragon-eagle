@@ -7,6 +7,7 @@ import {
   EditorTable,
   escapeHtml,
   exportTableJson,
+  isMoveRow,
   isTeamRow,
   loadEditorTable,
   saveEditorTable,
@@ -48,7 +49,7 @@ export class EditorPage {
       <div class="editor-head">
         <div>
           <h1>⚙ 棋子参数数据库</h1>
-          <div class="hint">列 = 兵种棋子（点「+ 列」增加兵种）；行 = 棋子属性（点「+ 行」增加属性）；「阵营」行：0 = 龙方，1 = 鹰方；修改自动保存</div>
+          <div class="hint">列 = 兵种棋子（点「+ 列」增加兵种）；行 = 棋子属性（点「+ 行」增加属性）；第一行「阵营」选择 龙 / 鹰，「移动」行选择 左 / 右；修改自动保存</div>
         </div>
         <div class="editor-actions">
           <button class="editor-export" id="editor-export">⬇ 导出 JSON</button>
@@ -72,14 +73,20 @@ export class EditorPage {
     const rowsHtml = t.rows
       .map((r, ri) => {
         const isTeam = isTeamRow(r);
+        const isMove = isMoveRow(r);
         const cellsHtml = t.columns
           .map((_c, ci) => {
             const v = t.cells[ri]?.[ci] ?? 0;
-            const extra = isTeam ? ' min="0" max="1"' : '';
-            return `<td><input type="number" step="any" data-cell="${ri},${ci}" value="${v}"${extra}></td>`;
+            if (isTeam) {
+              return `<td><select data-cell="${ri},${ci}"><option value="0"${v === 0 ? ' selected' : ''}>龙</option><option value="1"${v === 1 ? ' selected' : ''}>鹰</option></select></td>`;
+            }
+            if (isMove) {
+              return `<td><select data-cell="${ri},${ci}"><option value="0"${v === 0 ? ' selected' : ''}>左</option><option value="1"${v === 1 ? ' selected' : ''}>右</option></select></td>`;
+            }
+            return `<td><input type="number" step="any" data-cell="${ri},${ci}" value="${v}"></td>`;
           })
           .join('');
-        const title = isTeam ? ' title="阵营行：0 龙方 / 1 鹰方"' : '';
+        const title = isTeam ? ' title="阵营：龙 / 鹰"' : isMove ? ' title="移动方向：左 / 右"' : '';
         return `<tr><th class="row-head"><input class="name-input" data-row-name="${ri}" value="${escapeHtml(r)}"${title}></th>${cellsHtml}<td></td></tr>`;
       })
       .join('');
@@ -120,11 +127,11 @@ export class EditorPage {
       URL.revokeObjectURL(url);
     });
 
-    // 单元格编辑
-    this.el.querySelectorAll<HTMLInputElement>('input[data-cell]').forEach((inp) => {
-      inp.addEventListener('change', () => {
-        const [ri, ci] = String(inp.dataset.cell).split(',').map(Number);
-        if (this.table.cells[ri]) this.table.cells[ri][ci] = Number(inp.value) || 0;
+    // 单元格编辑（数字输入 + 下拉选择）
+    this.el.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-cell]').forEach((el) => {
+      el.addEventListener('change', () => {
+        const [ri, ci] = String(el.dataset.cell).split(',').map(Number);
+        if (this.table.cells[ri]) this.table.cells[ri][ci] = Number(el.value) || 0;
         saveEditorTable(this.table);
       });
     });
