@@ -472,6 +472,34 @@ body {
   outline: 1px solid #7ee0a1;
 }
 
+/* 行名/列名可直接编辑的输入框 */
+.editor-table input.name-input {
+  width: 100%;
+  min-width: 84px;
+  background: transparent;
+  border: 1px dashed transparent;
+  color: #fff;
+  font-weight: 700;
+  font-size: 13px;
+  text-align: center;
+  border-radius: 6px;
+  padding: 2px 4px;
+}
+
+.editor-table input.name-input:hover {
+  border-color: rgba(126, 224, 161, 0.55);
+}
+
+.editor-table input.name-input:focus {
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid #7ee0a1;
+  outline: none;
+}
+
+.editor-table th.row-head input.name-input {
+  text-align: left;
+}
+
 .editor-add-btn {
   background: rgba(126, 224, 161, 0.18);
   border: 1px dashed rgba(126, 224, 161, 0.7);

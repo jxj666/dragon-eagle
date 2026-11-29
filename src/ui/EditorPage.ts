@@ -57,8 +57,12 @@ export class EditorPage {
   }
 
   private tableHtml(t: EditorTable): string {
+    // 列名可直接编辑
     const head = t.columns
-      .map((c) => `<th>${escapeHtml(c)}</th>`)
+      .map(
+        (c, ci) =>
+          `<th><input class="name-input" data-col-name="${t.id}" data-col-index="${ci}" value="${escapeHtml(c)}"></th>`,
+      )
       .join('');
     const rowsHtml = t.rows
       .map((r, ri) => {
@@ -68,7 +72,8 @@ export class EditorPage {
             return `<td><input type="number" step="any" data-table="${t.id}" data-row="${ri}" data-col="${ci}" value="${v}"></td>`;
           })
           .join('');
-        return `<tr><th class="row-head">${escapeHtml(r)}</th>${cellsHtml}<td></td></tr>`;
+        // 行名可直接编辑
+        return `<tr><th class="row-head"><input class="name-input" data-row-name="${t.id}" data-row-index="${ri}" value="${escapeHtml(r)}"></th>${cellsHtml}<td></td></tr>`;
       })
       .join('');
     const teamColor = t.team === 'ally' ? '#e63946' : '#3a86ff';
@@ -106,6 +111,30 @@ export class EditorPage {
         const ri = Number(inp.dataset.row);
         const ci = Number(inp.dataset.col);
         if (t.cells[ri]) t.cells[ri][ci] = Number(inp.value) || 0;
+        saveEditorTables(this.tables);
+      });
+    });
+
+    // 列名编辑（兵种名称）
+    this.el.querySelectorAll<HTMLInputElement>('input[data-col-name]').forEach((inp) => {
+      inp.addEventListener('change', () => {
+        const t = this.tables.find((x) => x.id === inp.dataset.colName);
+        if (!t) return;
+        const ci = Number(inp.dataset.colIndex);
+        const name = inp.value.trim();
+        if (name) t.columns[ci] = name;
+        saveEditorTables(this.tables);
+      });
+    });
+
+    // 行名编辑（属性名称）
+    this.el.querySelectorAll<HTMLInputElement>('input[data-row-name]').forEach((inp) => {
+      inp.addEventListener('change', () => {
+        const t = this.tables.find((x) => x.id === inp.dataset.rowName);
+        if (!t) return;
+        const ri = Number(inp.dataset.rowIndex);
+        const name = inp.value.trim();
+        if (name) t.rows[ri] = name;
         saveEditorTables(this.tables);
       });
     });
