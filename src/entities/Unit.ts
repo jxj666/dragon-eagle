@@ -137,6 +137,9 @@ export class Unit {
       return;
     }
 
+    // 正面朝向行进方向（在切换格子前计算，基于当前格 -> 目标格）
+    this.lookAt(next);
+
     // 开始走这一格：立即切换占用
     this.grid.release(this.cell);
     this.grid.occupy(next, this.id);
