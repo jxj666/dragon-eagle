@@ -281,7 +281,7 @@ export class BattleSystem {
       if (!u.alive()) continue;
       const set = u.team === 'ally' ? this.visibleAlly : this.visibleEnemy;
 
-      // 1. 视野内的敌方单位
+      // 1. 视野内的敌方单位（优先消灭附近敌人）
       let bestEnemy: UnitTarget | null = null;
       let bestEnemyD = Infinity;
       for (const o of this.units) {
@@ -298,24 +298,36 @@ export class BattleSystem {
         continue;
       }
 
-      // 2/3. 敌方旗帜：优先视野内，其次最近
-      let bestVisibleFlag: UnitTarget | null = null;
-      let bestVisibleD = Infinity;
+      // 2. 灰旗夺回：己方旗帜正在被敌方占领 → 前往最近的这面
+      let rescue: UnitTarget | null = null;
+      let rescueD = Infinity;
+      for (const t of this.towers) {
+        if (!t.alive() || t.team !== u.team) continue;
+        if (t.occupyTeam && t.occupyTeam !== u.team) {
+          const d = this.cellDist(u.cell, t.cell);
+          if (d < rescueD) {
+            rescueD = d;
+            rescue = this.toTarget(t);
+          }
+        }
+      }
+      if (rescue) {
+        u.setTarget(rescue);
+        continue;
+      }
+
+      // 3. 最近的敌方旗帜（含正在被占领的敌方灰旗）
       let nearestFlag: UnitTarget | null = null;
       let nearestD = Infinity;
       for (const t of this.towers) {
         if (!t.alive() || t.team === u.team) continue;
         const d = this.cellDist(u.cell, t.cell);
-        if (set.has(cellKey(t.cell)) && d <= BATTLE.maxChase && d < bestVisibleD) {
-          bestVisibleD = d;
-          bestVisibleFlag = this.toTarget(t);
-        }
         if (d < nearestD) {
           nearestD = d;
           nearestFlag = this.toTarget(t);
         }
       }
-      u.setTarget(bestVisibleFlag ?? nearestFlag);
+      u.setTarget(nearestFlag);
     }
   }
 

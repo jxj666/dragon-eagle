@@ -82,13 +82,21 @@ export class Unit {
     // 目标失效
     if (this.target && !this.target.alive()) this.target = null;
 
-    if (!this.target) return;
+    if (!this.target) {
+      // 无目标也推进移动动画，避免卡在两格之间
+      this.tryMove(dt);
+      return;
+    }
 
     const dist = this.distToTarget(this.target);
+    // 注意：移动开始后逻辑格已切到下一格，但视觉动画可能未完成。
+    // 必须等动画走完（moveTimer <= 0）才算真正到达，否则会视觉停在半路。
+    const moving = this.moveTimer > 0;
+    const inRange = this.target.kind === 'unit' ? dist <= this.stats.range : dist <= 1.5;
 
-    if (this.target.kind === 'unit') {
-      // 敌军单位：射程内攻击（破甲 >= 装甲才能造成全额伤害，否则 1 点）
-      if (dist <= this.stats.range) {
+    if (inRange && !moving) {
+      if (this.target.kind === 'unit') {
+        // 敌军单位：射程内攻击（破甲 >= 装甲才能造成全额伤害，否则 1 点）
         if (this.attackTimer <= 0) {
           const armor = this.target.armor ?? 0;
           const dealt = this.stats.armorPen >= armor ? this.stats.damage : 1;
@@ -96,15 +104,9 @@ export class Unit {
           // 攻速单位：每秒攻击次数 → 冷却 = 1/攻速 秒
           this.attackTimer = 1 / Math.max(0.1, this.stats.attackSpeed);
         }
-        this.lookAt(this.target.getCell());
-        return;
       }
-    } else {
-      // 旗帜：必须走到邻格（1 圈）才停下占领，而不是停在射程边缘
-      if (dist <= 1.5) {
-        this.lookAt(this.target.getCell());
-        return;
-      }
+      this.lookAt(this.target.getCell());
+      return;
     }
 
     this.tryMove(dt);
