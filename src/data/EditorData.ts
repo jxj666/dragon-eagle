@@ -165,7 +165,7 @@ function buildUnitDef(t: EditorTable, ci: number): UnitDef {
   return {
     id: colName,
     name: colName,
-    icon: isArmor ? '🛡️' : '🔫',
+    icon: isWheeled ? '🚙' : isArmor ? '🛡️' : '🔫',
     cost: Math.max(0, v.cost ?? 1),
     hp: Math.max(1, v.hp ?? 10),
     damage: Math.max(0, v.damage ?? 1),

@@ -652,3 +652,19 @@ body {
   width: auto;
   min-width: 56px;
 }
+/* 卡牌按兵种类型配色 */
+.card.card-inf {
+  background: linear-gradient(160deg, #d7f5d3, #7bc96f);
+}
+
+.card.card-tank {
+  background: linear-gradient(160deg, #d9e2e8, #7f95a5);
+}
+
+.card.card-veh {
+  background: linear-gradient(160deg, #ffe6c2, #e8a24a);
+}
+
+.card.card-inf .card-name { color: #1b5e20; }
+.card.card-tank .card-name { color: #263238; }
+.card.card-veh .card-name { color: #4e342e; }

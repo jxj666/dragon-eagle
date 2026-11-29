@@ -78,9 +78,8 @@ export class Game {
         if (!this.started) return false;
         const cost = this.getUnitCost(unitId);
         if (!this.economy.canSpend(cost)) return false;
-        const ok = this.battle.deployUnit(unitId, 'ally', x, z);
-        if (ok) this.economy.spend(cost);
-        return ok;
+        // 仅负责部署校验与出兵；扣费由 HUD 的 spend-elixir 事件统一处理（避免重复扣费）
+        return this.battle.deployUnit(unitId, 'ally', x, z);
       },
     );
 

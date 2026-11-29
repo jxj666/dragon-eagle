@@ -206,13 +206,20 @@ export class HUD {
     this.refreshCardStates();
   }
 
+  /** 根据兵种名称返回卡牌样式类 */
+  private cardStyleClass(name: string): string {
+    if (/坦克/.test(name)) return 'card-tank';
+    if (/步战车|装甲车|战车/.test(name)) return 'card-veh';
+    return 'card-inf';
+  }
+
   private drawCard(): void {
     const defs = this.deck.length > 0 ? this.deck : getUnitDefs('ally');
     if (defs.length === 0) return;
     const def = defs[this.cardCursor % defs.length];
     this.cardCursor++;
     const card = document.createElement('div');
-    card.className = 'card';
+    card.className = 'card ' + this.cardStyleClass(def.id);
     card.innerHTML = `
       <div class="card-cost">${def.cost}</div>
       <div class="card-icon">${def.icon}</div>
@@ -360,7 +367,7 @@ export class HUD {
       this.onSpent(this.selected);
       this.refreshCardStates();
     } else {
-      this.showToast('⚠️ 这里不能部署（需在自己棋子周围 3 圈内的空格子）');
+      this.showToast('⚠️ 不能部署在这里（需在己方棋子周围 3 圈内），卡牌与圣水已保留');
     }
     return ok;
   }
