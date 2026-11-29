@@ -253,7 +253,7 @@ export class HUD {
       () => tower.hp,
       () => tower.maxHp,
       tower.team,
-      () => tower.mesh.visible,
+      () => tower.inVision,
     );
   }
 

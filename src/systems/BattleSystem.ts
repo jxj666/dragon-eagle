@@ -184,12 +184,14 @@ export class BattleSystem {
     }
     // 迷雾渲染（玩家方视野）
     this.fog.update(this.visibleAlly);
-    // 敌方单位/旗帜在玩家视野外隐藏
+    // 敌方棋子在玩家视野外隐藏（迷雾中不可见）
     for (const u of this.units) {
       u.mesh.visible = u.team === 'ally' || this.visibleAlly.has(cellKey(u.cell));
     }
+    // 旗帜始终隐约可见（透过半透明迷雾），仅记录是否在视野内（用于血条）
     for (const t of this.towers) {
-      t.mesh.visible = t.team === 'ally' || this.visibleAlly.has(cellKey(t.cell));
+      t.mesh.visible = true;
+      t.inVision = t.team === 'ally' || this.visibleAlly.has(cellKey(t.cell));
     }
   }
 

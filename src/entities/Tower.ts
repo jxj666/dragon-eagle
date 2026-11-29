@@ -26,6 +26,8 @@ export class Tower {
   occupyProgress = 0;
   /** 当前视觉状态：'own' 原阵营色 / 'gray' 占领中灰色（避免重复刷新） */
   visualState: 'own' | 'gray' = 'own';
+  /** 是否在玩家（龙方）视野内：用于血条显示；旗帜模型本身始终隐约可见 */
+  inVision = false;
 
   constructor(
     id: string,

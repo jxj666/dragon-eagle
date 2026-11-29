@@ -44,9 +44,9 @@ export class FogLayer {
     const rows = GRID.rows;
     const data = this.imageData.data;
     // 迷雾底色（深蓝灰）
-    const fogR = 20;
-    const fogG = 28;
-    const fogB = 36;
+    const fogR = 34;
+    const fogG = 46;
+    const fogB = 40;
     for (let row = 0; row < rows; row++) {
       for (let col = 0; col < cols; col++) {
         const i = (row * cols + col) * 4;
@@ -59,7 +59,7 @@ export class FogLayer {
           data[i] = fogR;
           data[i + 1] = fogG;
           data[i + 2] = fogB;
-          data[i + 3] = 150; // 不可见：约 59% 不透明
+          data[i + 3] = 100; // 不可见：约 39% 不透明（半透明，隐约可见棋盘）
         }
       }
     }
