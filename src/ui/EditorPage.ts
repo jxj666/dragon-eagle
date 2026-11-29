@@ -1,0 +1,141 @@
+// ============ 棋子参数编辑页面 ============
+// 全屏覆盖层：龙方 / 鹰方两张表，行列均可扩展。
+// 列 = 兵种棋子（+ 列），行 = 棋子属性（+ 行），单元格可直接编辑并自动保存。
+
+import { EventBus } from '../core/EventBus';
+import {
+  EditorTable,
+  escapeHtml,
+  loadEditorTables,
+  saveEditorTables,
+} from '../data/EditorData';
+
+export class EditorPage {
+  private root: HTMLElement;
+  private events: EventBus;
+  private tables: EditorTable[];
+  private el: HTMLElement;
+
+  constructor(root: HTMLElement, events: EventBus) {
+    this.root = root;
+    this.events = events;
+    this.tables = loadEditorTables();
+
+    this.el = document.createElement('div');
+    this.el.id = 'editor-overlay';
+    this.el.className = 'hidden';
+    this.root.appendChild(this.el);
+    this.render();
+  }
+
+  /** 打开编辑器（暂停游戏逻辑） */
+  open(): void {
+    this.el.classList.remove('hidden');
+    this.events.emit('game-pause', true);
+  }
+
+  /** 关闭编辑器（恢复游戏逻辑） */
+  close(): void {
+    this.el.classList.add('hidden');
+    this.events.emit('game-pause', false);
+  }
+
+  private render(): void {
+    const tablesHtml = this.tables.map((t) => this.tableHtml(t)).join('');
+    this.el.innerHTML = `
+      <div class="editor-head">
+        <div>
+          <h1>⚙ 棋子参数数据库</h1>
+          <div class="hint">列 = 兵种棋子（点「+ 列」增加兵种）；行 = 棋子属性（点「+ 行」增加属性）；修改自动保存</div>
+        </div>
+        <button class="editor-close" id="editor-close">关闭 ✕</button>
+      </div>
+      <div class="editor-tables">${tablesHtml}</div>
+      <div class="editor-save-tip">数据保存在本地浏览器（localStorage），刷新不丢失</div>
+    `;
+    this.bindEvents();
+  }
+
+  private tableHtml(t: EditorTable): string {
+    const head = t.columns
+      .map((c) => `<th>${escapeHtml(c)}</th>`)
+      .join('');
+    const rowsHtml = t.rows
+      .map((r, ri) => {
+        const cellsHtml = t.columns
+          .map((_c, ci) => {
+            const v = t.cells[ri]?.[ci] ?? 0;
+            return `<td><input type="number" step="any" data-table="${t.id}" data-row="${ri}" data-col="${ci}" value="${v}"></td>`;
+          })
+          .join('');
+        return `<tr><th class="row-head">${escapeHtml(r)}</th>${cellsHtml}<td></td></tr>`;
+      })
+      .join('');
+    const teamColor = t.team === 'ally' ? '#e63946' : '#3a86ff';
+    return `
+      <div class="editor-table-card">
+        <h2><span class="team-dot" style="background:${teamColor}"></span>${escapeHtml(t.name)}</h2>
+        <table class="editor-table">
+          <thead>
+            <tr>
+              <th>属性 \\ 兵种</th>
+              ${head}
+              <th><button class="editor-add-btn" data-add-col="${t.id}">+ 列</button></th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rowsHtml}
+            <tr>
+              <th class="row-head"><button class="editor-add-btn" data-add-row="${t.id}">+ 行</button></th>
+              <td colspan="${t.columns.length}"></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  private bindEvents(): void {
+    this.el.querySelector('#editor-close')!.addEventListener('click', () => this.close());
+
+    // 单元格编辑
+    this.el.querySelectorAll<HTMLInputElement>('input[data-table]').forEach((inp) => {
+      inp.addEventListener('change', () => {
+        const t = this.tables.find((x) => x.id === inp.dataset.table);
+        if (!t) return;
+        const ri = Number(inp.dataset.row);
+        const ci = Number(inp.dataset.col);
+        if (t.cells[ri]) t.cells[ri][ci] = Number(inp.value) || 0;
+        saveEditorTables(this.tables);
+      });
+    });
+
+    // + 列：增加兵种棋子
+    this.el.querySelectorAll<HTMLButtonElement>('[data-add-col]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const t = this.tables.find((x) => x.id === btn.dataset.addCol);
+        if (!t) return;
+        const name = window.prompt('新兵种（棋子）名称：');
+        if (!name) return;
+        t.columns.push(name);
+        for (const row of t.cells) row.push(0);
+        saveEditorTables(this.tables);
+        this.render();
+      });
+    });
+
+    // + 行：增加棋子属性
+    this.el.querySelectorAll<HTMLButtonElement>('[data-add-row]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const t = this.tables.find((x) => x.id === btn.dataset.addRow);
+        if (!t) return;
+        const name = window.prompt('新属性名称：');
+        if (!name) return;
+        t.rows.push(name);
+        t.cells.push(new Array(t.columns.length).fill(0));
+        saveEditorTables(this.tables);
+        this.render();
+      });
+    });
+  }
+}

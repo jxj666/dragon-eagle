@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { DECK, ELIXIR, HAND_SIZE, Team, UNIT_DEFS } from '../config';
 import { EventBus } from '../core/EventBus';
 import { Tower } from '../entities/Tower';
+import { EditorPage } from './EditorPage';
 
 interface CardUI {
   id: string;
@@ -66,6 +67,7 @@ export class HUD {
     ctrl.id = 'ctrl-bar';
     ctrl.innerHTML = `
       <button id="btn-pause" title="暂停">⏸ 暂停</button>
+      <button id="btn-editor" title="棋子参数">⚙ 编辑</button>
       <button id="btn-exit" title="退出">✕ 退出</button>
     `;
     this.root.appendChild(ctrl);
@@ -99,6 +101,15 @@ export class HUD {
     };
     pauseBtn.addEventListener('click', togglePause);
     resumeBtn.addEventListener('click', togglePause);
+
+    // 棋子参数编辑器
+    const editor = new EditorPage(this.root, this.events);
+    ctrl.querySelector('#btn-editor')!.addEventListener('click', () => {
+      // 打开编辑器时若在暂停中先收起暂停遮罩
+      this.pauseOverlay.classList.add('hidden');
+      pauseBtn.textContent = '⏸ 暂停';
+      editor.open();
+    });
 
     // 退出：回主界面
     ctrl.querySelector('#btn-exit')!.addEventListener('click', () => {

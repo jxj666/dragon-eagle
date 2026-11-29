@@ -92,15 +92,16 @@ export function buildEagle(teamColor: number): THREE.Group {
 }
 
 // ---------- 小兵（圆滚滚，以格子中心为对称轴） ----------
-export function buildSoldier(teamColor: number): THREE.Group {
+// bodyColor：主体色（淡绿，与棋盘同色）；accentColor：阵营色（头盔/盾牌点缀）
+export function buildSoldier(bodyColor: number, accentColor: number): THREE.Group {
   const g = new THREE.Group();
-  const body = mesh(new THREE.SphereGeometry(0.32, 12, 10), mat(teamColor), 0, 0.34, 0);
+  const body = mesh(new THREE.SphereGeometry(0.32, 12, 10), mat(bodyColor), 0, 0.34, 0);
   body.scale.set(1, 1.15, 0.85);
   const head = mesh(new THREE.SphereGeometry(0.2, 12, 10), mat(0xffe0b2), 0, 0.72, 0);
-  const helmet = mesh(new THREE.SphereGeometry(0.22, 12, 10), mat(0x9aa5b1), 0, 0.78, -0.02);
+  const helmet = mesh(new THREE.SphereGeometry(0.22, 12, 10), mat(accentColor), 0, 0.78, -0.02);
   helmet.scale.y = 0.7;
   // 盾与剑左右对称，且都在 z=0，保证模型以格子中心为对称轴
-  const shield = mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.34, 8), mat(0xf06548), -0.3, 0.36, 0);
+  const shield = mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.34, 8), mat(accentColor), -0.3, 0.36, 0);
   shield.rotation.z = Math.PI / 2;
   const sword = mesh(new THREE.BoxGeometry(0.05, 0.05, 0.5), mat(0xdee2e6), 0.3, 0.42, 0);
   sword.rotation.x = 0.3;

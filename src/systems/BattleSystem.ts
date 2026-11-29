@@ -139,8 +139,8 @@ export class BattleSystem {
   }
 
   private buildUnitMesh(stats: UnitStats, team: Team): THREE.Group {
-    // 当前仅保留小兵一种兵种
-    const g = buildSoldier(TEAM_COLORS[team]);
+    // 棋子主体淡绿（与棋盘同色），头盔/盾牌用阵营色点缀区分敌我
+    const g = buildSoldier(0xa5d6a7, TEAM_COLORS[team]);
     g.scale.setScalar(stats.scale);
     return g;
   }
