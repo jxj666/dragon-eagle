@@ -1,15 +1,15 @@
 // ============ 微数据库：单表棋子参数（含阵营区分） ============
 // 单张表格：列 = 兵种棋子（可扩展），行 = 棋子属性（可扩展）。
-// 其中「阵营」行区分归属：0 = 龙方(ally)，1 = 鹰方(enemy)。
-// 数据自动保存到浏览器 localStorage，刷新不丢失；可导出 JSON。
+// 「阵营」行区分归属：0 = 龙方(ally)，1 = 鹰方(enemy)。
+// 单元格兼容数字与文本；数据保存 localStorage，可导出 JSON。
 
 export interface EditorTable {
   /** 列：兵种棋子名称 */
   columns: string[];
   /** 行：棋子属性名称（包含「阵营」行） */
   rows: string[];
-  /** 单元格：cells[rowIndex][colIndex] */
-  cells: number[][];
+  /** 单元格：cells[rowIndex][colIndex]（数字或文本） */
+  cells: Array<Array<string | number>>;
 }
 
 /** 由表格解析出的兵种定义（供游戏使用） */
@@ -27,12 +27,12 @@ export interface UnitDef {
   visionRange: number; // 视野（格）
   model: 'rifleman' | 'tank';
   scale: number;
-  speed?: number; // 移动速度（格/秒），默认按模型赋值
+  speed?: number; // 移动速度（格/秒）
   flying?: boolean;
-  moveDir?: number; // 移动方向偏好：0 = 左，1 = 右
+  moveDir?: number; // 移动方向偏好：0 = 左，1 = 右（若存在「移动」行）
 }
 
-const STORAGE_KEY = 'long-eagle-editor-v1';
+const STORAGE_KEY = 'long-eagle-editor-v2';
 
 /** 阵营行的名称（支持常见别名） */
 const TEAM_ROW_NAMES = ['阵营', '所属阵营', '阵营归属', 'team'];
@@ -41,33 +41,34 @@ export function isTeamRow(name: string): boolean {
   return TEAM_ROW_NAMES.includes(String(name).trim());
 }
 
-/** 移动方向行的名称（左 / 右） */
+/** 移动方向行的名称（左 / 右；若存在则渲染下拉） */
 const MOVE_ROW_NAMES = ['移动', '移动方向', '方向', 'move'];
 
 export function isMoveRow(name: string): boolean {
   return MOVE_ROW_NAMES.includes(String(name).trim());
 }
 
-/** 默认单表：阵营行在第一行；4 个兵种列；含移动方向行 */
+/** 默认单表（最新棋子数据：6 个兵种，含移动速度） */
 export function defaultEditorTable(): EditorTable {
-  const rows = ['阵营', '生命', '攻击', '装甲', '射程', '攻速', '费用', '破甲', '视野', '移动'];
-  const columns = ['龙方列兵', '龙方坦克', '鹰方列兵', '鹰方坦克'];
-  const values: Record<string, number[]> = {
-    阵营: [0, 0, 1, 1],
-    生命: [10, 50, 10, 50],
-    攻击: [3, 9, 3, 9],
-    装甲: [0, 10, 0, 10],
-    射程: [2, 5, 2, 5],
-    攻速: [1, 1, 1, 1],
-    费用: [1, 5, 1, 5],
-    破甲: [0, 11, 0, 11],
-    视野: [5, 5, 5, 5],
-    移动: [0, 0, 1, 1],
+  return {
+    columns: ['列兵', '步兵', '99式主战坦克', 'M1主战坦克', '04A式履带步战车', 'M2步兵战车'],
+    rows: ['阵营', '生命', '攻击', '装甲', '射程', '攻速', '费用', '破甲', '视野', '移动速度'],
+    cells: [
+      [0, 1, 0, 1, 0, 1],
+      [10, 10, 50, 50, 30, 30],
+      [3, 3, 9, 9, 5, 5],
+      [0, 0, 10, 10, 5, 5],
+      [2, 2, 5, 5, 4, 4],
+      [1, 1, 0.5, 0.5, 1, 1],
+      [1, 1, 5, 5, 3, 3],
+      [0, 0, 11, 11, 6, 6],
+      [4, 4, 5, 5, 5, 5],
+      [1, 1, 2, 2, 2, 2],
+    ],
   };
-  return { columns, rows, cells: rows.map((r) => [...values[r]]) };
 }
 
-/** 规范化单表：阵营行置于第一行，并确保存在移动行 */
+/** 规范化单表：阵营行置于第一行 */
 export function normalizeTable(t: EditorTable): EditorTable {
   const teamIdx = t.rows.findIndex(isTeamRow);
   if (teamIdx > 0) {
@@ -76,25 +77,15 @@ export function normalizeTable(t: EditorTable): EditorTable {
     t.rows.unshift(row);
     t.cells.unshift(cells);
   }
-  if (!t.rows.some(isMoveRow)) {
-    t.rows.push('移动');
-    t.cells.push(new Array(t.columns.length).fill(0));
-  }
   return t;
 }
 
-/** 读取本地保存的单表；旧版双表会自动迁移；损坏时回退默认值 */
+/** 读取本地保存的单表；损坏时回退默认值 */
 export function loadEditorTable(): EditorTable {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as unknown;
-      // 旧版：两张表数组 → 迁移为单表（合并列 + 补充阵营行）
-      if (Array.isArray(parsed) && parsed.length === 2 && parsed.every(isLegacyTable)) {
-        const migrated = migrateLegacy(parsed);
-        saveEditorTable(migrated);
-        return migrated;
-      }
       if (isValidTable(parsed)) return normalizeTable(parsed);
     }
   } catch {
@@ -112,46 +103,11 @@ export function saveEditorTable(table: EditorTable): void {
   }
 }
 
-function isLegacyTable(t: unknown): t is { columns: string[]; rows: string[]; cells: number[][] } {
-  if (!t || typeof t !== 'object') return false;
-  const x = t as { columns: unknown; rows: unknown; cells: unknown };
-  return Array.isArray(x.columns) && Array.isArray(x.rows) && Array.isArray(x.cells);
-}
-
 function isValidTable(t: unknown): t is EditorTable {
-  if (!isLegacyTable(t)) return false;
-  return (t as EditorTable).cells.length === (t as EditorTable).rows.length;
-}
-
-/** 旧版双表 → 单表：合并列，补充阵营行（0 龙方 / 1 鹰方） */
-function migrateLegacy(legacy: Array<{ columns: string[]; rows: string[]; cells: number[][] }>): EditorTable {
-  const [a, b] = legacy;
-  const rows = [...a.rows];
-  if (!rows.some(isTeamRow)) rows.push('阵营');
-
-  const columns: string[] = [];
-  const seen = new Set<string>();
-  const sources: Array<{ table: typeof a; ci: number; team: number }> = [];
-  const add = (table: typeof a, team: number) => {
-    table.columns.forEach((name, ci) => {
-      let colName = String(name);
-      if (seen.has(colName)) colName = (team === 0 ? '龙方' : '鹰方') + colName;
-      seen.add(colName);
-      columns.push(colName);
-      sources.push({ table, ci, team });
-    });
-  };
-  add(a, 0);
-  add(b, 1);
-
-  const cells = rows.map((rowName) =>
-    sources.map((src) => {
-      if (isTeamRow(rowName)) return src.team;
-      const r = src.table.rows.indexOf(rowName);
-      return r >= 0 ? Number(src.table.cells[r]?.[src.ci] ?? 0) : 0;
-    }),
-  );
-  return normalizeTable({ columns, rows, cells });
+  if (!t || typeof t !== 'object') return false;
+  const x = t as { columns?: unknown; rows?: unknown; cells?: unknown };
+  if (!Array.isArray(x.columns) || !Array.isArray(x.rows) || !Array.isArray(x.cells)) return false;
+  return (x.cells as unknown[]).length === (x.rows as unknown[]).length;
 }
 
 /** 属性行名 -> 兵种字段（支持常见别名，不含阵营） */
@@ -170,13 +126,15 @@ const ROW_ALIASES: Record<string, keyof UnitDef> = {
   破甲: 'armorPen',
   穿甲: 'armorPen',
   视野: 'visionRange',
+  移动速度: 'speed',
+  速度: 'speed',
 };
 
 /** 把单表解析为两阵营的兵种列表（按「阵营」行拆分） */
 export function unitDefsFromTable(t: EditorTable): { ally: UnitDef[]; enemy: UnitDef[] } {
   const teamRow = t.rows.findIndex(isTeamRow);
   const result: { ally: UnitDef[]; enemy: UnitDef[] } = { ally: [], enemy: [] };
-  t.columns.forEach((colName, ci) => {
+  t.columns.forEach((_colName, ci) => {
     const def = buildUnitDef(t, ci);
     const teamVal = teamRow >= 0 ? Number(t.cells[teamRow]?.[ci] ?? 0) : 0;
     if (teamVal === 0) result.ally.push(def);
@@ -195,16 +153,19 @@ function buildUnitDef(t: EditorTable, ci: number): UnitDef {
       v[key] = Number.isFinite(num) ? num : 0;
     }
   });
-  // 移动方向行：0 = 左，1 = 右
+
+  // 移动方向行（若存在）：0 = 左，1 = 右
   const moveRow = t.rows.findIndex(isMoveRow);
   const moveDir = moveRow >= 0 ? Number(t.cells[moveRow]?.[ci] ?? 0) : undefined;
 
   const colName = t.columns[ci] ?? '兵种';
-  const isTank = /坦克|tank/i.test(colName);
+  const isArmor = /坦克|步战车|装甲车|tank/i.test(colName);
+  const isWheeled = /步战车|装甲车/i.test(colName);
+
   return {
     id: colName,
     name: colName,
-    icon: isTank ? '🛡️' : '🔫',
+    icon: isArmor ? '🛡️' : '🔫',
     cost: Math.max(0, v.cost ?? 1),
     hp: Math.max(1, v.hp ?? 10),
     damage: Math.max(0, v.damage ?? 1),
@@ -213,9 +174,9 @@ function buildUnitDef(t: EditorTable, ci: number): UnitDef {
     range: Math.max(0.5, v.range ?? 1.5),
     attackSpeed: Math.max(0.1, v.attackSpeed ?? 1),
     visionRange: Math.max(1, v.visionRange ?? 5),
-    model: isTank ? 'tank' : 'rifleman',
-    scale: isTank ? 1.15 : 0.95,
-    speed: isTank ? 1.8 : 2.6,
+    model: isArmor ? 'tank' : 'rifleman',
+    scale: isWheeled ? 1.0 : isArmor ? 1.15 : 0.95,
+    speed: Math.max(0.2, v.speed ?? (isArmor ? 1.8 : 2.6)),
     flying: false,
     moveDir,
   };

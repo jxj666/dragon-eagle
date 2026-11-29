@@ -83,7 +83,7 @@ export class EditorPage {
             if (isMove) {
               return `<td><select data-cell="${ri},${ci}"><option value="0"${v === 0 ? ' selected' : ''}>左</option><option value="1"${v === 1 ? ' selected' : ''}>右</option></select></td>`;
             }
-            return `<td><input type="number" step="any" data-cell="${ri},${ci}" value="${v}"></td>`;
+            return `<td><input type="text" data-cell="${ri},${ci}" value="${escapeHtml(String(v))}"></td>`;
           })
           .join('');
         const title = isTeam ? ' title="阵营：龙 / 鹰"' : isMove ? ' title="移动方向：左 / 右"' : '';
@@ -131,7 +131,12 @@ export class EditorPage {
     this.el.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-cell]').forEach((el) => {
       el.addEventListener('change', () => {
         const [ri, ci] = String(el.dataset.cell).split(',').map(Number);
-        if (this.table.cells[ri]) this.table.cells[ri][ci] = Number(el.value) || 0;
+        const raw = el.value.trim();
+        const num = Number(raw);
+        if (this.table.cells[ri]) {
+          // 能转数字则存数字，否则保留文本（兼容各种数据）
+          this.table.cells[ri][ci] = raw !== '' && Number.isFinite(num) ? num : raw;
+        }
         saveEditorTable(this.table);
       });
     });
