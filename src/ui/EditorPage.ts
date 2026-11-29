@@ -1,6 +1,6 @@
 // ============ 棋子参数编辑页面（单表 + 阵营行） ============
-// 一张表：列 = 兵种棋子（+ 列），行 = 棋子属性（+ 行）。
-// 「阵营」行：0 = 龙方(ally)，1 = 鹰方(enemy)。单元格可直接编辑并自动保存。
+// 一张表：列 = 兵种棋子（+ 列 / ✕ 删列），行 = 棋子属性（+ 行 / ✕ 删行）。
+// 「阵营」行：龙 / 鹰；「移动」行：左 / 右。单元格可直接编辑并自动保存。
 
 import { EventBus } from '../core/EventBus';
 import {
@@ -49,7 +49,7 @@ export class EditorPage {
       <div class="editor-head">
         <div>
           <h1>⚙ 棋子参数数据库</h1>
-          <div class="hint">列 = 兵种棋子（点「+ 列」增加兵种）；行 = 棋子属性（点「+ 行」增加属性）；第一行「阵营」选择 龙 / 鹰，「移动」行选择 左 / 右；修改自动保存</div>
+          <div class="hint">列 = 兵种棋子（+ 列 / ✕ 删列）；行 = 棋子属性（+ 行 / ✕ 删行）；第一行「阵营」选择 龙 / 鹰，「移动」行选择 左 / 右；修改自动保存</div>
         </div>
         <div class="editor-actions">
           <button class="editor-export" id="editor-export">⬇ 导出 JSON</button>
@@ -67,7 +67,7 @@ export class EditorPage {
     const head = t.columns
       .map(
         (c, ci) =>
-          `<th><input class="name-input" data-col-name="${ci}" value="${escapeHtml(c)}"></th>`,
+          `<th class="col-head"><input class="name-input" data-col-name="${ci}" value="${escapeHtml(c)}"><button class="editor-del-btn" data-del-col="${ci}" title="删除该兵种">✕</button></th>`,
       )
       .join('');
     const rowsHtml = t.rows
@@ -87,7 +87,7 @@ export class EditorPage {
           })
           .join('');
         const title = isTeam ? ' title="阵营：龙 / 鹰"' : isMove ? ' title="移动方向：左 / 右"' : '';
-        return `<tr><th class="row-head"><input class="name-input" data-row-name="${ri}" value="${escapeHtml(r)}"${title}></th>${cellsHtml}<td></td></tr>`;
+        return `<tr><th class="row-head"><input class="name-input" data-row-name="${ri}" value="${escapeHtml(r)}"${title}><button class="editor-del-btn" data-del-row="${ri}" title="删除该属性">✕</button></th>${cellsHtml}<td></td></tr>`;
       })
       .join('');
     return `
@@ -163,9 +163,8 @@ export class EditorPage {
         if (!name) return;
         this.table.columns.push(name);
         const teamRow = this.table.rows.findIndex(isTeamRow);
-        const defaultTeam = 0;
         this.table.cells.forEach((row, ri) => {
-          row.push(ri === teamRow ? defaultTeam : 0);
+          row.push(ri === teamRow ? 0 : 0);
         });
         saveEditorTable(this.table);
         this.render();
@@ -179,6 +178,40 @@ export class EditorPage {
         if (!name) return;
         this.table.rows.push(name);
         this.table.cells.push(new Array(this.table.columns.length).fill(0));
+        saveEditorTable(this.table);
+        this.render();
+      });
+    });
+
+    // ✕ 删列：删除兵种
+    this.el.querySelectorAll<HTMLButtonElement>('[data-del-col]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (this.table.columns.length <= 1) {
+          window.alert('至少保留一个兵种');
+          return;
+        }
+        const ci = Number(btn.dataset.delCol);
+        const name = this.table.columns[ci];
+        if (!window.confirm(`确定删除兵种「${name}」吗？`)) return;
+        this.table.columns.splice(ci, 1);
+        for (const row of this.table.cells) row.splice(ci, 1);
+        saveEditorTable(this.table);
+        this.render();
+      });
+    });
+
+    // ✕ 删行：删除属性
+    this.el.querySelectorAll<HTMLButtonElement>('[data-del-row]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (this.table.rows.length <= 1) {
+          window.alert('至少保留一个属性');
+          return;
+        }
+        const ri = Number(btn.dataset.delRow);
+        const name = this.table.rows[ri];
+        if (!window.confirm(`确定删除属性「${name}」吗？`)) return;
+        this.table.rows.splice(ri, 1);
+        this.table.cells.splice(ri, 1);
         saveEditorTable(this.table);
         this.render();
       });
