@@ -320,13 +320,19 @@ export class BattleSystem {
   private toTarget(o: Unit | Tower): UnitTarget {
     if (o instanceof Unit) {
       return {
-        id: o.id, kind: 'unit', team: o.team, hp: o.hp,
+        id: o.id, kind: 'unit', team: o.team,
+        // 用 getter/setter 引用原单位血量（避免值拷贝导致攻击无效）
+        get hp() { return o.hp; },
+        set hp(v: number) { o.hp = v; },
         armor: o.stats.armor,
         getCell: () => o.getCell(), alive: () => o.alive(),
       };
     }
     return {
-      id: o.id, kind: 'building', team: o.team, hp: o.hp,
+      id: o.id, kind: 'building', team: o.team,
+      // 用 getter/setter 引用原旗帜血量
+      get hp() { return o.hp; },
+      set hp(v: number) { o.hp = v; },
       armor: 0, // 旗帜无装甲
       getCell: () => o.getCell(), alive: () => o.alive(),
     };
