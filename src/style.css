@@ -141,8 +141,8 @@ body {
 }
 
 .card {
-  width: 86px;
-  height: 108px;
+  width: 76px;
+  height: 96px;
   border-radius: 12px;
   background: linear-gradient(160deg, #ffd9a0, #c8a2ff);
   border: 3px solid rgba(255, 255, 255, 0.6);
@@ -173,13 +173,13 @@ body {
 }
 
 .card .card-icon {
-  font-size: 34px;
+  font-size: 28px;
   line-height: 1;
   margin-top: 8px;
 }
 
 .card .card-name {
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 700;
   color: #3b2f4d;
   text-align: center;
@@ -577,4 +577,29 @@ body {
 
 .editor-export:hover {
   background: rgba(126, 224, 161, 0.35);
+}
+
+/* 刷新手牌按钮 */
+#btn-reroll {
+  bottom: 148px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(30, 42, 62, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 6px 18px;
+  border-radius: 999px;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+}
+
+#btn-reroll:hover {
+  background: rgba(30, 42, 62, 0.95);
+}
+
+#btn-reroll.disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }

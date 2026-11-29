@@ -43,7 +43,7 @@ export const BATTLE = {
   maxChase: 10, // 棋子追击/攻击视野内目标的最大距离（格）
 };
 
-export const HAND_SIZE = 4;
+export const HAND_SIZE = 10;
 
 // ---------- 兵种数据库缓存（来自编辑器的两张表） ----------
 let cachedTables = loadEditorTables();

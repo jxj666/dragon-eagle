@@ -41,6 +41,7 @@ export class HUD {
   private pauseOverlay: HTMLDivElement;
   private introEl: HTMLElement;
   private labels = new Map<string, WorldLabel>();
+  private rerollBtn!: HTMLButtonElement;
 
   constructor(root: HTMLElement, events: EventBus, camera: THREE.PerspectiveCamera, onDeploy: (unitId: string, x: number, z: number) => boolean) {
     this.root = root;
@@ -73,6 +74,16 @@ export class HUD {
     this.root.appendChild(elixirWrap);
     this.elixirFill = elixirWrap.querySelector('#elixir-fill')!;
     this.elixirText = elixirWrap.querySelector('#elixir-text')!;
+
+    // 刷新手牌按钮（消耗 2 圣水）
+    const rerollBtn = document.createElement('button');
+    rerollBtn.id = 'btn-reroll';
+    rerollBtn.className = 'hud-panel';
+    rerollBtn.title = '刷新手牌（消耗 2 圣水）';
+    rerollBtn.textContent = '🔄 刷新手牌 (2💧)';
+    this.root.appendChild(rerollBtn);
+    rerollBtn.addEventListener('click', () => this.rerollCards());
+    this.rerollBtn = rerollBtn;
 
     // 右上角控制栏（暂停/编辑/退出）
     const ctrl = document.createElement('div');
@@ -241,6 +252,9 @@ export class HUD {
     const pct = (v / ELIXIR.cap) * 100;
     this.elixirFill.style.width = `${pct}%`;
     this.elixirText.textContent = `${Math.floor(v)} / ${ELIXIR.cap}`;
+    if (this.rerollBtn) {
+      this.rerollBtn.classList.toggle('disabled', v < 2);
+    }
     this.refreshCardStates();
   }
 
@@ -319,9 +333,22 @@ export class HUD {
     if (idx >= 0) {
       this.cards[idx].el.remove();
       this.cards.splice(idx, 1);
-      this.drawCard();
     }
     this.selected = null;
+    // 手牌用完 → 自动重新更新
+    if (this.cards.length === 0) this.reloadCards();
+    else this.refreshCardStates();
+  }
+
+  /** 刷新手牌（消耗 2 圣水） */
+  private rerollCards(): void {
+    const REROLL_COST = 2;
+    if (this.currentElixir < REROLL_COST) {
+      this.showToast('圣水不足，无法刷新手牌');
+      return;
+    }
+    this.events.emit('spend-elixir', REROLL_COST);
+    this.reloadCards();
   }
 
   tryDeploy(x: number, z: number): boolean {
