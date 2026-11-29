@@ -84,17 +84,27 @@ export class Unit {
 
     if (!this.target) return;
 
-    // 射程内攻击：破甲 >= 目标装甲才能造成全额伤害，否则只有 1 点
-    if (this.distToTarget(this.target) <= this.stats.range) {
-      if (this.attackTimer <= 0) {
-        const armor = this.target.armor ?? 0;
-        const dealt = this.stats.armorPen >= armor ? this.stats.damage : 1;
-        this.target.hp -= dealt;
-        // 攻速单位：每秒攻击次数 → 冷却 = 1/攻速 秒
-        this.attackTimer = 1 / Math.max(0.1, this.stats.attackSpeed);
+    const dist = this.distToTarget(this.target);
+
+    if (this.target.kind === 'unit') {
+      // 敌军单位：射程内攻击（破甲 >= 装甲才能造成全额伤害，否则 1 点）
+      if (dist <= this.stats.range) {
+        if (this.attackTimer <= 0) {
+          const armor = this.target.armor ?? 0;
+          const dealt = this.stats.armorPen >= armor ? this.stats.damage : 1;
+          this.target.hp -= dealt;
+          // 攻速单位：每秒攻击次数 → 冷却 = 1/攻速 秒
+          this.attackTimer = 1 / Math.max(0.1, this.stats.attackSpeed);
+        }
+        this.lookAt(this.target.getCell());
+        return;
       }
-      this.lookAt(this.target.getCell());
-      return;
+    } else {
+      // 旗帜：必须走到邻格（1 圈）才停下占领，而不是停在射程边缘
+      if (dist <= 1.5) {
+        this.lookAt(this.target.getCell());
+        return;
+      }
     }
 
     this.tryMove(dt);
