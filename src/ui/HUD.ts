@@ -1,15 +1,26 @@
 // ============ HUD 界面（DOM 覆盖层） ============
+// 手牌（龙方兵种动态生成）、圣水条、血条系统（单位+旗帜）、暂停/退出、编辑器入口。
 
 import * as THREE from 'three';
-import { DECK, ELIXIR, HAND_SIZE, Team, UNIT_DEFS } from '../config';
+import { ELIXIR, HAND_SIZE, getUnitDefs, UnitDef } from '../config';
 import { EventBus } from '../core/EventBus';
 import { Tower } from '../entities/Tower';
+import { Unit } from '../entities/Unit';
 import { EditorPage } from './EditorPage';
 
 interface CardUI {
   id: string;
   el: HTMLDivElement;
   cost: number;
+}
+
+interface WorldLabel {
+  el: HTMLElement;
+  fill: HTMLElement;
+  getPos: () => THREE.Vector3;
+  getHp: () => number;
+  getMax: () => number;
+  getVisible: () => boolean;
 }
 
 export class HUD {
@@ -19,7 +30,8 @@ export class HUD {
   private elixirFill: HTMLElement;
   private elixirText: HTMLElement;
   private cards: CardUI[] = [];
-  private handQueue: string[] = [];
+  private deck: UnitDef[] = [];
+  private cardCursor = 0;
   private selected: string | null = null;
   private toastEl: HTMLElement;
   private toastTimer: number | undefined;
@@ -28,22 +40,23 @@ export class HUD {
   private currentElixir = ELIXIR.start;
   private pauseOverlay: HTMLDivElement;
   private introEl: HTMLElement;
+  private labels = new Map<string, WorldLabel>();
 
   constructor(root: HTMLElement, events: EventBus, camera: THREE.PerspectiveCamera, onDeploy: (unitId: string, x: number, z: number) => boolean) {
     this.root = root;
     this.events = events;
     this.camera = camera;
     this.onDeploy = onDeploy;
-    this.handQueue = [...DECK];
+    this.deck = getUnitDefs('ally');
 
     // 顶部栏
     const top = document.createElement('div');
     top.className = 'hud-panel';
     top.id = 'top-bar';
     top.innerHTML = `
-      <div class="team-label ally"><span class="dot"></span><span>我方</span><span class="tower-score" id="score-ally">7</span></div>
+      <div class="team-label ally"><span class="dot"></span><span>龙方</span><span class="tower-score" id="score-ally">7</span></div>
       <div style="font-size:16px">⚔️ 龙与鹰</div>
-      <div class="team-label enemy"><span class="tower-score" id="score-enemy">7</span><span>敌方</span><span class="dot"></span></div>
+      <div class="team-label enemy"><span class="tower-score" id="score-enemy">7</span><span>鹰方</span><span class="dot"></span></div>
     `;
     this.root.appendChild(top);
     this.scoreEls = {
@@ -61,7 +74,7 @@ export class HUD {
     this.elixirFill = elixirWrap.querySelector('#elixir-fill')!;
     this.elixirText = elixirWrap.querySelector('#elixir-text')!;
 
-    // 右上角控制栏（暂停/退出）
+    // 右上角控制栏（暂停/编辑/退出）
     const ctrl = document.createElement('div');
     ctrl.className = 'hud-panel';
     ctrl.id = 'ctrl-bar';
@@ -105,7 +118,6 @@ export class HUD {
     // 棋子参数编辑器
     const editor = new EditorPage(this.root, this.events);
     ctrl.querySelector('#btn-editor')!.addEventListener('click', () => {
-      // 打开编辑器时若在暂停中先收起暂停遮罩
       this.pauseOverlay.classList.add('hidden');
       pauseBtn.textContent = '⏸ 暂停';
       editor.open();
@@ -117,7 +129,7 @@ export class HUD {
       this.events.emit('game-exit', undefined);
     });
 
-    // 手牌
+    // 手牌容器
     const hand = document.createElement('div');
     hand.id = 'card-hand';
     this.root.appendChild(hand);
@@ -145,22 +157,49 @@ export class HUD {
     });
 
     // 初始手牌
-    for (let i = 0; i < HAND_SIZE; i++) this.drawCard();
+    this.reloadCards();
 
     // 事件订阅
     this.events.on('elixir-changed', (v: number) => this.updateElixir(v));
-    this.events.on('tower-destroyed', (t: Tower) => this.onTowerDestroyed(t));
+    this.events.on('tower-destroyed', (t: Tower) => {
+      const label = this.labels.get(t.id);
+      if (label) {
+        label.el.remove();
+        this.labels.delete(t.id);
+      }
+      this.showToast(t.team === 'enemy' ? '🚩 敌方旗帜被摧毁！' : '🏳️ 我方旗帜被摧毁…');
+    });
     this.events.on('flag-captured', (t: Tower) => {
       this.showToast(t.team === 'ally' ? '🚩 我方占领了一面旗帜！' : '🔵 敌方占领了一面旗帜…');
     });
+    this.events.on('unit-spawned', (u: Unit) => this.registerUnitLabel(u));
+    this.events.on('unit-dead', (u: Unit) => {
+      const label = this.labels.get(u.id);
+      if (label) {
+        label.el.remove();
+        this.labels.delete(u.id);
+      }
+    });
     this.events.on('game-over', (winner: string) => this.showToast(winner === 'ally' ? '🎉 胜利！' : '😢 失败…'));
-    this.events.on('unit-dead', () => undefined);
+  }
+
+  // ---------- 手牌 ----------
+  /** 重新加载卡牌（编辑器数据变更后调用） */
+  reloadCards(): void {
+    this.deck = getUnitDefs('ally');
+    for (const cd of this.cards) cd.el.remove();
+    this.cards = [];
+    this.cardCursor = 0;
+    this.selected = null;
+    for (let i = 0; i < HAND_SIZE; i++) this.drawCard();
+    this.refreshCardStates();
   }
 
   private drawCard(): void {
-    if (this.handQueue.length === 0) this.handQueue = [...DECK];
-    const id = this.handQueue.shift()!;
-    const def = UNIT_DEFS[id];
+    const defs = this.deck.length > 0 ? this.deck : getUnitDefs('ally');
+    if (defs.length === 0) return;
+    const def = defs[this.cardCursor % defs.length];
+    this.cardCursor++;
     const card = document.createElement('div');
     card.className = 'card';
     card.innerHTML = `
@@ -168,14 +207,15 @@ export class HUD {
       <div class="card-icon">${def.icon}</div>
       <div class="card-name">${def.name}</div>
     `;
-    card.addEventListener('click', () => this.selectCard(id));
+    card.addEventListener('click', () => this.selectCard(def.id));
     document.getElementById('card-hand')!.appendChild(card);
-    this.cards.push({ id, el: card, cost: def.cost });
+    this.cards.push({ id: def.id, el: card, cost: def.cost });
     this.refreshCardStates();
   }
 
   private selectCard(id: string): void {
-    const def = UNIT_DEFS[id];
+    const def = getUnitDefs('ally').find((u) => u.id === id);
+    if (!def) return;
     if (!this.economyCanSpend(def.cost)) {
       this.showToast('圣水不足 💧');
       return;
@@ -204,21 +244,76 @@ export class HUD {
     this.refreshCardStates();
   }
 
-  private onTowerDestroyed(t: Tower): void {
-    this.showToast(t.team === 'enemy' ? '🚩 敌方旗帜被摧毁！' : '🏳️ 我方旗帜被摧毁…');
+  // ---------- 血条系统 ----------
+  /** 注册旗帜血条 */
+  registerTowerLabel(tower: Tower): void {
+    this.addLabel(
+      tower.id,
+      () => tower.pos.clone().add(new THREE.Vector3(0, 2.5, 0)),
+      () => tower.hp,
+      () => tower.maxHp,
+      tower.team,
+      () => tower.mesh.visible,
+    );
   }
 
-  /** 注册建筑血条标签（已取消：旗帜不显示血量与图标） */
-  registerTowerLabel(_tower: Tower): void {
-    // 无操作：不再显示旗帜血条与图标
+  /** 注册单位血条 */
+  registerUnitLabel(unit: Unit): void {
+    const y = unit.stats.model === 'tank' ? 1.15 : 1.25;
+    this.addLabel(
+      unit.id,
+      () => unit.pos.clone().add(new THREE.Vector3(0, y, 0)),
+      () => unit.hp,
+      () => unit.stats.hp,
+      unit.team,
+      () => unit.mesh.visible,
+    );
   }
 
-  /** 每帧更新：建筑血条投影（已取消） */
-  updateProjected(_dt: number): void {
-    // 无操作
+  private addLabel(
+    id: string,
+    getPos: () => THREE.Vector3,
+    getHp: () => number,
+    getMax: () => number,
+    team: string,
+    getVisible: () => boolean,
+  ): void {
+    if (this.labels.has(id)) return;
+    const el = document.createElement('div');
+    el.className = `world-label ${team}`;
+    el.innerHTML = `<div class="hp-bar"><div class="hp-fill" style="width:100%"></div></div>`;
+    this.root.appendChild(el);
+    this.labels.set(id, { el, fill: el.querySelector('.hp-fill')!, getPos, getHp, getMax, getVisible });
   }
 
-  /** 手牌消费后替换卡牌 */
+  /** 每帧更新：血条投影到屏幕 */
+  updateProjected(): void {
+    const width = this.root.clientWidth;
+    const height = this.root.clientHeight;
+    const v = new THREE.Vector3();
+    for (const label of this.labels.values()) {
+      if (!label.getVisible()) {
+        label.el.classList.add('hidden');
+        continue;
+      }
+      const p = label.getPos();
+      v.set(p.x, p.y, p.z).project(this.camera);
+      const sx = (v.x * 0.5 + 0.5) * width;
+      const sy = (-v.y * 0.5 + 0.5) * height;
+      const max = label.getMax();
+      const ratio = max > 0 ? Math.max(0, Math.min(1, label.getHp() / max)) : 0;
+      if (v.z > 1) {
+        label.el.classList.add('hidden');
+        continue;
+      }
+      label.el.classList.remove('hidden');
+      label.el.style.left = `${sx}px`;
+      label.el.style.top = `${sy}px`;
+      label.fill.style.width = `${ratio * 100}%`;
+    }
+  }
+
+  // ---------- 部署 / 其他 ----------
   onSpent(id: string): void {
     const idx = this.cards.findIndex((c) => c.id === id);
     if (idx >= 0) {
@@ -229,13 +324,12 @@ export class HUD {
     this.selected = null;
   }
 
-  /** 尝试在 (x,z) 部署当前选中卡牌 */
   tryDeploy(x: number, z: number): boolean {
     if (!this.selected) return false;
     const ok = this.onDeploy(this.selected, x, z);
     if (ok) {
-      const cost = UNIT_DEFS[this.selected].cost;
-      this.events.emit('spend-elixir', cost);
+      const def = getUnitDefs('ally').find((u) => u.id === this.selected);
+      this.events.emit('spend-elixir', def?.cost ?? 0);
       this.onSpent(this.selected);
       this.refreshCardStates();
     } else {
@@ -248,7 +342,6 @@ export class HUD {
     return this.selected;
   }
 
-  /** 更新顶部双方剩余旗帜数 */
   updateScore(ally: number, enemy: number): void {
     this.scoreEls.ally.textContent = String(ally);
     this.scoreEls.enemy.textContent = String(enemy);
@@ -256,19 +349,15 @@ export class HUD {
 
   /** 退出对局：回到开始界面并重置手牌 */
   resetToIntro(): void {
-    // 隐藏暂停遮罩
     if (this.pauseOverlay) this.pauseOverlay.classList.add('hidden');
-    // 重置手牌
+    // 清理全部血条标签（旗帜会重建）
+    for (const label of this.labels.values()) label.el.remove();
+    this.labels.clear();
     for (const cd of this.cards) cd.el.remove();
     this.cards = [];
-    this.handQueue = [...DECK];
     this.selected = null;
-    for (let i = 0; i < HAND_SIZE; i++) this.drawCard();
-    // 显示引导面板（开始按钮的绑定在构造时已建立）
-    if (this.introEl) {
-      this.introEl.classList.remove('hidden');
-    }
-    // 计分归位
+    this.reloadCards();
+    if (this.introEl) this.introEl.classList.remove('hidden');
     this.updateScore(7, 7);
     this.refreshCardStates();
   }

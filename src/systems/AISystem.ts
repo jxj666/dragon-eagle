@@ -1,8 +1,8 @@
-﻿// ============ 敌方 AI 系统 ============
-// 简单的自动出牌：攒够圣水就在随机位置部署随机单位。
+// ============ 敌方 AI 系统 ============
+// 简单自动出牌：攒够圣水就在随机位置部署鹰方兵种。
 // 圣水在部署成功后才扣除（由 Game 转发 ai-deploy-success 事件）。
 
-import { ARENA, DECK, UNIT_DEFS } from '../config';
+import { ARENA, getUnitDefs } from '../config';
 import { EventBus } from '../core/EventBus';
 
 export class AISystem {
@@ -14,7 +14,6 @@ export class AISystem {
 
   constructor(events: EventBus) {
     this.events = events;
-    // 部署成功后扣费
     this.events.on('ai-deploy-success', (cost: number) => {
       this.aiElixir = Math.max(0, this.aiElixir - cost);
     });
@@ -35,12 +34,13 @@ export class AISystem {
   }
 
   private deployRandom(): void {
-    const card = DECK[Math.floor(Math.random() * DECK.length)];
-    const cost = UNIT_DEFS[card].cost;
-    if (this.aiElixir < cost) return;
+    const defs = getUnitDefs('enemy');
+    if (defs.length === 0) return;
+    const def = defs[Math.floor(Math.random() * defs.length)];
+    if (this.aiElixir < def.cost) return;
     // 不预扣；部署成功由 Game 转发扣费
     const x = (Math.random() - 0.5) * (ARENA.width - 3);
     const z = ARENA.maxZ - 3 - Math.random() * 4;
-    this.events.emit('ai-deploy', { unitId: card, x, z });
+    this.events.emit('ai-deploy', { unitId: def.id, x, z });
   }
 }

@@ -6,6 +6,7 @@ import { EventBus } from '../core/EventBus';
 import {
   EditorTable,
   escapeHtml,
+  exportTablesJson,
   loadEditorTables,
   saveEditorTables,
 } from '../data/EditorData';
@@ -38,6 +39,7 @@ export class EditorPage {
   close(): void {
     this.el.classList.add('hidden');
     this.events.emit('game-pause', false);
+    this.events.emit('editor-closed', undefined);
   }
 
   private render(): void {
@@ -48,10 +50,13 @@ export class EditorPage {
           <h1>⚙ 棋子参数数据库</h1>
           <div class="hint">列 = 兵种棋子（点「+ 列」增加兵种）；行 = 棋子属性（点「+ 行」增加属性）；修改自动保存</div>
         </div>
-        <button class="editor-close" id="editor-close">关闭 ✕</button>
+        <div class="editor-actions">
+          <button class="editor-export" id="editor-export">⬇ 导出 JSON</button>
+          <button class="editor-close" id="editor-close">关闭 ✕</button>
+        </div>
       </div>
       <div class="editor-tables">${tablesHtml}</div>
-      <div class="editor-save-tip">数据保存在本地浏览器（localStorage），刷新不丢失</div>
+      <div class="editor-save-tip">数据保存在本地浏览器（localStorage），刷新不丢失；「导出 JSON」可下载全部参数</div>
     `;
     this.bindEvents();
   }
@@ -102,6 +107,18 @@ export class EditorPage {
 
   private bindEvents(): void {
     this.el.querySelector('#editor-close')!.addEventListener('click', () => this.close());
+
+    // 导出 JSON：下载全部棋子参数
+    this.el.querySelector('#editor-export')!.addEventListener('click', () => {
+      const json = exportTablesJson(this.tables);
+      const blob = new Blob([json], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'long-eagle-pieces.json';
+      a.click();
+      URL.revokeObjectURL(url);
+    });
 
     // 单元格编辑
     this.el.querySelectorAll<HTMLInputElement>('input[data-table]').forEach((inp) => {

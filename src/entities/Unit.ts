@@ -10,6 +10,7 @@ export interface UnitTarget {
   kind: 'unit' | 'building';
   team: Team;
   hp: number;
+  armor: number;
   getCell: () => Cell;
   alive: () => boolean;
 }
@@ -46,7 +47,7 @@ export class Unit {
     this.cell = cell;
     this.mesh = mesh;
     this.grid = grid;
-    this.flying = stats.flying;
+    this.flying = !!stats.flying;
     const c = cellCenter(cell.col, cell.row);
     this.pos = new THREE.Vector3(c.x, 0, c.z);
   }
@@ -81,11 +82,14 @@ export class Unit {
 
     if (!this.target) return;
 
-    // 只有敌人（unit）才攻击；旗帜（building）是占领目标，走到旗边即可（占领由系统处理）
-    if (this.target.kind === 'unit' && this.distToTarget(this.target) <= this.stats.range) {
+    // 射程内攻击：破甲 >= 目标装甲才能造成全额伤害，否则只有 1 点
+    if (this.distToTarget(this.target) <= this.stats.range) {
       if (this.attackTimer <= 0) {
-        this.target.hp -= this.stats.damage;
-        this.attackTimer = this.stats.attackCooldown;
+        const armor = this.target.armor ?? 0;
+        const dealt = this.stats.armorPen >= armor ? this.stats.damage : 1;
+        this.target.hp -= dealt;
+        // 攻速单位：每秒攻击次数 → 冷却 = 1/攻速 秒
+        this.attackTimer = 1 / Math.max(0.1, this.stats.attackSpeed);
       }
       this.lookAt(this.target.getCell());
       return;
@@ -128,7 +132,7 @@ export class Unit {
     const c0 = cellCenter(next.col, next.row);
     this.moveFrom.set(this.pos.x, 0, this.pos.z);
     this.moveTo.set(c0.x, 0, c0.z);
-    this.moveDuration = 1 / this.stats.speed;
+    this.moveDuration = 1 / Math.max(0.2, this.stats.speed ?? 2.2);
     this.moveTimer = this.moveDuration;
   }
 

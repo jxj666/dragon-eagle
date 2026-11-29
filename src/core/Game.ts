@@ -1,7 +1,7 @@
 ﻿// ============ 游戏主类：编排渲染、系统与输入 ============
 
 import * as THREE from 'three';
-import { ARENA, UNIT_DEFS } from '../config';
+import { ARENA, getUnitDef, reloadUnitDefs } from '../config';
 import { EventBus } from './EventBus';
 import { OrbitCamera } from './OrbitCamera';
 import { BattleSystem } from '../systems/BattleSystem';
@@ -84,15 +84,15 @@ export class Game {
       },
     );
 
-    // 注册建筑血条（已取消：旗帜不显示血量与图标）
-    // for (const t of this.battle.towers) this.hud.registerTowerLabel(t);
+    // 注册旗帜血条
+    for (const t of this.battle.towers) this.hud.registerTowerLabel(t);
 
     // 事件接线
     this.events.on('spend-elixir', (cost: number) => this.economy.spend(cost));
     this.events.on('ai-deploy', (payload: { unitId: string; x: number; z: number }) => {
       const ok = this.battle.deployUnit(payload.unitId, 'enemy', payload.x, payload.z);
       if (ok) {
-        const cost = UNIT_DEFS[payload.unitId]?.cost ?? 0;
+        const cost = getUnitDef('enemy', payload.unitId)?.cost ?? 0;
         this.events.emit('ai-deploy-success', cost);
       }
     });
@@ -107,6 +107,11 @@ export class Game {
     this.events.on('game-start', () => {
       this.started = true;
     });
+    this.events.on('editor-closed', () => {
+      // 编辑器关闭：重载兵种数据并刷新手牌
+      reloadUnitDefs();
+      this.hud.reloadCards();
+    });
     this.events.on('game-pause', (paused: boolean) => {
       this.paused = paused;
     });
@@ -118,6 +123,8 @@ export class Game {
       this.economy.reset();
       this.ai.reset();
       this.hud.resetToIntro();
+      // 重建旗帜后重新注册血条
+      for (const t of this.battle.towers) this.hud.registerTowerLabel(t);
     });
 
     // 点击部署
@@ -138,7 +145,7 @@ export class Game {
   }
 
   private getUnitCost(unitId: string): number {
-    return UNIT_DEFS[unitId]?.cost ?? 0;
+    return getUnitDef('ally', unitId)?.cost ?? 0;
   }
 
   private scatterDecor(): void {
@@ -181,6 +188,8 @@ export class Game {
       this.battle.update(dt);
     }
 
+    // 血条投影（暂停时也保持显示）
+    this.hud.updateProjected();
     this.renderer.render(this.scene, this.camera.camera);
   }
 }

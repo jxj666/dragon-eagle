@@ -1,15 +1,21 @@
-﻿// ============ 战斗系统（格子制） ============
-// 管理单位、旗帜、弹道；处理格子占用、寻敌、攻击、占领与胜负判定。
+// ============ 战斗系统（格子制） ============
+// 管理单位、旗帜、弹道；处理格子占用、视野迷雾、寻敌、破甲伤害、占领与胜负判定。
 
 import * as THREE from 'three';
-import { Team, TEAM_COLORS, OCCUPY, UNIT_DEFS, UnitStats } from '../config';
+import {
+  Team, TEAM_COLORS, OCCUPY, BATTLE, ARENA, UnitStats,
+  getUnitDef,
+} from '../config';
 import { pieceDB } from '../data/PieceDatabase';
-import { Grid, GRID, Cell, cellCenter, worldToCell, walkable, neighborsOf, cellEqual } from '../core/Grid';
+import {
+  Grid, GRID, Cell, cellCenter, cellKey, worldToCell, walkable, inBounds, neighborsOf, cellEqual,
+} from '../core/Grid';
 import { Unit, UnitTarget } from '../entities/Unit';
 import { Tower } from '../entities/Tower';
 import { Projectile } from '../entities/Projectile';
+import { FogLayer } from '../entities/FogLayer';
 import {
-  buildFlag, buildSoldier, setFlagVisual,
+  buildFlag, buildRifleman, buildTank, setFlagVisual,
 } from '../models/ModelFactory';
 import { EventBus } from '../core/EventBus';
 
@@ -42,28 +48,18 @@ export class BattleSystem {
   scene: THREE.Scene;
   events: EventBus;
   grid: Grid = new Grid();
+  /** 己方（龙方）共享视野格子 */
+  visibleAlly = new Set<string>();
+  /** 敌方（鹰方）共享视野格子 */
+  visibleEnemy = new Set<string>();
+  private fog: FogLayer;
   private nextId = 1;
   private towerCount: Record<Team, number> = { ally: 7, enemy: 7 };
 
   constructor(scene: THREE.Scene, events: EventBus) {
     this.scene = scene;
     this.events = events;
-    this.buildArena();
-  }
-
-  /** 重置对局：清空单位/弹道并重建旗帜 */
-  reset(): void {
-    for (const u of this.units) this.scene.remove(u.mesh);
-    this.units = [];
-    for (const t of this.towers) this.scene.remove(t.mesh);
-    this.towers = [];
-    for (const p of this.projectiles) {
-      if (p.mesh) this.scene.remove(p.mesh);
-    }
-    this.projectiles = [];
-    this.grid = new Grid();
-    this.towerCount = { ally: 7, enemy: 7 };
-    this.nextId = 1;
+    this.fog = new FogLayer(scene, ARENA.width + 3, ARENA.depth + 3);
     this.buildArena();
   }
 
@@ -74,16 +70,14 @@ export class BattleSystem {
       // 旗帜参数从数据库读取（可扩展维护）
       const flagDef = pieceDB.get('building', t.king ? 'flag-king' : 'flag-small');
       const hp = (flagDef?.hp as number) ?? (t.king ? 1400 : 900);
-      const dmg = (flagDef?.damage as number) ?? 0;
-      const range = (flagDef?.range as number) ?? 0;
       const tower = new Tower(
         `${t.team}-${t.king ? 'king' : 'tower'}-${t.cell.col}-${t.cell.row}`,
         t.team,
         t.cell,
         mesh,
         hp,
-        dmg,
-        range,
+        0,
+        0,
         1.0,
       );
       this.towers.push(tower);
@@ -96,7 +90,7 @@ export class BattleSystem {
   // ---------- 出兵 ----------
   /** 部署单位：x/z 为世界坐标，自动换算为格子并做占用/己方 3 圈检查 */
   deployUnit(unitId: string, team: Team, x: number, z: number): boolean {
-    const stats = UNIT_DEFS[unitId];
+    const stats = getUnitDef(team, unitId);
     if (!stats) return false;
     const cell = worldToCell(x, z);
     return this.deployAt(unitId, team, cell);
@@ -104,12 +98,12 @@ export class BattleSystem {
 
   /** 部署到指定格子 */
   deployAt(unitId: string, team: Team, cell: Cell): boolean {
-    const stats = UNIT_DEFS[unitId];
+    const stats = getUnitDef(team, unitId);
     if (!stats) return false;
     // 只能在自己的棋（旗帜/单位）周围 3 圈内部署
     if (!this.canDeployNearOwn(cell, team)) return false;
     // 全场陆地可通行；占用检查（旗帜与单位都占格）
-    if (!walkable(cell, stats.flying)) return false;
+    if (!walkable(cell, false)) return false;
     if (this.grid.isOccupied(cell)) return false;
 
     const mesh = this.buildUnitMesh(stats, team);
@@ -118,18 +112,19 @@ export class BattleSystem {
     mesh.position.copy(unit.pos);
     this.scene.add(mesh);
     this.units.push(unit);
+    // 敌方单位在迷雾外暂不显示（下一帧视野更新会处理，这里先按视野隐藏）
+    if (team === 'enemy' && !this.visibleAlly.has(cellKey(cell))) mesh.visible = false;
+    this.events.emit('unit-spawned', unit);
     return true;
   }
 
   /** 部署点是否在己方棋子（旗帜或单位）周围 3 圈（格距 ≤ 3）内 */
   private canDeployNearOwn(cell: Cell, team: Team): boolean {
-    // 己方旗帜
     for (const t of this.towers) {
       if (t.alive() && t.team === team) {
         if (this.cellDist(cell, t.cell) <= 3) return true;
       }
     }
-    // 己方单位
     for (const u of this.units) {
       if (u.alive() && u.team === team) {
         if (this.cellDist(cell, u.cell) <= 3) return true;
@@ -139,20 +134,61 @@ export class BattleSystem {
   }
 
   private buildUnitMesh(stats: UnitStats, team: Team): THREE.Group {
-    // 棋子主体淡绿（与棋盘同色），头盔/盾牌用阵营色点缀区分敌我
-    const g = buildSoldier(0xa5d6a7, TEAM_COLORS[team]);
+    // 棋子主体淡绿（与棋盘同色），点缀阵营色；按兵种模型构建
+    const g =
+      stats.model === 'tank'
+        ? buildTank(0xa5d6a7, TEAM_COLORS[team])
+        : buildRifleman(0xa5d6a7, TEAM_COLORS[team]);
     g.scale.setScalar(stats.scale);
     return g;
   }
 
   // ---------- 更新 ----------
   update(dt: number): void {
+    this.updateVisibility();
     this.updateTowers(dt);
     this.updateOccupations(dt);
     this.updateTargets();
     this.updateUnits(dt);
     this.updateProjectiles(dt);
     this.cleanupDead();
+  }
+
+  /**
+   * 视野/迷雾：
+   * - 己方共享视野 = 所有己方棋子视野 + 己方旗帜视野（5 格）的并集
+   * - 敌方单位/旗帜在己方视野外时隐藏
+   * - 迷雾层渲染玩家方视野
+   */
+  private updateVisibility(): void {
+    this.visibleAlly.clear();
+    this.visibleEnemy.clear();
+    const addVision = (set: Set<string>, c: Cell, r: number) => {
+      const rr = Math.max(1, Math.ceil(r));
+      for (let dr = -rr; dr <= rr; dr++) {
+        for (let dc = -rr; dc <= rr; dc++) {
+          const cell = { col: c.col + dc, row: c.row + dr };
+          if (inBounds(cell) && this.cellDist(c, cell) <= r) set.add(cellKey(cell));
+        }
+      }
+    };
+    for (const t of this.towers) {
+      if (!t.alive()) continue;
+      addVision(t.team === 'ally' ? this.visibleAlly : this.visibleEnemy, t.cell, BATTLE.flagVision);
+    }
+    for (const u of this.units) {
+      if (!u.alive()) continue;
+      addVision(u.team === 'ally' ? this.visibleAlly : this.visibleEnemy, u.cell, u.stats.visionRange);
+    }
+    // 迷雾渲染（玩家方视野）
+    this.fog.update(this.visibleAlly);
+    // 敌方单位/旗帜在玩家视野外隐藏
+    for (const u of this.units) {
+      u.mesh.visible = u.team === 'ally' || this.visibleAlly.has(cellKey(u.cell));
+    }
+    for (const t of this.towers) {
+      t.mesh.visible = t.team === 'ally' || this.visibleAlly.has(cellKey(t.cell));
+    }
   }
 
   /**
@@ -164,17 +200,14 @@ export class BattleSystem {
   private updateOccupations(dt: number): void {
     for (const tower of this.towers) {
       if (!tower.alive()) continue;
-      // 旗帜邻近 6 格
       const near = neighborsOf(tower.cell);
       const adjacentUnits = this.units.filter(
         (u) => u.alive() && near.some((n) => cellEqual(n, u.cell)),
       );
-      // 防守方（旗帜阵营的棋子）与占领方（对手阵营的棋子）
       const defenders = adjacentUnits.filter((u) => u.team === tower.team);
       const attackers = adjacentUnits.filter((u) => u.team !== tower.team);
 
       if (defenders.length === 0 && attackers.length > 0) {
-        // 无对手棋子：占领方推进
         const attackerTeam = attackers[0].team;
         if (tower.occupyTeam !== attackerTeam) {
           tower.occupyTeam = attackerTeam;
@@ -182,13 +215,11 @@ export class BattleSystem {
         }
         tower.occupyProgress += dt;
 
-        // 10s：旗面变灰（占领中）
         if (tower.occupyProgress >= OCCUPY.grayTime && tower.visualState !== 'gray') {
           tower.visualState = 'gray';
           setFlagVisual(tower.mesh, tower.team, true);
         }
 
-        // 20s：占领完成，旗帜易主
         if (tower.occupyProgress >= OCCUPY.totalTime) {
           tower.team = attackerTeam;
           tower.occupyTeam = null;
@@ -199,7 +230,6 @@ export class BattleSystem {
           this.checkFlagVictory();
         }
       } else {
-        // 有对手方棋子（或邻近无人）：打断，计时重置
         if (tower.occupyTeam !== null) {
           tower.occupyTeam = null;
           tower.occupyProgress = 0;
@@ -212,9 +242,7 @@ export class BattleSystem {
     }
   }
 
-  /**
-   * 占领制胜利判定：某方占领全部旗帜（所有旗帜归同一方）即游戏结束。
-   */
+  /** 占领制胜利判定：某方占领全部旗帜（所有旗帜归同一方）即游戏结束。 */
   private checkFlagVictory(): void {
     const allyFlags = this.towers.filter((t) => t.alive() && t.team === 'ally').length;
     const enemyFlags = this.towers.filter((t) => t.alive() && t.team === 'enemy').length;
@@ -226,7 +254,6 @@ export class BattleSystem {
   }
 
   private updateTowers(dt: number): void {
-    // 旗帜为静态占领目标，不主动攻击；仅推进计时器
     for (const tower of this.towers) {
       if (!tower.alive()) continue;
       tower.update(dt);
@@ -240,22 +267,24 @@ export class BattleSystem {
   }
 
   /**
-   * 目标选择优先级（兵棋任务）：
-   * 1. 攻击范围内存在敌人 → 优先攻击最近的敌人（消灭附近敌人）
-   * 2. 攻击范围内没有敌人 → 前往最近的敌方旗帜，逐层占领
+   * 目标选择：
+   * 1. 己方视野内、且距离 ≤ 最大追击距离（10）的敌方单位 → 优先攻击最近者
+   * 2. 否则视野内最近的敌方旗帜（≤ 10）
+   * 3. 否则最近的敌方旗帜（作为推进方向，进入视野后再交战）
    */
   private updateTargets(): void {
     for (const u of this.units) {
       if (!u.alive()) continue;
-      const myRange = u.stats.range;
+      const set = u.team === 'ally' ? this.visibleAlly : this.visibleEnemy;
 
-      // 1. 攻击范围内最近的敌方单位（优先消灭附近敌人）
+      // 1. 视野内的敌方单位
       let bestEnemy: UnitTarget | null = null;
       let bestEnemyD = Infinity;
       for (const o of this.units) {
         if (o === u || !o.alive() || o.team === u.team) continue;
+        if (!set.has(cellKey(o.cell))) continue; // 视野外不可见
         const d = this.cellDist(u.cell, o.cell);
-        if (d <= myRange && d < bestEnemyD) {
+        if (d <= BATTLE.maxChase && d < bestEnemyD) {
           bestEnemyD = d;
           bestEnemy = this.toTarget(o);
         }
@@ -265,18 +294,24 @@ export class BattleSystem {
         continue;
       }
 
-      // 2. 无敌人 → 最近的敌方旗帜（逐层占领）
-      let bestFlag: UnitTarget | null = null;
-      let bestFlagD = Infinity;
+      // 2/3. 敌方旗帜：优先视野内，其次最近
+      let bestVisibleFlag: UnitTarget | null = null;
+      let bestVisibleD = Infinity;
+      let nearestFlag: UnitTarget | null = null;
+      let nearestD = Infinity;
       for (const t of this.towers) {
         if (!t.alive() || t.team === u.team) continue;
         const d = this.cellDist(u.cell, t.cell);
-        if (d < bestFlagD) {
-          bestFlagD = d;
-          bestFlag = this.toTarget(t);
+        if (set.has(cellKey(t.cell)) && d <= BATTLE.maxChase && d < bestVisibleD) {
+          bestVisibleD = d;
+          bestVisibleFlag = this.toTarget(t);
+        }
+        if (d < nearestD) {
+          nearestD = d;
+          nearestFlag = this.toTarget(t);
         }
       }
-      u.setTarget(bestFlag);
+      u.setTarget(bestVisibleFlag ?? nearestFlag);
     }
   }
 
@@ -284,11 +319,13 @@ export class BattleSystem {
     if (o instanceof Unit) {
       return {
         id: o.id, kind: 'unit', team: o.team, hp: o.hp,
+        armor: o.stats.armor,
         getCell: () => o.getCell(), alive: () => o.alive(),
       };
     }
     return {
       id: o.id, kind: 'building', team: o.team, hp: o.hp,
+      armor: 0, // 旗帜无装甲
       getCell: () => o.getCell(), alive: () => o.alive(),
     };
   }
@@ -328,7 +365,7 @@ export class BattleSystem {
     }
     this.units = this.units.filter((u) => u.alive());
 
-    // 被摧毁的建筑：释放格子（防御性代码，当前旗帜不被攻击）
+    // 被摧毁的旗帜：释放格子
     const deadTowers = this.towers.filter((t) => !t.alive());
     for (const t of deadTowers) {
       if (!t.destroyed) {
@@ -349,5 +386,23 @@ export class BattleSystem {
 
   getTowerCount(team: Team): number {
     return this.towerCount[team];
+  }
+
+  /** 重置对局：清空单位/弹道并重建旗帜 */
+  reset(): void {
+    for (const u of this.units) this.scene.remove(u.mesh);
+    this.units = [];
+    for (const t of this.towers) this.scene.remove(t.mesh);
+    this.towers = [];
+    for (const p of this.projectiles) {
+      if (p.mesh) this.scene.remove(p.mesh);
+    }
+    this.projectiles = [];
+    this.grid = new Grid();
+    this.towerCount = { ally: 7, enemy: 7 };
+    this.nextId = 1;
+    this.visibleAlly.clear();
+    this.visibleEnemy.clear();
+    this.buildArena();
   }
 }

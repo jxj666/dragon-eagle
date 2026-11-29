@@ -91,9 +91,9 @@ export function buildEagle(teamColor: number): THREE.Group {
   return g;
 }
 
-// ---------- 小兵（圆滚滚，以格子中心为对称轴） ----------
-// bodyColor：主体色（淡绿，与棋盘同色）；accentColor：阵营色（头盔/盾牌/腰带/护肩点缀）
-export function buildSoldier(bodyColor: number, accentColor: number): THREE.Group {
+// ---------- 列兵（持枪，圆滚滚，以格子中心为对称轴） ----------
+// bodyColor：主体色（淡绿，与棋盘同色）；accentColor：阵营色点缀
+export function buildRifleman(bodyColor: number, accentColor: number): THREE.Group {
   const g = new THREE.Group();
   const body = mesh(new THREE.SphereGeometry(0.32, 12, 10), mat(bodyColor), 0, 0.34, 0);
   body.scale.set(1, 1.15, 0.85);
@@ -106,17 +106,79 @@ export function buildSoldier(bodyColor: number, accentColor: number): THREE.Grou
   // 左右护肩（阵营色小球）
   const pauldronL = mesh(new THREE.SphereGeometry(0.085, 10, 8), mat(accentColor), -0.27, 0.56, 0);
   const pauldronR = pauldronL.clone(); pauldronR.position.x = 0.27;
-  // 盾与剑左右对称，且都在 z=0，保证模型以格子中心为对称轴
-  const shield = mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.36, 8), mat(accentColor), -0.31, 0.36, 0);
-  shield.rotation.z = Math.PI / 2;
-  const sword = mesh(new THREE.BoxGeometry(0.05, 0.05, 0.5), mat(0xdee2e6), 0.31, 0.42, 0);
-  sword.rotation.x = 0.3;
+
+  // 长枪（斜持）：枪杆 + 枪口
+  const gunGroup = new THREE.Group();
+  const barrel = mesh(new THREE.CylinderGeometry(0.025, 0.03, 1.0, 8), mat(0x5c4b3b), 0, 0, 0);
+  const muzzle = mesh(new THREE.CylinderGeometry(0.035, 0.045, 0.16, 8), mat(0x3d3d3d), 0, 0.58, 0);
+  const stock = mesh(new THREE.BoxGeometry(0.08, 0.3, 0.05), mat(0x6b4f2a), 0, -0.42, 0);
+  gunGroup.add(barrel, muzzle, stock);
+  // 斜挎在身体右侧：向右上倾斜
+  gunGroup.position.set(0.32, 0.52, 0.12);
+  gunGroup.rotation.z = -0.35;
+  gunGroup.rotation.x = 0.12;
+
   const feet = mesh(new THREE.SphereGeometry(0.07, 8, 6), mat(0x8d99ae), -0.1, 0.03, 0);
   const feet2 = feet.clone(); feet2.position.x = 0.1;
 
-  g.add(body, head, helmet, belt, pauldronL, pauldronR, shield, sword, feet, feet2);
+  g.add(body, head, helmet, belt, pauldronL, pauldronR, gunGroup, feet, feet2);
   eyes(g, 0.05, 0.74, 0.17, 0.08);
   cheek(g, 0xff9e9e, 0.68, 0.15, 0.12, 0.03);
+  return g;
+}
+
+// ---------- 坦克（可爱低多边形） ----------
+export function buildTank(bodyColor: number, accentColor: number): THREE.Group {
+  const g = new THREE.Group();
+
+  // 履带（左右两条，深灰）
+  const trackMat = mat(0x4a4e57);
+  for (const side of [-1, 1]) {
+    const track = mesh(new THREE.BoxGeometry(0.26, 0.24, 1.0), trackMat, side * 0.38, 0.14, 0);
+    g.add(track);
+    // 负重轮
+    for (const z of [-0.3, 0, 0.3]) {
+      const wheel = mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.28, 10), mat(0x6c7078), side * 0.38, 0.14, z);
+      wheel.rotation.z = Math.PI / 2;
+      g.add(wheel);
+    }
+  }
+
+  // 车身（淡绿）
+  const hull = mesh(new THREE.BoxGeometry(0.9, 0.3, 1.0), mat(bodyColor), 0, 0.38, 0);
+  hull.geometry.translate(0, 0, 0);
+  g.add(hull);
+  // 车身后部（略高）
+  const rear = mesh(new THREE.BoxGeometry(0.9, 0.18, 0.35), mat(bodyColor), 0, 0.56, -0.32);
+  g.add(rear);
+
+  // 炮塔（圆柱，淡绿 + 阵营色描边环）
+  const turret = mesh(new THREE.CylinderGeometry(0.3, 0.34, 0.24, 12), mat(bodyColor), 0, 0.66, 0.04);
+  g.add(turret);
+  const turretRing = mesh(new THREE.CylinderGeometry(0.345, 0.345, 0.06, 12), mat(accentColor), 0, 0.55, 0.04);
+  g.add(turretRing);
+
+  // 炮管（朝前 +z）
+  const gun = mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.8, 10), mat(0x3d3d3d), 0, 0.66, 0.45);
+  gun.rotation.x = Math.PI / 2;
+  g.add(gun);
+  const muzzle = mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.1, 10), mat(0x2b2b2b), 0, 0.66, 0.88);
+  muzzle.rotation.x = Math.PI / 2;
+  g.add(muzzle);
+
+  // 阵营色小旗（天线）
+  const antenna = mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.5, 6), mat(0x343a40), -0.18, 0.95, -0.1);
+  g.add(antenna);
+  const flag = mesh(new THREE.BoxGeometry(0.18, 0.1, 0.02), mat(accentColor), -0.08, 1.12, -0.1);
+  g.add(flag);
+
+  // 大眼睛（可爱风格）
+  const eyeL = mesh(new THREE.SphereGeometry(0.075, 10, 8), mat(0xffffff), -0.13, 0.5, 0.42);
+  const eyeR = eyeL.clone(); eyeR.position.x = 0.13;
+  const pupilL = mesh(new THREE.SphereGeometry(0.04, 8, 6), mat(0x222222), -0.13, 0.5, 0.48);
+  const pupilR = pupilL.clone(); pupilR.position.x = 0.13;
+  g.add(eyeL, eyeR, pupilL, pupilR);
+
   return g;
 }
 

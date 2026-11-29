@@ -1,23 +1,19 @@
 // ============ 龙与鹰 · 全局配置 ============
 
-import { pieceDB } from './data/PieceDatabase';
+import {
+  loadEditorTables,
+  tableForTeam,
+  unitDefsFromTable,
+  UnitDef,
+} from './data/EditorData';
 
 export type Team = 'ally' | 'enemy';
 
-export interface UnitStats {
-  id: string;
-  name: string;
-  icon: string;
-  cost: number; // 圣水消耗
-  hp: number;
-  damage: number;
-  speed: number; // 单位/秒
-  range: number; // 攻击距离（0 = 近战）
-  attackCooldown: number; // 秒
-  flying: boolean; // 是否飞行
-  scale: number;
-  color: number; // 主体色
-}
+/** 兵种定义（微数据库） */
+export type { UnitDef };
+
+/** 兵种属性（来自微数据库） */
+export type UnitStats = UnitDef;
 
 export const ARENA = {
   width: 32, // X 方向（格子 32 列）
@@ -31,33 +27,6 @@ export const ELIXIR = {
   regenPerSec: 0.2, // 5 秒生成 1 点
 };
 
-/**
- * 兵种定义：由可扩展数据库（PieceDatabase）派生。
- * 新增兵种只需在 PieceDatabase 的 unit 类别追加条目。
- */
-export const UNIT_DEFS: Record<string, UnitStats> = Object.fromEntries(
-  pieceDB.list('unit').map((p) => [
-    p.id,
-    {
-      id: p.id as string,
-      name: p.name as string,
-      icon: p.icon as string,
-      cost: p.cost as number,
-      hp: p.hp as number,
-      damage: p.damage as number,
-      speed: p.speed as number,
-      range: p.range as number,
-      attackCooldown: p.attackCooldown as number,
-      flying: p.flying as boolean,
-      scale: p.scale as number,
-      color: p.color as number,
-    },
-  ]),
-);
-
-export const HAND_SIZE = 4;
-export const DECK: string[] = pieceDB.list('unit').map((p) => p.id as string);
-
 /** 阵营色：龙方（ally）红旗、鹰方（enemy）蓝旗 */
 export const TEAM_COLORS: Record<Team, number> = { ally: 0xe63946, enemy: 0x3a86ff };
 
@@ -67,3 +36,38 @@ export const OCCUPY = {
   totalTime: 20, // 秒：再过 10s（共 20s）旗帜归占领方所有
   grayColor: 0x9e9e9e, // 占领中的灰色
 };
+
+/** 战场规则 */
+export const BATTLE = {
+  flagVision: 5, // 旗帜视野（格）
+  maxChase: 10, // 棋子追击/攻击视野内目标的最大距离（格）
+};
+
+export const HAND_SIZE = 4;
+
+// ---------- 兵种数据库缓存（来自编辑器的两张表） ----------
+let cachedTables = loadEditorTables();
+let allyDefs: UnitDef[] = unitDefsFromTable(tableForTeam(cachedTables, 'ally'));
+let enemyDefs: UnitDef[] = unitDefsFromTable(tableForTeam(cachedTables, 'enemy'));
+
+/** 重新从 localStorage 读取兵种数据（编辑器关闭后调用） */
+export function reloadUnitDefs(): void {
+  cachedTables = loadEditorTables();
+  allyDefs = unitDefsFromTable(tableForTeam(cachedTables, 'ally'));
+  enemyDefs = unitDefsFromTable(tableForTeam(cachedTables, 'enemy'));
+}
+
+/** 取某阵营的全部兵种 */
+export function getUnitDefs(team: Team): UnitDef[] {
+  return team === 'ally' ? allyDefs : enemyDefs;
+}
+
+/** 取某阵营的指定兵种 */
+export function getUnitDef(team: Team, id: string): UnitDef | undefined {
+  return getUnitDefs(team).find((u) => u.id === id);
+}
+
+/** 兼容旧接口：默认取龙方（我方）兵种，按 id 索引 */
+export function unitDefMap(team: Team): Record<string, UnitDef> {
+  return Object.fromEntries(getUnitDefs(team).map((u) => [u.id, u]));
+}
