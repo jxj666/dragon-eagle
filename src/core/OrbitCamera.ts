@@ -12,38 +12,54 @@ interface PointerPosition {
 const TOUCH_TAP_SLOP = 8;
 const TOUCH_TAP_DURATION = 500;
 const FIELD_OF_VIEW = 50;
+const TOUCH_ELEVATION = Math.PI / 4;
 
 export class OrbitCamera {
   camera: THREE.PerspectiveCamera;
   private target = new THREE.Vector3();
   private distance = 49;
   private azimuth = Math.PI; // 水平角：棋盘调转，己方（z 负）靠近操作端（屏幕下方）
+  private teamAzimuth = Math.PI;
   private elevation = 1.05; // 俯仰角
   private readonly minDistance = 12;
   private maxDistance = 60;
   private readonly minElevation = 0.35;
   private readonly maxElevation = 1.45;
+  private readonly coarsePointer: MediaQueryList;
+  private lastPointerWasTouch = false;
 
   private mouse: (PointerPosition & { id: number }) | null = null;
   private readonly touches = new Map<number, PointerPosition>();
   private touchTap: (PointerPosition & { id: number; startedAt: number }) | null = null;
   private touchPair: [PointerPosition, PointerPosition] | null = null;
+  private multiTouchGesture = false;
 
   constructor(canvas: HTMLCanvasElement, onGroundPress: (x: number, y: number) => void) {
     this.camera = new THREE.PerspectiveCamera(FIELD_OF_VIEW, 1, 0.1, 200);
+    this.coarsePointer = canvas.ownerDocument.defaultView!.matchMedia('(pointer: coarse)');
 
     // 按在界面按钮上的第二根手指也会取消地图轻点。
     canvas.ownerDocument.addEventListener('pointerdown', (e) => {
-      if (e.pointerType === 'touch' && !e.isPrimary) this.touchTap = null;
+      if (e.pointerType === 'touch' && !e.isPrimary && this.touches.size > 0) {
+        this.touchTap = null;
+        this.multiTouchGesture = true;
+      }
     }, { capture: true });
     canvas.addEventListener('pointerdown', (e) => {
       canvas.setPointerCapture(e.pointerId);
       const point = { x: e.clientX, y: e.clientY };
+      const wasTouchView = this.touchView;
+      this.lastPointerWasTouch = e.pointerType === 'touch';
+      if (wasTouchView !== this.touchView) {
+        this.update();
+        this.camera.updateMatrixWorld();
+      }
       if (e.pointerType === 'touch') {
         this.touchTap = this.touches.size === 0 && e.isPrimary
           ? { ...point, id: e.pointerId, startedAt: e.timeStamp }
           : null;
         this.touches.set(e.pointerId, point);
+        if (!e.isPrimary || this.touches.size > 1) this.multiTouchGesture = true;
         if (this.touches.size === 2) this.updatePinch();
       } else {
         this.mouse = { ...point, id: e.pointerId };
@@ -60,14 +76,15 @@ export class OrbitCamera {
       const dy = e.clientY - this.mouse.y;
       this.mouse.x = e.clientX;
       this.mouse.y = e.clientY;
-      if (e.buttons === 1) this.rotate(dx, dy);
-      else if (e.buttons === 2) this.pan(dx, dy);
+      if (e.buttons === 1 && !this.touchView) this.rotate(dx, dy);
+      else if (e.buttons === 1 || e.buttons === 2) this.pan(dx, dy);
     });
     const endPointer = (e: PointerEvent) => {
       if (this.mouse?.id === e.pointerId) this.mouse = null;
       if (!this.touches.has(e.pointerId)) return;
       this.updatePinch();
       this.touches.delete(e.pointerId);
+      if (this.touches.size === 0) this.multiTouchGesture = false;
       this.touchPair = null;
       this.updatePinch();
       const tap = this.touchTap;
@@ -88,13 +105,22 @@ export class OrbitCamera {
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   }
 
+  private get touchView(): boolean {
+    return this.coarsePointer.matches || this.lastPointerWasTouch;
+  }
+
+  private get viewAzimuth(): number {
+    return this.touchView ? this.teamAzimuth : this.azimuth;
+  }
+
   private moveTouch(id: number, next: PointerPosition): void {
     const previous = this.touches.get(id);
     if (!previous) return;
-    if (this.touches.size === 1) {
+    // 双指缩放结束后等待松开剩余手指，避免松手时意外平移。
+    if (this.touches.size === 1 && !this.multiTouchGesture) {
       if (this.touchTap && Math.hypot(next.x - this.touchTap.x, next.y - this.touchTap.y) <= TOUCH_TAP_SLOP) return;
       this.touchTap = null;
-      this.rotate(next.x - previous.x, next.y - previous.y);
+      this.pan(previous.x - next.x, next.y - previous.y);
     }
     this.touches.set(id, next);
   }
@@ -105,9 +131,7 @@ export class OrbitCamera {
     const [oldFirst, oldSecond] = this.touchPair ?? [first, second];
     this.touchPair = [first, second];
     if (first === oldFirst && second === oldSecond) return;
-    // 同一帧采样两个触点，避免平移时把先到的一次移动误算成缩放。
-    this.pan((first.x + second.x - oldFirst.x - oldSecond.x) / 2,
-      (first.y + second.y - oldFirst.y - oldSecond.y) / 2);
+    // 同一帧采样两个触点，只用它们之间的距离改变缩放。
     const span = Math.hypot(first.x - second.x, first.y - second.y);
     const oldSpan = Math.hypot(oldFirst.x - oldSecond.x, oldFirst.y - oldSecond.y);
     if (span > 0 && oldSpan > 0) this.zoom(oldSpan / span);
@@ -120,8 +144,9 @@ export class OrbitCamera {
 
   private pan(dx: number, dy: number): void {
     const scale = this.distance * 0.0012;
-    const cos = Math.cos(this.azimuth);
-    const sin = Math.sin(this.azimuth);
+    const azimuth = this.viewAzimuth;
+    const cos = Math.cos(azimuth);
+    const sin = Math.sin(azimuth);
     this.target.x += (dx * cos - dy * sin) * scale;
     this.target.z -= (dx * sin + dy * cos) * scale;
   }
@@ -132,7 +157,8 @@ export class OrbitCamera {
 
   faceTeam(team: Team, arena: ArenaMap): void {
     const scale = getArenaViewScale(arena);
-    this.azimuth = team === 'ally' ? Math.PI : 0;
+    this.teamAzimuth = team === 'ally' ? Math.PI : 0;
+    this.azimuth = this.teamAzimuth;
     this.distance = 49 * scale;
     this.maxDistance = 60 * scale;
     this.camera.far = 200 * scale;
@@ -158,10 +184,12 @@ export class OrbitCamera {
 
   update(): void {
     this.updatePinch();
+    const azimuth = this.viewAzimuth;
+    const elevation = this.touchView ? TOUCH_ELEVATION : this.elevation;
     const pos = new THREE.Vector3(
-      this.target.x + this.distance * Math.sin(this.azimuth) * Math.cos(this.elevation),
-      this.target.y + this.distance * Math.sin(this.elevation),
-      this.target.z + this.distance * Math.cos(this.azimuth) * Math.cos(this.elevation),
+      this.target.x + this.distance * Math.sin(azimuth) * Math.cos(elevation),
+      this.target.y + this.distance * Math.sin(elevation),
+      this.target.z + this.distance * Math.cos(azimuth) * Math.cos(elevation),
     );
     this.camera.position.copy(pos);
     this.camera.lookAt(this.target);
