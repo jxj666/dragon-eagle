@@ -19,46 +19,55 @@ export type { UnitDef };
 /** 兵种属性（来自微数据库） */
 export type UnitStats = UnitDef;
 
+export const MAP_SCALE = 2;
+const BASE_ARENA_WIDTH = 32;
+const BASE_ARENA_DEPTH = 36;
+
 export const ARENA_MAPS = {
-  small: { name: '小型', width: 32, depth: 36, flagRows: 2, flagColumns: 3 },
-  medium: { name: '中型', width: 48, depth: 54, flagRows: 3, flagColumns: 5 },
-  large: { name: '大型', width: 72, depth: 80, flagRows: 5, flagColumns: 8 },
+  small: { name: '小型', width: BASE_ARENA_WIDTH * MAP_SCALE, depth: BASE_ARENA_DEPTH * MAP_SCALE, townRows: 1, townColumns: 3, townVision: 10, elixirCap: 10 },
+  medium: { name: '中型', width: 48 * MAP_SCALE, depth: 54 * MAP_SCALE, townRows: 2, townColumns: 3, townVision: 15, elixirCap: 20 },
+  large: { name: '大型', width: 72 * MAP_SCALE, depth: 80 * MAP_SCALE, townRows: 3, townColumns: 4, townVision: 20, elixirCap: 30 },
 } as const;
 
 export type ArenaSize = keyof typeof ARENA_MAPS;
 export type ArenaMap = (typeof ARENA_MAPS)[ArenaSize];
 
+export function getArenaViewScale({ width, depth }: ArenaMap): number {
+  return Math.max(width / BASE_ARENA_WIDTH, depth / BASE_ARENA_DEPTH);
+}
+
 export const ELIXIR = {
   start: 5,
-  cap: 10,
   regenPerSec: 0.2, // 基础速度：5 秒生成 1 点
-  bonusPerSmallFlag: 0.05,
+  bonusPerTown: 0.1,
 };
 
-export function regenerateElixir(current: number, dt: number, smallFlags: number): number {
-  const rate = ELIXIR.regenPerSec * (1 + smallFlags * ELIXIR.bonusPerSmallFlag);
-  return Math.min(ELIXIR.cap, current + rate * dt);
+export function regenerateElixir(current: number, dt: number, bonus: number, cap: number): number {
+  const rate = ELIXIR.regenPerSec * (1 + bonus);
+  return Math.min(cap, current + rate * dt);
 }
 
 /** 阵营色：龙方（ally）红旗、鹰方（enemy）蓝旗 */
 export const TEAM_COLORS: Record<Team, number> = { ally: 0xe63946, enemy: 0x3a86ff };
 
-/** 占领规则：旗帜周围有进攻方棋子且无防守方棋子时开始占领 */
+/** 占领规则：进攻方进入据点范围，且范围内无对手、无交火时计时。 */
 export const OCCUPY = {
-  radius: 1.5,
-  grayTime: 10, // 秒：占领进行 10s 后旗面变灰
-  totalTime: 20, // 秒：再过 10s（共 20s）旗帜归占领方所有
-  grayColor: 0x9e9e9e, // 占领中的灰色
+  siteRadius: 2.25,
+  townEngageDistance: 5,
+  townStageTime: 10,
+  mainFlagGrayTime: 10,
+  mainFlagCaptureTime: 20,
 };
 
 /** 战场规则 */
 export const BATTLE = {
-  flagVision: 5,
+  mainFlagVision: 5,
   maxChase: 10,
   spawnProtection: 1, // 部署保护（秒）
 };
 
 export const HAND_SIZE = 8;
+export const HAND_REROLL_COST = 2;
 
 // ---------- 兵种数据库缓存（来自编辑器的单表，按阵营行拆分） ----------
 let allyDefs: UnitDef[] = [];

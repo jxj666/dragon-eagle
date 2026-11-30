@@ -1,7 +1,7 @@
 // ============ 游戏主类：编排渲染、系统与输入 ============
 
 import * as THREE from 'three';
-import { ARENA, Team, getUnitDef, reloadUnitDefs } from '../config';
+import { ARENA_MAPS, MAP_SCALE, ArenaMap, Team, getArenaViewScale, getUnitDef, reloadUnitDefs } from '../config';
 import { EventBus } from './EventBus';
 import { OrbitCamera } from './OrbitCamera';
 import { BattleSystem } from '../systems/BattleSystem';
@@ -16,6 +16,10 @@ export class Game {
   private renderer: THREE.WebGLRenderer;
   private scene: THREE.Scene;
   private camera: OrbitCamera;
+  private readonly sun = new THREE.DirectionalLight(0xffffff, 1.4);
+  private readonly arenaOutline = buildArenaOutline(ARENA_MAPS.small.width, ARENA_MAPS.small.depth);
+  private readonly decor = new THREE.Group();
+  private arena: ArenaMap = ARENA_MAPS.small;
   private events = new EventBus();
   private battle: BattleSystem;
   private economy: EconomySystem;
@@ -40,31 +44,28 @@ export class Game {
     this.scene.background = new THREE.Color(0x24383f);
 
     const hemi = new THREE.HemisphereLight(0xe0f0ff, 0x82917a, 0.90);
-    const sun = new THREE.DirectionalLight(0xffffff, 1.4);
-    sun.position.set(10, 20, 8);
+    const sun = this.sun;
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
-    sun.shadow.camera.left = -20;
-    sun.shadow.camera.right = 20;
-    sun.shadow.camera.top = 25;
-    sun.shadow.camera.bottom = -25;
     sun.shadow.normalBias = 0.025;
+    this.updateArenaLighting();
     this.scene.add(hemi, sun);
 
     // 相机
     this.camera = new OrbitCamera(canvas);
+    this.camera.faceTeam(this.playerTeam, this.arena);
 
     // 地面
-    const ground = buildGround(400);
+    const ground = buildGround(400 * MAP_SCALE);
     this.scene.add(ground);
 
-    this.scene.add(buildArenaOutline(ARENA.width, ARENA.depth));
+    this.scene.add(this.arenaOutline, this.decor);
 
     // 装饰物（两侧树林）
     this.scatterDecor();
 
     // 系统
-    this.battle = new BattleSystem(this.scene, this.events);
+    this.battle = new BattleSystem(this.scene, this.events, this.arena);
     this.economy = new EconomySystem(this.events);
     this.ai = new AISystem(this.events);
 
@@ -94,12 +95,15 @@ export class Game {
         this.events.emit('ai-deploy-success', cost);
       }
     });
-    const updateScore = () => this.hud.updateScore(this.battle.getTowerCount('ally'), this.battle.getTowerCount('enemy'));
+    const updateScore = () => this.updateScore();
     this.events.on('tower-destroyed', updateScore);
+    this.events.on('town-neutralized', updateScore);
     this.events.on('flag-captured', updateScore);
+    this.updateScore();
     this.events.on('game-over', () => {
       this.started = false;
     });
+    this.events.on('map-selected', (arena: ArenaMap) => this.selectMap(arena));
     this.events.on('game-start', (team: Team) => this.startMatch(team));
     this.events.on('editor-closed', () => {
       // 编辑器关闭：重载兵种数据并刷新手牌
@@ -143,9 +147,42 @@ export class Game {
   private startMatch(team: Team): void {
     this.playerTeam = team;
     this.battle.setPlayerTeam(team);
-    this.camera.faceTeam(team);
+    this.camera.faceTeam(team, this.arena);
     this.hud.showBattle(team);
     this.started = true;
+  }
+
+  private selectMap(arena: ArenaMap): void {
+    if (arena === this.arena) return;
+
+    const scaleX = arena.width / this.arena.width;
+    const scaleZ = arena.depth / this.arena.depth;
+    for (const model of this.decor.children) {
+      model.position.x *= scaleX;
+      model.position.z *= scaleZ;
+    }
+    this.arena = arena;
+    this.arenaOutline.scale.set(arena.width / ARENA_MAPS.small.width, 1, arena.depth / ARENA_MAPS.small.depth);
+    this.updateArenaLighting();
+    this.battle.reset(arena);
+    this.economy.reset(arena.elixirCap);
+    this.camera.faceTeam(this.playerTeam, arena);
+    this.updateScore();
+  }
+
+  private updateArenaLighting(): void {
+    const shadowScale = getArenaViewScale(this.arena);
+    this.sun.position.set(10, 20, 8).multiplyScalar(shadowScale);
+    const shadowCamera = this.sun.shadow.camera;
+    shadowCamera.left = -20 * shadowScale;
+    shadowCamera.right = 20 * shadowScale;
+    shadowCamera.top = 25 * shadowScale;
+    shadowCamera.bottom = -25 * shadowScale;
+    shadowCamera.updateProjectionMatrix();
+  }
+
+  private updateScore(): void {
+    this.hud.updateScore(this.battle.getTowerCount('ally'), this.battle.getTowerCount('enemy'));
   }
 
   private resetMatch(): void {
@@ -155,6 +192,8 @@ export class Game {
     this.economy.reset();
     this.ai.reset();
     this.hud.resetToIntro();
+    this.camera.faceTeam(this.playerTeam, this.arena);
+    this.updateScore();
   }
 
   private scatterDecor(): void {
@@ -163,20 +202,21 @@ export class Game {
     // 两侧树林区
     for (let i = 0; i < 20; i++) {
       const side = i % 2 === 0 ? -1 : 1;
-      const x = side * (ARENA.width / 2 - 1.2 - Math.random() * 2.4);
-      const z = (Math.random() - 0.5) * ARENA.depth;
+      const x = side * (this.arena.width / 2 - (0.65 + Math.random()) * MAP_SCALE);
+      const z = (Math.random() - 0.5) * this.arena.depth;
       positions.push([x, z]);
     }
     // 角落
-    positions.push([-ARENA.width / 2 + 1.5, -ARENA.maxZ + 1.5]);
-    positions.push([ARENA.width / 2 - 1.5, ARENA.maxZ - 1.5]);
+    const cornerMargin = 1.5 * MAP_SCALE;
+    positions.push([-this.arena.width / 2 + cornerMargin, -this.arena.depth / 2 + cornerMargin]);
+    positions.push([this.arena.width / 2 - cornerMargin, this.arena.depth / 2 - cornerMargin]);
     for (const [x, z] of positions) {
       const g = decors[Math.floor(Math.random() * decors.length)]();
       g.position.set(x, 0, z);
       const s = 0.8 + Math.random() * 0.6;
       g.scale.setScalar(s);
       g.rotation.y = Math.random() * Math.PI;
-      this.scene.add(g);
+      this.decor.add(g);
     }
   }
 
@@ -193,8 +233,8 @@ export class Game {
 
     if (this.started && !this.paused) {
       const opponent = this.opponentTeam;
-      this.economy.update(dt, this.battle.getSmallFlagCount(this.playerTeam));
-      this.ai.update(dt, opponent, this.battle.getSmallFlagCount(opponent));
+      this.economy.update(dt, this.battle.getElixirBonus(this.playerTeam));
+      this.ai.update(dt, opponent, this.battle.getElixirBonus(opponent), this.arena);
       this.battle.update(dt);
     }
     if (!this.paused) this.battle.animateEnvironment(dt);

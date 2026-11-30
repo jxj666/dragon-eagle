@@ -1,6 +1,6 @@
 // ============ 敌方 AI 系统 ============
-// 简单自动出牌：攒够点数就在随机位置部署对方兵种。
-// 点数在部署成功后才扣除（由 Game 转发 ai-deploy-success 事件）。
+// 简单自动出牌：攒够行动点就在随机位置部署对方兵种。
+// 行动点在部署成功后才扣除（由 Game 转发 ai-deploy-success 事件）。
 
 import { ArenaMap, Team, getUnitDefs, regenerateElixir } from '../config';
 import { EventBus } from '../core/EventBus';
@@ -23,8 +23,8 @@ export class AISystem {
     this.timer = 2;
   }
 
-  update(dt: number, team: Team, smallFlags: number, arena: ArenaMap): void {
-    this.aiElixir = regenerateElixir(this.aiElixir, dt, smallFlags);
+  update(dt: number, team: Team, bonus: number, arena: ArenaMap): void {
+    this.aiElixir = regenerateElixir(this.aiElixir, dt, bonus, arena.elixirCap);
     this.timer -= dt;
     if (this.timer <= 0) {
       this.timer = 1.5 + Math.random();

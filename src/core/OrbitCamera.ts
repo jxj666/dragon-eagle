@@ -1,16 +1,16 @@
 // ============ 轨道相机控制器 ============
 
 import * as THREE from 'three';
-import { Team } from '../config';
+import { ArenaMap, Team, getArenaViewScale } from '../config';
 
 export class OrbitCamera {
   camera: THREE.PerspectiveCamera;
-  private target = new THREE.Vector3(0, 0, -6);
-  private distance = 48; // 给双方主旗和手牌栏留出空间
+  private target = new THREE.Vector3();
+  private distance = 49;
   private azimuth = Math.PI; // 水平角：棋盘调转，己方（z 负）靠近操作端（屏幕下方）
   private elevation = 1.05; // 俯仰角
   private readonly minDistance = 12;
-  private readonly maxDistance = 60;
+  private maxDistance = 60;
   private readonly minElevation = 0.35;
   private readonly maxElevation = 1.45;
 
@@ -50,15 +50,20 @@ export class OrbitCamera {
     canvas.addEventListener('pointercancel', () => (this.dragging = false));
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
-      this.distance = Math.max(this.minDistance, Math.min(this.maxDistance, this.distance + e.deltaY * 0.02));
+      const zoomedDistance = this.distance * (1 + e.deltaY * 0.00042);
+      this.distance = Math.max(this.minDistance, Math.min(this.maxDistance, zoomedDistance));
     }, { passive: false });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   }
 
-  faceTeam(team: Team): void {
-    this.target.set(0, 0, team === 'ally' ? -6 : 6);
+  faceTeam(team: Team, arena: ArenaMap): void {
+    const scale = getArenaViewScale(arena);
+    // 焦点向己方偏移，为主旗与底部手牌之间留出空间。
+    this.target.set(0, 0, (team === 'ally' ? -1 : 1) * arena.depth * 0.225);
     this.azimuth = team === 'ally' ? Math.PI : 0;
-    this.distance = 48;
+    this.distance = 49 * scale;
+    this.maxDistance = 60 * scale;
+    this.camera.far = 200 * scale;
     this.elevation = 1.05;
     this.update(this.camera.aspect);
     this.camera.updateMatrixWorld();

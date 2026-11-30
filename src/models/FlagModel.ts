@@ -5,7 +5,7 @@ import { flagArtwork } from './FlagArtwork';
 
 const layouts = {
   main: { width: 2.03, height: 1.22, poleHeight: 3.04, poleRadius: 0.058, baseRadius: 0.33 },
-  small: { width: 1.03, height: 0.64, poleHeight: 1.96, poleRadius: 0.041, baseRadius: 0.22 },
+  small: { width: 1.03, height: 0.64, poleHeight: 1.96, poleRadius: 0.041, baseRadius: 0 },
 };
 
 type FlagLayout = typeof layouts.main;
@@ -16,8 +16,6 @@ function flagHardware(layout: FlagLayout): THREE.Group {
   if (cached) return cached.clone();
 
   const { height, poleHeight, poleRadius, baseRadius } = layout;
-  const stone = new THREE.MeshStandardMaterial({ color: 0x6d7773, roughness: 0.93 });
-  const edge = new THREE.MeshStandardMaterial({ color: 0xa1aba0, roughness: 0.89 });
   const iron = new THREE.MeshStandardMaterial({ color: 0x434a48, roughness: 0.54, metalness: 0.28 });
   const brass = new THREE.MeshStandardMaterial({ color: 0xcfa964, roughness: 0.46, metalness: 0.35 });
   const parts = new Map<THREE.Material, THREE.BufferGeometry[]>();
@@ -30,13 +28,18 @@ function flagHardware(layout: FlagLayout): THREE.Group {
     parts.set(material, group);
   };
 
-  add(new THREE.CylinderGeometry(baseRadius, baseRadius * 1.12, 0.112, 8), stone, 0, 0.058);
-  add(new THREE.CylinderGeometry(baseRadius * 0.83, baseRadius, 0.082, 8), edge, 0, 0.146);
-  add(new THREE.CylinderGeometry(baseRadius * 0.46, baseRadius * 0.52, 0.13, 10), iron, 0, 0.218);
-  for (const a of [0, Math.PI / 2, Math.PI, Math.PI * 1.5]) {
-    add(new THREE.SphereGeometry(baseRadius * 0.083, 8, 6), brass, Math.cos(a) * baseRadius * 0.69, 0.183, Math.sin(a) * baseRadius * 0.69);
+  if (baseRadius > 0) {
+    const stone = new THREE.MeshStandardMaterial({ color: 0x6d7773, roughness: 0.93 });
+    const edge = new THREE.MeshStandardMaterial({ color: 0xa1aba0, roughness: 0.89 });
+    add(new THREE.CylinderGeometry(baseRadius, baseRadius * 1.12, 0.112, 8), stone, 0, 0.058);
+    add(new THREE.CylinderGeometry(baseRadius * 0.83, baseRadius, 0.082, 8), edge, 0, 0.146);
+    add(new THREE.CylinderGeometry(baseRadius * 0.46, baseRadius * 0.52, 0.13, 10), iron, 0, 0.218);
+    for (const a of [0, Math.PI / 2, Math.PI, Math.PI * 1.5]) {
+      add(new THREE.SphereGeometry(baseRadius * 0.083, 8, 6), brass, Math.cos(a) * baseRadius * 0.69, 0.183, Math.sin(a) * baseRadius * 0.69);
+    }
   }
-  add(new THREE.CylinderGeometry(poleRadius * 0.74, poleRadius, poleHeight - 0.14, 12), iron, 0, poleHeight / 2 + 0.07);
+  const poleBottom = baseRadius > 0 ? 0.14 : -0.035;
+  add(new THREE.CylinderGeometry(poleRadius * 0.74, poleRadius, poleHeight - poleBottom, 12), iron, 0, (poleHeight + poleBottom) / 2);
   for (const y of [0.25, 0.34, poleHeight - 0.14, poleHeight]) {
     add(new THREE.CylinderGeometry(poleRadius * 1.25, poleRadius * 1.25, 0.055, 12), brass, 0, y);
   }
@@ -74,11 +77,19 @@ export class FlagModel extends THREE.Group {
     this.add(flagHardware(layout));
     this.cloth = new THREE.Mesh(
       new THREE.PlaneGeometry(this.width, this.height, king ? 24 : 14, king ? 12 : 8),
-      new THREE.MeshStandardMaterial({ map: flagArtwork(king, team, false), side: THREE.DoubleSide, roughness: 0.96 }),
+      new THREE.MeshStandardMaterial({
+        map: flagArtwork(king, team, false),
+        side: THREE.DoubleSide,
+        roughness: 0.96,
+        transparent: !king,
+        opacity: king ? 1 : 0.5,
+        depthWrite: king,
+        forceSinglePass: !king,
+      }),
     );
     this.cloth.position.set(poleRadius, poleHeight - 0.14 - height / 2, 0);
     this.cloth.frustumCulled = false;
-    this.cloth.castShadow = true;
+    this.cloth.castShadow = king;
     this.cloth.receiveShadow = true;
     const position = this.cloth.geometry.getAttribute('position') as THREE.BufferAttribute;
     const normal = this.cloth.geometry.getAttribute('normal') as THREE.BufferAttribute;
@@ -103,7 +114,7 @@ export class FlagModel extends THREE.Group {
     const phase = time * 3.8 + this.position.x * 0.19 + this.position.z * 0.071;
     for (let i = 0; i < pos.count; i++) {
       const u = uv.getX(i);
-      // 副旗上下边在自由端收拢成同一个尖端，旗杆侧维持原高。
+      // 城镇小旗的上下边在自由端收拢，形成三角旗面。
       const v = (uv.getY(i) - 0.5) * (this.king ? 1 : 1 - u);
       const ripple = Math.sin(u * 9.8 - phase + v * 1.6) + 0.32 * Math.sin(u * 17.0 - phase * 1.43 - v * 3.1);
       const x = this.width * (u - 0.038 * u * u * (1 + Math.sin(phase - u * 5.6)));

@@ -54,6 +54,40 @@ body {
   position: absolute;
 }
 
+.ui-icon {
+  display: inline-block;
+  width: 1.05em;
+  height: 1.05em;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.icon-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.42em;
+}
+
+.ui-icon--dragon,
+.score-title .ui-icon,
+.gameover-box .ui-icon--trophy {
+  color: #ffd28b;
+}
+
+.ui-icon--eagle {
+  color: #d4eaff;
+}
+
+.gameover-box .ui-icon--defeat {
+  color: #ffaaaa;
+}
+
 /* 顶部：比分 / 双方点数 */
 #top-bar {
   top: 12px;
@@ -76,6 +110,11 @@ body {
   gap: 8px;
   min-width: 110px;
   justify-content: center;
+}
+
+.score-title {
+  font-size: 16px;
+  white-space: nowrap;
 }
 
 .team-label .dot {
@@ -309,6 +348,9 @@ body {
 #intro-panel h1 {
   font-size: 30px;
   margin-bottom: 8px;
+}
+
+#intro-panel h1 > span {
   background: linear-gradient(90deg, #ffd166, #f72585);
   -webkit-background-clip: text;
   background-clip: text;
@@ -320,6 +362,60 @@ body {
   line-height: 1.7;
   color: #d9e2f3;
   margin-bottom: 18px;
+}
+
+.map-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  border: 0;
+  margin: 16px 0;
+  padding: 0;
+}
+
+.map-options legend {
+  margin: 0 auto 8px;
+  color: #d9e2f3;
+  font-size: 13px;
+}
+
+.map-option {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  padding: 8px 4px;
+  border: 1px solid #677993;
+  border-radius: 9px;
+  background: #293953;
+  color: #fff;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.map-option small {
+  color: #cbd6e9;
+  font-variant-numeric: tabular-nums;
+}
+
+.map-option input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.map-option:has(input:checked) {
+  border-color: #ffd166;
+  background: #53443d;
+}
+
+.map-option:hover,
+.map-option:has(input:focus-visible) {
+  outline: 2px solid #f2e1ac;
+  outline-offset: 2px;
 }
 
 .team-options {
@@ -353,9 +449,184 @@ body {
   outline-offset: 2px;
 }
 
-#intro-panel .intro-help {
-  margin: 16px 0 0;
+.guide-trigger,
+.game-guide button {
+  border: 1px solid #677993;
+  border-radius: 9px;
+  background: #293953;
+  color: #f6f8fc;
+  padding: 8px 15px;
   font-size: 13px;
+  cursor: pointer;
+}
+
+.guide-trigger {
+  margin-top: 16px;
+}
+
+.guide-trigger:hover,
+.game-guide button:hover {
+  background: #354968;
+}
+
+.guide-trigger:focus-visible,
+.game-guide button:focus-visible {
+  outline: 2px solid #f2e1ac;
+  outline-offset: 2px;
+}
+
+.game-guide {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(960px, calc(100vw - 28px));
+  max-height: min(710px, calc(100dvh - 32px));
+  border: 1px solid #718198;
+  border-radius: 18px;
+  background: #1e2a3e;
+  color: #f6f8fc;
+  box-shadow: 0 20px 64px #101724b3;
+  overflow: hidden;
+  pointer-events: auto;
+  user-select: text;
+}
+
+.game-guide[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.game-guide::backdrop {
+  background: #101723b8;
+}
+
+.guide-header,
+.guide-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-inline: clamp(14px, 3vw, 28px);
+}
+
+.guide-header {
+  justify-content: space-between;
+  padding-block: 16px 12px;
+}
+
+.guide-header h2 {
+  font-size: 24px;
+}
+
+.guide-nav {
+  padding-bottom: 12px;
+  border-bottom: 1px solid #465976;
+}
+
+.guide-nav button[aria-pressed="true"] {
+  border-color: #ffd166;
+  color: #ffe2a0;
+  background: #53443d;
+}
+
+.guide-content {
+  padding: 16px clamp(14px, 3vw, 28px) 22px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: #8093ad #25354e;
+  color: #dce5f2;
+  line-height: 1.55;
+  font-size: 14px;
+}
+
+.guide-content h3 {
+  margin-bottom: 5px;
+  color: #f6f8fc;
+  font-size: 16px;
+}
+
+.guide-rules > div + div {
+  margin-top: 14px;
+}
+
+.guide-map-table {
+  width: 100%;
+  max-width: 475px;
+  margin-top: 8px;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.guide-map-table :is(th, td) {
+  border-bottom: 1px solid #465976;
+  padding: 5px 10px;
+}
+
+.guide-map-table thead {
+  background: #293953;
+}
+
+.guide-catalog h3 {
+  margin-top: 13px;
+}
+
+.guide-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr));
+  gap: 8px;
+}
+
+.guide-card {
+  display: grid;
+  grid-template-columns: 54px minmax(0, 1fr);
+  gap: 9px;
+  background: #26364e;
+  border: 1px solid #465976;
+  border-radius: 9px;
+  padding: 9px;
+}
+
+.guide-card img {
+  width: 100%;
+  border-radius: 6px;
+}
+
+.guide-card header,
+.guide-card dl > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.guide-card h4 {
+  overflow-wrap: anywhere;
+  color: #f6f8fc;
+  font-size: 14px;
+}
+
+.guide-card-cost {
+  flex-shrink: 0;
+  color: #ffe2a0;
+  font-size: 12px;
+}
+
+.guide-card dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 8px;
+  margin-top: 5px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.guide-card dt {
+  color: #b8c7db;
+}
+
+.guide-card dd {
+  text-align: right;
+  overflow-wrap: anywhere;
+  min-width: 0;
 }
 
 /* 右上角控制栏 */
@@ -412,6 +683,7 @@ body {
 }
 
 .pause-box h2 {
+  display: flex;
   margin-bottom: 20px;
   font-size: 26px;
 }
@@ -719,6 +991,7 @@ body {
   margin-left: 4px;
   padding: 0 4px;
   border-radius: 4px;
+  vertical-align: middle;
 }
 
 .editor-del-btn:hover {
@@ -764,6 +1037,7 @@ body {
 }
 
 .gameover-box h2 {
+  display: flex;
   font-size: 34px;
   margin-bottom: 10px;
 }

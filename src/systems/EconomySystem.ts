@@ -1,26 +1,30 @@
 ﻿// ============ 经济系统（点数） ============
 
-import { ELIXIR, regenerateElixir } from '../config';
+import { ARENA_MAPS, ELIXIR, regenerateElixir } from '../config';
 import { EventBus } from '../core/EventBus';
+
+export interface ElixirState {
+  points: number;
+  cap: number;
+}
 
 export class EconomySystem {
   elixir: number = ELIXIR.start;
-  private events: EventBus;
+  private cap: number = ARENA_MAPS.small.elixirCap;
 
-  constructor(events: EventBus) {
-    this.events = events;
-  }
+  constructor(private readonly events: EventBus) {}
 
-  reset(): void {
+  reset(cap = this.cap): void {
+    this.cap = cap;
     this.elixir = ELIXIR.start;
-    this.events.emit('elixir-changed', this.elixir);
+    this.emitChange();
   }
 
-  update(dt: number, smallFlags: number): void {
+  update(dt: number, bonus: number): void {
     const before = Math.floor(this.elixir);
-    this.elixir = regenerateElixir(this.elixir, dt, smallFlags);
+    this.elixir = regenerateElixir(this.elixir, dt, bonus, this.cap);
     if (Math.floor(this.elixir) !== before) {
-      this.events.emit('elixir-changed', this.elixir);
+      this.emitChange();
     }
   }
 
@@ -31,7 +35,11 @@ export class EconomySystem {
   spend(cost: number): boolean {
     if (!this.canSpend(cost)) return false;
     this.elixir -= cost;
-    this.events.emit('elixir-changed', this.elixir);
+    this.emitChange();
     return true;
+  }
+
+  private emitChange(): void {
+    this.events.emit<ElixirState>('elixir-changed', { points: this.elixir, cap: this.cap });
   }
 }

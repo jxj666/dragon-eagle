@@ -2,13 +2,16 @@
 // 手牌、点数、血条、阵营选择、暂停和编辑器入口。
 
 import * as THREE from 'three';
-import { ELIXIR, HAND_SIZE, getUnitDefs, MatchResult, Team, UnitDef } from '../config';
+import { ARENA_MAPS, ArenaMap, ELIXIR, HAND_REROLL_COST, HAND_SIZE, getUnitDefs, MatchResult, Team, UnitDef } from '../config';
 import { EventBus } from '../core/EventBus';
 import { Tower } from '../entities/Tower';
 import { Unit } from '../entities/Unit';
 import { EditorPage } from './EditorPage';
 import { CardArtwork } from './CardArtwork';
+import { mountGameGuide } from './GameGuide';
+import { icon } from './Icons';
 import { pieceFamily } from '../models/PieceDesign';
+import type { ElixirState } from '../systems/EconomySystem';
 
 interface CardUI {
   id: string;
@@ -41,6 +44,7 @@ export class HUD {
   private onDeploy: (unitId: string, x: number, z: number) => boolean;
   private scoreEls: { ally: HTMLElement; enemy: HTMLElement };
   private currentElixir = ELIXIR.start;
+  private readonly pauseBtn: HTMLButtonElement;
   private pauseOverlay: HTMLDivElement;
   private gameOverOverlay!: HTMLDivElement;
   private introEl: HTMLElement;
@@ -65,9 +69,9 @@ export class HUD {
     top.className = 'hud-panel';
     top.id = 'top-bar';
     top.innerHTML = `
-      <div class="team-label ally"><span class="dot"></span><span>龙方</span><span class="tower-score" id="score-ally">7</span></div>
-      <div style="font-size:16px">⚔️ 龙与鹰</div>
-      <div class="team-label enemy"><span class="tower-score" id="score-enemy">7</span><span>鹰方</span><span class="dot"></span></div>
+      <div class="team-label ally"><span class="dot"></span><span>龙方</span><span class="tower-score" id="score-ally" title="据点总数（主旗与城镇）"></span></div>
+      <div class="score-title icon-label">${icon('battle')} <span>龙与鹰</span></div>
+      <div class="team-label enemy"><span class="tower-score" id="score-enemy" title="据点总数（主旗与城镇）"></span><span>鹰方</span><span class="dot"></span></div>
     `;
     this.root.appendChild(top);
     this.scoreEls = {
@@ -75,22 +79,22 @@ export class HUD {
       enemy: top.querySelector('#score-enemy')!,
     };
 
-    // 点数条
+    // 行动点条
     const elixirWrap = document.createElement('div');
     elixirWrap.id = 'elixir-wrap';
     elixirWrap.innerHTML = `
-      <div id="elixir-bar"><div id="elixir-fill"></div><div id="elixir-text">5 / 10</div></div>
+      <div id="elixir-bar"><div id="elixir-fill"></div><div id="elixir-text"></div></div>
     `;
     this.root.appendChild(elixirWrap);
     this.elixirFill = elixirWrap.querySelector('#elixir-fill')!;
     this.elixirText = elixirWrap.querySelector('#elixir-text')!;
 
-    // 刷新手牌按钮（消耗 2 点数）
+    // 刷新手牌按钮
     const rerollBtn = document.createElement('button');
     rerollBtn.id = 'btn-reroll';
-    rerollBtn.className = 'hud-panel';
-    rerollBtn.title = '刷新手牌（消耗 2 点数）';
-    rerollBtn.textContent = '🔄 刷新手牌 (2💧)';
+    rerollBtn.className = 'hud-panel icon-label';
+    rerollBtn.title = `刷新手牌（消耗 ${HAND_REROLL_COST} 行动点）`;
+    rerollBtn.innerHTML = `${icon('refresh')} <span>刷新手牌 · ${HAND_REROLL_COST} 行动点</span>`;
     this.root.appendChild(rerollBtn);
     rerollBtn.addEventListener('click', () => this.rerollCards());
     this.rerollBtn = rerollBtn;
@@ -100,10 +104,12 @@ export class HUD {
     ctrl.className = 'hud-panel';
     ctrl.id = 'ctrl-bar';
     ctrl.innerHTML = `
-      <button id="btn-pause" title="暂停">⏸ 暂停</button>
-      <button id="btn-editor" title="棋子参数">⚙ 编辑</button>
-      <button id="btn-exit" title="退出">✕ 退出</button>
+      <button class="icon-label" id="btn-pause" type="button"></button>
+      <button class="icon-label" id="btn-editor" type="button" title="棋子参数">${icon('settings')} <span>编辑</span></button>
+      <button class="icon-label" id="btn-exit" type="button" title="退出">${icon('close')} <span>退出</span></button>
     `;
+    this.pauseBtn = ctrl.querySelector<HTMLButtonElement>('#btn-pause')!;
+    this.updatePauseButton(false);
     this.root.appendChild(ctrl);
 
     // 暂停遮罩
@@ -112,8 +118,8 @@ export class HUD {
     this.pauseOverlay.className = 'hidden';
     this.pauseOverlay.innerHTML = `
       <div class="pause-box">
-        <h2>⏸ 已暂停</h2>
-        <button id="btn-resume">继续对战</button>
+        <h2 class="icon-label">${icon('pause')} <span>已暂停</span></h2>
+        <button class="icon-label" id="btn-resume" type="button">${icon('play')} <span>继续对战</span></button>
       </div>
     `;
     this.root.appendChild(this.pauseOverlay);
@@ -125,28 +131,27 @@ export class HUD {
     this.root.appendChild(this.gameOverOverlay);
 
     // 暂停 / 恢复
-    const pauseBtn = ctrl.querySelector('#btn-pause')!;
     const resumeBtn = this.pauseOverlay.querySelector('#btn-resume')!;
     const togglePause = () => {
       const isPaused = !this.pauseOverlay.classList.contains('hidden');
       if (isPaused) {
         this.pauseOverlay.classList.add('hidden');
-        pauseBtn.textContent = '⏸ 暂停';
+        this.updatePauseButton(false);
         this.events.emit('game-pause', false);
       } else {
         this.pauseOverlay.classList.remove('hidden');
-        pauseBtn.textContent = '▶ 继续';
+        this.updatePauseButton(true);
         this.events.emit('game-pause', true);
       }
     };
-    pauseBtn.addEventListener('click', togglePause);
+    this.pauseBtn.addEventListener('click', togglePause);
     resumeBtn.addEventListener('click', togglePause);
 
     // 棋子参数编辑器
     const editor = new EditorPage(this.root, this.events);
     ctrl.querySelector('#btn-editor')!.addEventListener('click', () => {
       this.pauseOverlay.classList.add('hidden');
-      pauseBtn.textContent = '⏸ 暂停';
+      this.updatePauseButton(false);
       editor.open();
     });
 
@@ -170,33 +175,55 @@ export class HUD {
     const intro = document.createElement('div');
     intro.id = 'intro-panel';
     this.introEl = intro;
+    const maps = Object.entries(ARENA_MAPS);
     intro.innerHTML = `
-      <h1>🐉 龙与鹰 🦅</h1>
+      <h1 class="icon-label">${icon('dragon')} <span>龙与鹰</span> ${icon('eagle')}</h1>
+      <fieldset class="map-options">
+        <legend>地图大小</legend>
+        ${maps.map(([id, map]) => `
+          <label class="map-option">
+            <input type="radio" name="arena-size" value="${id}" ${id === 'small' ? 'checked' : ''}>
+            <span>${map.name}</span>
+            <small>每方 ${map.townRows * map.townColumns} 座城镇</small>
+            <small>${map.elixirCap} 行动点上限</small>
+          </label>
+        `).join('')}
+      </fieldset>
       <p>选择阵营开始对战</p>
       <div class="team-options">
-        <button type="button" data-team="ally"><span aria-hidden="true">🐉</span> 龙方</button>
-        <button type="button" data-team="enemy"><span aria-hidden="true">🦅</span> 鹰方</button>
+        <button class="icon-label" type="button" data-team="ally">${icon('dragon')} <span>龙方</span></button>
+        <button class="icon-label" type="button" data-team="enemy">${icon('eagle')} <span>鹰方</span></button>
       </div>
-      <p class="intro-help">选牌后点击战场指定落点。棋子从己方边缘对齐落点入场，抵达后开始作战。<br/>
-        <small>左键旋转 · 右键平移 · 滚轮缩放</small>
-      </p>
+      <button class="guide-trigger icon-label" type="button" aria-haspopup="dialog">${icon('book')} <span>玩法字典</span></button>
     `;
     this.root.appendChild(intro);
+    for (const [id, map] of maps) {
+      intro.querySelector(`input[value="${id}"]`)!.addEventListener('change', () => {
+        this.events.emit<ArenaMap>('map-selected', map);
+      });
+    }
     intro.querySelector('[data-team="ally"]')!.addEventListener('click', () => this.events.emit<Team>('game-start', 'ally'));
     intro.querySelector('[data-team="enemy"]')!.addEventListener('click', () => this.events.emit<Team>('game-start', 'enemy'));
+    mountGameGuide(this.root, intro.querySelector<HTMLButtonElement>('.guide-trigger')!, this.artwork);
 
     // 事件订阅
-    this.events.on('elixir-changed', (v: number) => this.updateElixir(v));
+    this.updateElixir({ points: ELIXIR.start, cap: ARENA_MAPS.small.elixirCap });
+    this.events.on('elixir-changed', (state: ElixirState) => this.updateElixir(state));
     this.events.on('tower-destroyed', (t: Tower) => {
       const label = this.labels.get(t.id);
       if (label) {
         label.el.remove();
         this.labels.delete(t.id);
       }
-      this.showToast(t.team === this.playerTeam ? '🏳️ 我方旗帜被摧毁…' : '🚩 敌方旗帜被摧毁！');
+      const side = t.team === null ? '中立' : t.team === this.playerTeam ? '我方' : '敌方';
+      this.showToast(`${side}${t.isMainFlag ? '主旗' : '城镇'}被摧毁`);
+    });
+    this.events.on('town-neutralized', () => {
+      this.showToast('一座城镇已转为中立');
     });
     this.events.on('flag-captured', (t: Tower) => {
-      this.showToast(t.team === this.playerTeam ? '🚩 我方占领了一面旗帜！' : '🏳️ 敌方占领了一面旗帜…');
+      const side = t.team === this.playerTeam ? '我方' : '敌方';
+      this.showToast(`${side}占领了${t.isMainFlag ? '对方主旗' : '一座城镇'}`);
     });
     this.events.on('unit-spawned', (u: Unit) => this.registerUnitLabel(u));
     this.events.on('unit-dead', (u: Unit) => {
@@ -228,7 +255,7 @@ export class HUD {
     const card = document.createElement('button');
     card.type = 'button';
     card.className = `card card-${pieceFamily(def.model)}`;
-    card.title = `${def.name} · ${def.cost} 点`;
+    card.title = `${def.name} · ${def.cost} 行动点`;
     card.setAttribute('aria-label', card.title);
     const cost = document.createElement('span');
     cost.className = 'card-cost';
@@ -249,7 +276,7 @@ export class HUD {
     const def = this.deck.find((u) => u.id === id);
     if (!def) return;
     if (!this.economyCanSpend(def.cost)) {
-      this.showToast('点数不足 💧');
+      this.showToast('行动点不足');
       return;
     }
     this.selected = this.selected === id ? null : id;
@@ -272,14 +299,11 @@ export class HUD {
     document.getElementById('game-canvas')!.classList.toggle('deploying', this.selected !== null);
   }
 
-  private updateElixir(v: number): void {
-    this.currentElixir = v;
-    const pct = (v / ELIXIR.cap) * 100;
-    this.elixirFill.style.width = `${pct}%`;
-    this.elixirText.textContent = `${Math.floor(v)} / ${ELIXIR.cap}`;
-    if (this.rerollBtn) {
-      this.rerollBtn.classList.toggle('disabled', v < 2);
-    }
+  private updateElixir({ points, cap }: ElixirState): void {
+    this.currentElixir = points;
+    this.elixirFill.style.width = `${points / cap * 100}%`;
+    this.elixirText.textContent = `行动点 ${Math.floor(points)} / ${cap}`;
+    this.rerollBtn.classList.toggle('disabled', points < HAND_REROLL_COST);
     this.refreshCardStates();
   }
 
@@ -353,14 +377,13 @@ export class HUD {
     else this.refreshCardStates();
   }
 
-  /** 刷新手牌（消耗 2 点数） */
+  /** 消耗行动点刷新手牌 */
   private rerollCards(): void {
-    const REROLL_COST = 2;
-    if (this.currentElixir < REROLL_COST) {
-      this.showToast('点数不足，无法刷新手牌');
+    if (this.currentElixir < HAND_REROLL_COST) {
+      this.showToast('行动点不足，无法刷新手牌');
       return;
     }
-    this.events.emit('spend-elixir', REROLL_COST);
+    this.events.emit('spend-elixir', HAND_REROLL_COST);
     this.reloadCards();
   }
 
@@ -374,7 +397,7 @@ export class HUD {
       this.refreshCardStates();
       this.showToast('已下达部署指令');
     } else {
-      this.showToast('请选择战场范围内、避开旗座的落点');
+      this.showToast('请选择战场范围内、避开主旗和城镇的落点');
     }
     return ok;
   }
@@ -388,19 +411,25 @@ export class HUD {
     this.scoreEls.enemy.textContent = String(enemy);
   }
 
+  private updatePauseButton(paused: boolean): void {
+    const label = paused ? '继续' : '暂停';
+    this.pauseBtn.title = label;
+    this.pauseBtn.innerHTML = `${icon(paused ? 'play' : 'pause')} <span>${label}</span>`;
+  }
+
   /** 显示游戏结束结算界面 */
   private showGameOver({ winner, reason }: MatchResult): void {
     const win = winner === this.playerTeam;
     const summary = reason === 'main-flag-captured'
       ? (win ? '你攻占了对方主旗。' : '己方主旗已被对手攻占。')
-      : (win ? '对方已失去所有旗帜。' : '己方已失去所有旗帜。');
+      : (win ? '对方已失去所有据点。' : '己方已失去所有据点。');
     this.gameOverOverlay.innerHTML = `
       <div class="gameover-box">
-        <h2>${win ? '🎉 胜利！' : '😢 失败…'}</h2>
+        <h2 class="icon-label">${icon(win ? 'trophy' : 'defeat')} <span>${win ? '胜利！' : '失败…'}</span></h2>
         <p>${summary}</p>
         <div class="gameover-actions">
-          <button id="btn-restart">🔄 再来一局</button>
-          <button id="btn-home">🏠 返回主界面</button>
+          <button class="icon-label" id="btn-restart" type="button">${icon('refresh')} <span>再来一局</span></button>
+          <button class="icon-label" id="btn-home" type="button">${icon('home')} <span>返回主界面</span></button>
         </div>
       </div>
     `;
@@ -427,7 +456,7 @@ export class HUD {
   resetToIntro(): void {
     this.pauseOverlay.classList.add('hidden');
     this.gameOverOverlay.classList.add('hidden');
-    this.root.querySelector('#btn-pause')!.textContent = '⏸ 暂停';
+    this.updatePauseButton(false);
     // 清理全部血条标签（旗帜会重建）
     for (const label of this.labels.values()) label.el.remove();
     this.labels.clear();
@@ -437,7 +466,6 @@ export class HUD {
     this.introEl.classList.remove('hidden');
     this.root.classList.add('choosing-team');
     delete this.root.dataset.playerTeam;
-    this.updateScore(7, 7);
     this.refreshCardStates();
   }
 

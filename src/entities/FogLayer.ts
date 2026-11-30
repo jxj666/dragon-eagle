@@ -1,12 +1,8 @@
 import * as THREE from 'three';
-import { ARENA } from '../config';
+import { ArenaMap, getArenaViewScale } from '../config';
 
-const PIXELS_PER_UNIT = 8;
+const PIXELS_PER_UNIT = 4;
 const FEATHER = 0.42;
-const MASK_WIDTH = ARENA.width + 2;
-const MASK_DEPTH = ARENA.depth + 2;
-const MASK_LEFT = -ARENA.width / 2 - 1;
-const MASK_TOP = -ARENA.depth / 2 - 1;
 
 export interface VisionCircle {
   x: number;
@@ -33,6 +29,7 @@ const fragmentShader = /* glsl */ `
   uniform vec2 uArenaSize;
   uniform vec2 uMaskOrigin;
   uniform vec2 uMaskSize;
+  uniform float uFogDistance;
   uniform float uTime;
   uniform vec3 uDeep;
   uniform vec3 uMist;
@@ -54,9 +51,9 @@ const fragmentShader = /* glsl */ `
   void main() {
     vec3 ray = normalize(vRay);
     float groundDistance = cameraPosition.y / max(0.01, -ray.y);
-    vec2 world = cameraPosition.xz + ray.xz * min(groundDistance, 135.0);
+    vec2 world = cameraPosition.xz + ray.xz * min(groundDistance, uFogDistance);
     float reveal = texture2D(uVision, (world - uMaskOrigin) / uMaskSize).r;
-    float ground = 1.0 - step(135.0, groundDistance);
+    float ground = 1.0 - step(uFogDistance, groundDistance);
     vec2 edge = max(abs(world) - uArenaSize * 0.5, 0.0);
     reveal *= 1.0 - smoothstep(0.0, 0.7, length(edge));
     float exterior = mix(1.0, smoothstep(0.0, 5.0, length(edge)), ground);
@@ -79,12 +76,13 @@ const fragmentShader = /* glsl */ `
 export class FogLayer {
   private readonly canvas = document.createElement('canvas');
   private readonly context: CanvasRenderingContext2D;
-  private previousCircles = '';
+  private previousCircles: string | null = null;
   private readonly uniforms = {
     uVision: { value: new THREE.CanvasTexture(this.canvas) },
-    uArenaSize: { value: new THREE.Vector2(ARENA.width, ARENA.depth) },
-    uMaskOrigin: { value: new THREE.Vector2(MASK_LEFT, MASK_TOP) },
-    uMaskSize: { value: new THREE.Vector2(MASK_WIDTH, MASK_DEPTH) },
+    uArenaSize: { value: new THREE.Vector2() },
+    uMaskOrigin: { value: new THREE.Vector2() },
+    uMaskSize: { value: new THREE.Vector2() },
+    uFogDistance: { value: 0 },
     uTime: { value: 0 },
     uDeep: { value: new THREE.Color(0x1e303a) },
     uMist: { value: new THREE.Color(0x547276) },
@@ -92,15 +90,14 @@ export class FogLayer {
     uCameraWorld: { value: new THREE.Matrix4() },
   };
 
-  constructor(scene: THREE.Scene) {
-    this.canvas.width = MASK_WIDTH * PIXELS_PER_UNIT;
-    this.canvas.height = MASK_DEPTH * PIXELS_PER_UNIT;
+  constructor(scene: THREE.Scene, arena: ArenaMap) {
     this.context = this.canvas.getContext('2d')!;
     const texture = this.uniforms.uVision.value;
     texture.flipY = false;
     texture.magFilter = THREE.LinearFilter;
     texture.minFilter = THREE.LinearFilter;
     texture.generateMipmaps = false;
+    this.resize(arena);
 
     const layer = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
       uniforms: this.uniforms,
@@ -120,6 +117,18 @@ export class FogLayer {
     scene.add(layer);
   }
 
+  resize(arena: ArenaMap): void {
+    const { width, depth } = arena;
+    this.uniforms.uVision.value.dispose();
+    this.canvas.width = (width + 2) * PIXELS_PER_UNIT;
+    this.canvas.height = (depth + 2) * PIXELS_PER_UNIT;
+    this.uniforms.uArenaSize.value.set(width, depth);
+    this.uniforms.uMaskOrigin.value.set(-width / 2 - 1, -depth / 2 - 1);
+    this.uniforms.uMaskSize.value.set(width + 2, depth + 2);
+    this.uniforms.uFogDistance.value = 135 * getArenaViewScale(arena);
+    this.previousCircles = null;
+  }
+
   update(circles: readonly VisionCircle[]): void {
     const signature = circles.map(({ x, z, radius }) =>
       `${Math.round(x * PIXELS_PER_UNIT * 2)},${Math.round(z * PIXELS_PER_UNIT * 2)},${radius}`,
@@ -132,9 +141,10 @@ export class FogLayer {
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     ctx.globalCompositeOperation = 'lighten';
+    const origin = this.uniforms.uMaskOrigin.value;
     for (const { x, z, radius } of circles) {
-      const px = (x - MASK_LEFT) * PIXELS_PER_UNIT;
-      const pz = (z - MASK_TOP) * PIXELS_PER_UNIT;
+      const px = (x - origin.x) * PIXELS_PER_UNIT;
+      const pz = (z - origin.y) * PIXELS_PER_UNIT;
       const outer = (radius + FEATHER) * PIXELS_PER_UNIT;
       const inner = Math.max(0, radius - FEATHER) * PIXELS_PER_UNIT;
       const gradient = ctx.createRadialGradient(px, pz, inner, px, pz, outer);

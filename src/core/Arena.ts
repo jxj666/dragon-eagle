@@ -10,6 +10,11 @@ export interface Footprint {
   readonly radius: number;
 }
 
+interface MovementOptions {
+  waitAtBlockedGoal?: boolean;
+  detourSide?: 1 | -1;
+}
+
 export function groundDistanceSquared(a: GroundPoint, b: GroundPoint): number {
   return (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
 }
@@ -58,7 +63,14 @@ function clearance(mover: Footprint, dx: number, dz: number, limit: number, obst
 }
 
 /** 空旷时直线行进。遇到阻挡时向可通过的一侧转向，每次移动仍受圆形碰撞边界限制。 */
-export function moveOnArena(mover: Footprint, goal: GroundPoint, amount: number, obstacles: readonly Footprint[], arena: ArenaMap): void {
+export function moveOnArena(
+  mover: Footprint,
+  goal: GroundPoint,
+  amount: number,
+  obstacles: readonly Footprint[],
+  arena: ArenaMap,
+  { waitAtBlockedGoal = true, detourSide = 1 }: MovementOptions = {},
+): void {
   const dx = goal.x - mover.pos.x;
   const dz = goal.z - mover.pos.z;
   const distance = Math.hypot(dx, dz);
@@ -80,17 +92,20 @@ export function moveOnArena(mover: Footprint, goal: GroundPoint, amount: number,
     return;
   }
 
-  // 落点被挡住时在附近等候，避免围着占用者反复兜圈。
-  const destinationBlockers = obstacles.filter((obstacle) => obstacle !== mover && overlaps(goal, mover.radius, obstacle));
-  if (destinationBlockers.length > 0 && direct >= clearance(mover, forwardX, forwardZ, probe, destinationBlockers, arena) - 1e-8) {
-    mover.pos.x += forwardX * Math.min(step, direct);
-    mover.pos.z += forwardZ * Math.min(step, direct);
-    return;
+  if (waitAtBlockedGoal) {
+    // 固定落点被挡住时在附近等候，避免围着占用者兜圈。
+    const destinationBlockers = obstacles.filter((obstacle) => obstacle !== mover && overlaps(goal, mover.radius, obstacle));
+    if (destinationBlockers.length > 0 && direct >= clearance(mover, forwardX, forwardZ, probe, destinationBlockers, arena) - 1e-8) {
+      mover.pos.x += forwardX * Math.min(step, direct);
+      mover.pos.z += forwardZ * Math.min(step, direct);
+      return;
+    }
   }
 
   for (const { cos, sin } of OFFSETS) {
-    const x = forwardX * cos - forwardZ * sin;
-    const z = forwardX * sin + forwardZ * cos;
+    const turn = sin * detourSide;
+    const x = forwardX * cos - forwardZ * turn;
+    const z = forwardX * turn + forwardZ * cos;
     if (clearance(mover, x, z, probe, obstacles, arena) < probe - 1e-8) continue;
     mover.pos.x += x * step;
     mover.pos.z += z * step;

@@ -5,7 +5,7 @@
 export interface PieceParams {
   id: string;
   name: string;
-  icon: string;
+  icon: string; // icons.svg 中的图标标识
   category: string;
   desc?: string;
   // 通用战斗字段（按类别选用）
@@ -92,28 +92,28 @@ export const pieceDB = new PieceDatabase();
 
 pieceDB.register('unit', '兵种', [
   {
-    id: 'soldier', name: '小兵', icon: '🛡️', category: 'unit', desc: '基础近战单位',
+    id: 'soldier', name: '小兵', icon: 'shield', category: 'unit', desc: '基础近战单位',
     cost: 2, hp: 300, damage: 30, speed: 2.6, range: 1.5, attackCooldown: 1.1,
     flying: false, scale: 0.9, color: 0x06d6a0,
   },
   // 示例：后续可在此追加新兵种，例如
-  // { id: 'long', name: '小龙', icon: '🐉', category: 'unit', cost: 5, hp: 420, ... flying: true },
+  // { id: 'long', name: '小龙', icon: 'dragon', category: 'unit', cost: 5, hp: 420, ... flying: true },
 ]);
 
-pieceDB.register('building', '旗帜', [
+pieceDB.register('building', '据点', [
   {
-    id: 'flag-king', name: '大旗', icon: '🚩', category: 'building', king: true,
+    id: 'flag-king', name: '大旗', icon: 'flag', category: 'building', king: true,
     hp: 1400, damage: 0, range: 0, attackCooldown: 0, scale: 1.0,
   },
   {
-    id: 'flag-small', name: '小旗', icon: '🚩', category: 'building', king: false,
+    id: 'flag-small', name: '城镇', icon: 'town', category: 'building', king: false,
     hp: 900, damage: 0, range: 0, attackCooldown: 0, scale: 1.0,
   },
 ]);
 
 pieceDB.register('projectile', '弹道', [
   {
-    id: 'arrow', name: '箭矢', icon: '🏹', category: 'projectile',
+    id: 'arrow', name: '箭矢', icon: 'bow', category: 'projectile',
     speed: 8, damage: 30, scale: 0.09, color: 0xffd166,
   },
 ]);

@@ -1,8 +1,9 @@
 // ============ 棋子参数编辑页面（单表 + 阵营行） ============
-// 一张表：列 = 兵种棋子（+ 列 / ✕ 删列），行 = 棋子属性（+ 行 / ✕ 删行）。
+// 一张表：列是兵种棋子，行是棋子属性，均可添加或删除。
 // 「阵营」行：龙 / 鹰；「移动」行：左 / 右。单元格可直接编辑并自动保存。
 
 import { EventBus } from '../core/EventBus';
+import { icon } from './Icons';
 import {
   ATTACK_PRIORITY_ROW,
   EditorTable,
@@ -50,12 +51,12 @@ export class EditorPage {
     this.el.innerHTML = `
       <div class="editor-head">
         <div>
-          <h1>⚙ 棋子参数数据库</h1>
+          <h1 class="icon-label">${icon('settings')} <span>棋子参数数据库</span></h1>
           <div class="hint">「类型」填写兵、甲等标签。「优先攻击」填写要优先攻击的目标类型，留空时就近攻击。修改自动保存。</div>
         </div>
         <div class="editor-actions">
-          <button class="editor-export" id="editor-export">⬇ 导出 JSON</button>
-          <button class="editor-close" id="editor-close">关闭 ✕</button>
+          <button class="editor-export icon-label" id="editor-export" type="button">${icon('download')} <span>导出 JSON</span></button>
+          <button class="editor-close icon-label" id="editor-close" type="button">${icon('close')} <span>关闭</span></button>
         </div>
       </div>
       <div class="editor-tables single">${this.tableHtml()}</div>
@@ -69,7 +70,7 @@ export class EditorPage {
     const head = t.columns
       .map(
         (c, ci) =>
-          `<th class="col-head"><input class="name-input" data-col-name="${ci}" value="${escapeHtml(c)}"><button class="editor-del-btn" data-del-col="${ci}" title="删除该兵种">✕</button></th>`,
+          `<th class="col-head"><input class="name-input" data-col-name="${ci}" value="${escapeHtml(c)}"><button class="editor-del-btn icon-label" type="button" data-del-col="${ci}" title="删除该兵种" aria-label="${escapeHtml(`删除兵种 ${c}`)}">${icon('close')}</button></th>`,
       )
       .join('');
     const rowsHtml = t.rows
@@ -95,7 +96,7 @@ export class EditorPage {
           .join('');
         const title = isTeam ? ' title="阵营：龙 / 鹰"' : isMove ? ' title="移动方向：左 / 右"' : '';
         const rowHead = isType || isPriority ? escapeHtml(r) :
-          `<input class="name-input" data-row-name="${ri}" value="${escapeHtml(r)}"${title}><button class="editor-del-btn" data-del-row="${ri}" title="删除该属性">✕</button>`;
+          `<input class="name-input" data-row-name="${ri}" value="${escapeHtml(r)}"${title}><button class="editor-del-btn icon-label" type="button" data-del-row="${ri}" title="删除该属性" aria-label="${escapeHtml(`删除属性 ${r}`)}">${icon('close')}</button>`;
         return `<tr><th class="row-head" scope="row">${rowHead}</th>${cellsHtml}<td></td></tr>`;
       })
       .join('');
@@ -106,13 +107,13 @@ export class EditorPage {
             <tr>
               <th>属性 \\ 兵种</th>
               ${head}
-              <th><button class="editor-add-btn" data-add-col>+ 列</button></th>
+              <th><button class="editor-add-btn icon-label" type="button" data-add-col aria-label="新增兵种列">${icon('plus')} <span>列</span></button></th>
             </tr>
           </thead>
           <tbody>
             ${rowsHtml}
             <tr>
-              <th class="row-head"><button class="editor-add-btn" data-add-row>+ 行</button></th>
+              <th class="row-head"><button class="editor-add-btn icon-label" type="button" data-add-row aria-label="新增属性行">${icon('plus')} <span>行</span></button></th>
               <td colspan="${t.columns.length}"></td>
             </tr>
           </tbody>
@@ -197,7 +198,7 @@ export class EditorPage {
       });
     });
 
-    // ✕ 删列：删除兵种
+    // 删列：删除兵种
     this.el.querySelectorAll<HTMLButtonElement>('[data-del-col]').forEach((btn) => {
       btn.addEventListener('click', () => {
         if (this.table.columns.length <= 1) {
@@ -214,7 +215,7 @@ export class EditorPage {
       });
     });
 
-    // ✕ 删行：删除属性
+    // 删行：删除属性
     this.el.querySelectorAll<HTMLButtonElement>('[data-del-row]').forEach((btn) => {
       btn.addEventListener('click', () => {
         if (this.table.rows.length <= 1) {
