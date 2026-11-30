@@ -1,6 +1,6 @@
 type IconName =
   | 'dragon' | 'eagle' | 'battle' | 'refresh' | 'pause' | 'play' | 'settings'
-  | 'close' | 'download' | 'plus' | 'home' | 'trophy' | 'defeat' | 'book'
+  | 'close' | 'download' | 'plus' | 'home' | 'trophy' | 'defeat' | 'book' | 'fullscreen' | 'fullscreen-exit'
   | 'shield' | 'flag' | 'center' | 'town' | 'bow'
   | 'heart' | 'pierce' | 'range' | 'cadence' | 'eye' | 'move' | 'bolt' | 'tag' | 'timer';
 

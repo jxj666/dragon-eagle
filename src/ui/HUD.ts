@@ -8,6 +8,7 @@ import { Tower } from '../entities/Tower';
 import { Unit } from '../entities/Unit';
 import { EditorPage } from './EditorPage';
 import { CardArtwork } from './CardArtwork';
+import { mountFullscreenButton } from './Fullscreen';
 import { mountGameGuide } from './GameGuide';
 import { icon } from './Icons';
 import { pieceFamily } from '../models/PieceDesign';
@@ -100,12 +101,13 @@ export class HUD {
     rerollBtn.addEventListener('click', () => this.rerollCards());
     this.rerollBtn = rerollBtn;
 
-    // 右上角控制栏（暂停/编辑/退出）
+    // 右上角控制栏
     const ctrl = document.createElement('div');
     ctrl.className = 'hud-panel';
     ctrl.id = 'ctrl-bar';
     ctrl.innerHTML = `
       <button class="icon-label" id="btn-pause" type="button"></button>
+      <button class="icon-label" id="btn-fullscreen" type="button"></button>
       <button class="icon-label" id="btn-editor" type="button" title="棋子参数">${icon('settings')} <span>编辑</span></button>
       <button class="icon-label" id="btn-exit" type="button" title="退出">${icon('close')} <span>退出</span></button>
     `;
@@ -183,7 +185,10 @@ export class HUD {
     // Toast
     this.toastEl = document.createElement('div');
     this.toastEl.id = 'toast';
+    this.toastEl.setAttribute('role', 'status');
     this.root.appendChild(this.toastEl);
+    mountFullscreenButton(this.root.parentElement!, ctrl.querySelector<HTMLButtonElement>('#btn-fullscreen')!,
+      (message) => this.showToast(message));
 
     // 引导面板
     const intro = document.createElement('div');

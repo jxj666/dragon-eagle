@@ -51,6 +51,7 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement, ar
           <h3>操作</h3>
           <p>触屏上用单指拖动旋转，双指同向拖动平移，双指捏合缩放。手牌可以横向滑动，选中卡牌后轻点战场放置棋子。</p>
           <p>鼠标左键拖动旋转、右键拖动平移，滚轮缩放。「视图居中」回到地图中心，「主基地居中」聚焦己方主基地。</p>
+          <p>右上角的「全屏」可切换显示模式。移动设备进入全屏后会尝试锁定横屏，浏览器限制方向锁定时可手动横屏。</p>
         </div>
       </section>
       <section id="guide-cards" class="guide-cards" hidden>

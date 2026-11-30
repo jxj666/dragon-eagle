@@ -29,6 +29,12 @@
   <symbol id="close" viewBox="0 0 24 24">
     <path d="m6 6 12 12M18 6 6 18"/>
   </symbol>
+  <symbol id="fullscreen" viewBox="0 0 24 24">
+    <path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/>
+  </symbol>
+  <symbol id="fullscreen-exit" viewBox="0 0 24 24">
+    <path d="M9 3v6H3m18 0h-6V3m0 18v-6h6M3 15h6v6"/>
+  </symbol>
   <symbol id="download" viewBox="0 0 24 24">
     <path d="M12 3v11m-4-4 4 4 4-4M4 15v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5"/>
   </symbol>
