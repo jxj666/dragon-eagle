@@ -5,6 +5,7 @@ import { PieceDesign, pieceFamily } from './PieceDesign';
 
 type Point = [number, number, number];
 type ArmorSection = [width: number, rear: number, front: number];
+export const MUZZLE_NAME = 'muzzle';
 
 /** Combine parts by finish so the extra geometry does not add a draw call per detail. */
 class Parts {
@@ -47,7 +48,7 @@ class Parts {
     this.add(color, geometry, [0, 0, 0]);
   }
 
-  build(): THREE.Group {
+  build(muzzlePosition: Point): THREE.Group {
     const model = new THREE.Group();
     for (const [color, geometries] of this.groups) {
       const geometry = mergeGeometries(geometries);
@@ -57,6 +58,10 @@ class Parts {
       mesh.receiveShadow = true;
       model.add(mesh);
     }
+    const muzzle = new THREE.Object3D();
+    muzzle.name = MUZZLE_NAME;
+    muzzle.position.set(...muzzlePosition);
+    model.add(muzzle);
     return model;
   }
 }
@@ -123,7 +128,7 @@ function infantry(accent: number, eagle: boolean): THREE.Group {
   p.tube(rubber, 0.029, [0.151, 0.585, eagle ? 0.528 : 0.478], [0.151, 0.585, eagle ? 0.57 : 0.52]);
   p.box(rubber, [0.049, 0.034, 0.18], [0.151, 0.642, 0.212]);
   p.box(eagle ? glass : steel, [0.047, 0.046, eagle ? 0.09 : 0.051], [0.151, 0.663, 0.238]);
-  return p.build();
+  return p.build([0.151, 0.585, eagle ? 0.57 : 0.52]);
 }
 
 function undercarriage(p: Parts, wheels: number, span: number, hull: number, trim: number, accent: number): void {
@@ -219,7 +224,7 @@ function tank(accent: number, abrams: boolean): THREE.Group {
   p.tube(panel, 0.059, [0, 0.68, collar], [0, 0.68, collar + 0.15], 0.047);
   p.tube(steel, 0.037, [0, 0.68, 1.245], [0, 0.68, 1.29]);
   p.tube(rubber, 0.021, [0, 0.68, 1.29], [0, 0.68, 1.296]);
-  return p.build();
+  return p.build([0, 0.68, 1.296]);
 }
 
 function fightingVehicle(accent: number, bradley: boolean): THREE.Group {
@@ -262,7 +267,7 @@ function fightingVehicle(accent: number, bradley: boolean): THREE.Group {
   p.box(glass, [0.075, 0.043, 0.022], [0.148, roof + 0.285, 0.016]);
   p.box(accent, [0.15, 0.018, 0.068], [0.011, roof + 0.257, -0.168]);
   antenna(p, 0.29, roof + 0.14, -0.20);
-  return p.build();
+  return p.build([0, y, bradley ? 1.11 : 1.035]);
 }
 
 const templates = new Map<string, THREE.Group>();

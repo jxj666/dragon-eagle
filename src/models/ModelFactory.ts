@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { cellCenter } from '../core/Grid';
 
 function mesh(geo: THREE.BufferGeometry, color: number, x: number, y: number, z: number): THREE.Mesh {
   const material = new THREE.MeshStandardMaterial({ color, roughness: 0.75, flatShading: true });
@@ -49,23 +48,17 @@ export function buildGround(size: number): THREE.Mesh {
   return ground;
 }
 
-/** 交错格子线框可视化（奇数行右移半格） */
-export function buildGridOverlay(cols: number, rows: number): THREE.LineSegments {
-  const pts: number[] = [];
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      const { x, z } = cellCenter(c, r);
-      const h = 0.5;
-      pts.push(x - h, 0.035, z - h, x + h, 0.035, z - h);
-      pts.push(x + h, 0.035, z - h, x + h, 0.035, z + h);
-      pts.push(x + h, 0.035, z + h, x - h, 0.035, z + h);
-      pts.push(x - h, 0.035, z + h, x - h, 0.035, z - h);
-    }
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-  return new THREE.LineSegments(
-    geometry,
-    new THREE.LineBasicMaterial({ color: 0xe3f0d8, transparent: true, opacity: 0.26 }),
+export function buildArenaOutline(width: number, depth: number): THREE.LineLoop {
+  const x = width / 2;
+  const z = depth / 2;
+  const y = 0.035;
+  const geometry = new THREE.BufferGeometry().setFromPoints([
+    new THREE.Vector3(-x, y, -z), new THREE.Vector3(x, y, -z),
+    new THREE.Vector3(x, y, z), new THREE.Vector3(-x, y, z),
+  ]);
+  const outline = new THREE.LineLoop(
+    geometry, new THREE.LineBasicMaterial({ color: 0xc6d5bc, transparent: true, opacity: 0.70, depthWrite: false }),
   );
+  outline.renderOrder = 101;
+  return outline;
 }

@@ -1,6 +1,6 @@
 ﻿// ============ 经济系统（点数） ============
 
-import { ELIXIR } from '../config';
+import { ELIXIR, regenerateElixir } from '../config';
 import { EventBus } from '../core/EventBus';
 
 export class EconomySystem {
@@ -16,9 +16,9 @@ export class EconomySystem {
     this.events.emit('elixir-changed', this.elixir);
   }
 
-  update(dt: number): void {
+  update(dt: number, smallFlags: number): void {
     const before = Math.floor(this.elixir);
-    this.elixir = Math.min(ELIXIR.cap, this.elixir + ELIXIR.regenPerSec * dt);
+    this.elixir = regenerateElixir(this.elixir, dt, smallFlags);
     if (Math.floor(this.elixir) !== before) {
       this.events.emit('elixir-changed', this.elixir);
     }

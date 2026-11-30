@@ -1,5 +1,18 @@
 import * as THREE from 'three';
-import { GRID } from '../core/Grid';
+import { ARENA } from '../config';
+
+const PIXELS_PER_UNIT = 8;
+const FEATHER = 0.42;
+const MASK_WIDTH = ARENA.width + 2;
+const MASK_DEPTH = ARENA.depth + 2;
+const MASK_LEFT = -ARENA.width / 2 - 1;
+const MASK_TOP = -ARENA.depth / 2 - 1;
+
+export interface VisionCircle {
+  x: number;
+  z: number;
+  radius: number;
+}
 
 const vertexShader = /* glsl */ `
   uniform mat4 uInverseProjection;
@@ -17,7 +30,9 @@ const vertexShader = /* glsl */ `
 
 const fragmentShader = /* glsl */ `
   uniform sampler2D uVision;
-  uniform vec2 uGrid;
+  uniform vec2 uArenaSize;
+  uniform vec2 uMaskOrigin;
+  uniform vec2 uMaskSize;
   uniform float uTime;
   uniform vec3 uDeep;
   uniform vec3 uMist;
@@ -36,22 +51,14 @@ const fragmentShader = /* glsl */ `
                mix(hash(cell + vec2(0, 1)), hash(cell + vec2(1, 1)), f.x), f.y);
   }
 
-  float visibilityAtRow(float x, float row) {
-    // Each odd row is shifted by half a cell. The texture's border is always hidden.
-    vec2 uv = vec2(x + uGrid.x * 0.5 - mod(row, 2.0) * 0.5 + 1.0, row + 1.5);
-    return texture2D(uVision, uv / (uGrid + 2.0)).r;
-  }
-
   void main() {
     vec3 ray = normalize(vRay);
     float groundDistance = cameraPosition.y / max(0.01, -ray.y);
     vec2 world = cameraPosition.xz + ray.xz * min(groundDistance, 135.0);
-    float row = world.y + uGrid.y * 0.5 - 0.5;
-    float lower = floor(row);
-    float reveal = mix(visibilityAtRow(world.x, lower),
-                       visibilityAtRow(world.x, lower + 1.0), fract(row));
+    float reveal = texture2D(uVision, (world - uMaskOrigin) / uMaskSize).r;
     float ground = 1.0 - step(135.0, groundDistance);
-    vec2 edge = max(abs(world - vec2(0.25, 0.0)) - uGrid * 0.5, 0.0);
+    vec2 edge = max(abs(world) - uArenaSize * 0.5, 0.0);
+    reveal *= 1.0 - smoothstep(0.0, 0.7, length(edge));
     float exterior = mix(1.0, smoothstep(0.0, 5.0, length(edge)), ground);
 
     vec2 drift = world * 0.085 + vec2(uTime * 0.035, -uTime * 0.014);
@@ -68,16 +75,16 @@ const fragmentShader = /* glsl */ `
   }
 `;
 
-/** 全屏迷雾随相机覆盖背景，棋盘上的共享视野通过格子遮罩揭开。 */
+/** 全屏迷雾使用世界坐标中的圆形视野遮罩。 */
 export class FogLayer {
-  private readonly stride = GRID.cols + 2;
-  private readonly data = new Uint8Array(this.stride * (GRID.rows + 2));
-  private readonly texture = new THREE.DataTexture(
-    this.data, this.stride, GRID.rows + 2, THREE.RedFormat,
-  );
+  private readonly canvas = document.createElement('canvas');
+  private readonly context: CanvasRenderingContext2D;
+  private previousCircles = '';
   private readonly uniforms = {
-    uVision: { value: this.texture },
-    uGrid: { value: new THREE.Vector2(GRID.cols, GRID.rows) },
+    uVision: { value: new THREE.CanvasTexture(this.canvas) },
+    uArenaSize: { value: new THREE.Vector2(ARENA.width, ARENA.depth) },
+    uMaskOrigin: { value: new THREE.Vector2(MASK_LEFT, MASK_TOP) },
+    uMaskSize: { value: new THREE.Vector2(MASK_WIDTH, MASK_DEPTH) },
     uTime: { value: 0 },
     uDeep: { value: new THREE.Color(0x1e303a) },
     uMist: { value: new THREE.Color(0x547276) },
@@ -86,8 +93,14 @@ export class FogLayer {
   };
 
   constructor(scene: THREE.Scene) {
-    this.texture.magFilter = THREE.LinearFilter;
-    this.texture.minFilter = THREE.LinearFilter;
+    this.canvas.width = MASK_WIDTH * PIXELS_PER_UNIT;
+    this.canvas.height = MASK_DEPTH * PIXELS_PER_UNIT;
+    this.context = this.canvas.getContext('2d')!;
+    const texture = this.uniforms.uVision.value;
+    texture.flipY = false;
+    texture.magFilter = THREE.LinearFilter;
+    texture.minFilter = THREE.LinearFilter;
+    texture.generateMipmaps = false;
 
     const layer = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
       uniforms: this.uniforms,
@@ -107,18 +120,30 @@ export class FogLayer {
     scene.add(layer);
   }
 
-  update(visible: ReadonlySet<string>): void {
-    let changed = false;
-    for (let row = 0; row < GRID.rows; row++) {
-      for (let col = 0; col < GRID.cols; col++) {
-        const index = (row + 1) * this.stride + col + 1;
-        const value = visible.has(`${col},${row}`) ? 255 : 0;
-        if (this.data[index] === value) continue;
-        this.data[index] = value;
-        changed = true;
-      }
+  update(circles: readonly VisionCircle[]): void {
+    const signature = circles.map(({ x, z, radius }) =>
+      `${Math.round(x * PIXELS_PER_UNIT * 2)},${Math.round(z * PIXELS_PER_UNIT * 2)},${radius}`,
+    ).join(';');
+    if (signature === this.previousCircles) return;
+    this.previousCircles = signature;
+
+    const ctx = this.context;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    ctx.globalCompositeOperation = 'lighten';
+    for (const { x, z, radius } of circles) {
+      const px = (x - MASK_LEFT) * PIXELS_PER_UNIT;
+      const pz = (z - MASK_TOP) * PIXELS_PER_UNIT;
+      const outer = (radius + FEATHER) * PIXELS_PER_UNIT;
+      const inner = Math.max(0, radius - FEATHER) * PIXELS_PER_UNIT;
+      const gradient = ctx.createRadialGradient(px, pz, inner, px, pz, outer);
+      gradient.addColorStop(0, '#fff');
+      gradient.addColorStop(1, '#000');
+      ctx.fillStyle = gradient;
+      ctx.fillRect(px - outer, pz - outer, outer * 2, outer * 2);
     }
-    if (changed) this.texture.needsUpdate = true;
+    this.uniforms.uVision.value.needsUpdate = true;
   }
 
   animate(dt: number): void {

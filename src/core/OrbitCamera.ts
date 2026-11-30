@@ -77,7 +77,7 @@ export class OrbitCamera {
   }
 
   /** 把屏幕坐标投射到地面（用于部署单位） */
-  raycastToGround(clientX: number, clientY: number, canvas: HTMLCanvasElement, height = 0): THREE.Vector3 | null {
+  raycastToGround(clientX: number, clientY: number, canvas: HTMLCanvasElement): THREE.Vector3 | null {
     const rect = canvas.getBoundingClientRect();
     const ndc = new THREE.Vector2(
       ((clientX - rect.left) / rect.width) * 2 - 1,
@@ -85,7 +85,7 @@ export class OrbitCamera {
     );
     const ray = new THREE.Raycaster();
     ray.setFromCamera(ndc, this.camera);
-    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -height);
+    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     const hit = new THREE.Vector3();
     if (ray.ray.intersectPlane(plane, hit)) return hit;
     return null;

@@ -2,12 +2,12 @@
 // 手牌、点数、血条、阵营选择、暂停和编辑器入口。
 
 import * as THREE from 'three';
-import { ELIXIR, HAND_SIZE, getUnitDefs, Team, UnitDef } from '../config';
+import { ELIXIR, HAND_SIZE, getUnitDefs, MatchResult, Team, UnitDef } from '../config';
 import { EventBus } from '../core/EventBus';
 import { Tower } from '../entities/Tower';
 import { Unit } from '../entities/Unit';
 import { EditorPage } from './EditorPage';
-import { cardArtwork } from './CardArtwork';
+import { CardArtwork } from './CardArtwork';
 import { pieceFamily } from '../models/PieceDesign';
 
 interface CardUI {
@@ -47,7 +47,13 @@ export class HUD {
   private labels = new Map<string, WorldLabel>();
   private rerollBtn!: HTMLButtonElement;
 
-  constructor(root: HTMLElement, events: EventBus, camera: THREE.PerspectiveCamera, onDeploy: (unitId: string, x: number, z: number) => boolean) {
+  constructor(
+    root: HTMLElement,
+    events: EventBus,
+    camera: THREE.PerspectiveCamera,
+    private readonly artwork: CardArtwork,
+    onDeploy: (unitId: string, x: number, z: number) => boolean,
+  ) {
     this.root = root;
     this.events = events;
     this.camera = camera;
@@ -171,7 +177,7 @@ export class HUD {
         <button type="button" data-team="ally"><span aria-hidden="true">🐉</span> 龙方</button>
         <button type="button" data-team="enemy"><span aria-hidden="true">🦅</span> 鹰方</button>
       </div>
-      <p class="intro-help">选牌后点击抬高的格子部署，占领全部旗帜即可获胜。<br/>
+      <p class="intro-help">选牌后点击战场指定落点。棋子从己方边缘对齐落点入场，抵达后开始作战。<br/>
         <small>左键旋转 · 右键平移 · 滚轮缩放</small>
       </p>
     `;
@@ -200,7 +206,7 @@ export class HUD {
         this.labels.delete(u.id);
       }
     });
-    this.events.on('game-over', (winner: Team) => this.showGameOver(winner === this.playerTeam));
+    this.events.on('game-over', (result: MatchResult) => this.showGameOver(result));
   }
 
   // ---------- 手牌 ----------
@@ -227,12 +233,12 @@ export class HUD {
     const cost = document.createElement('span');
     cost.className = 'card-cost';
     cost.setAttribute('aria-hidden', 'true');
-    for (let i = 0; i < ELIXIR.cap; i++) {
-      const pip = document.createElement('span');
-      pip.style.setProperty('--filled', `${Math.max(0, Math.min(1, def.cost - i)) * 100}%`);
-      cost.appendChild(pip);
-    }
-    card.append(cardArtwork(def.model), cost);
+    cost.textContent = String(def.cost);
+    const name = document.createElement('span');
+    name.className = 'card-name';
+    name.setAttribute('aria-hidden', 'true');
+    name.textContent = def.name;
+    card.append(this.artwork.create(def.model, this.playerTeam), cost, name);
     card.addEventListener('click', () => this.selectCard(def.id));
     document.getElementById('card-hand')!.appendChild(card);
     this.cards.push({ id: def.id, el: card, cost: def.cost });
@@ -280,10 +286,10 @@ export class HUD {
   // ---------- 血条系统 ----------
   /** 注册单位血条 */
   registerUnitLabel(unit: Unit): void {
-    const y = pieceFamily(unit.stats.model) === 'tank' ? 1.30 : 1.24;
+    const y = (pieceFamily(unit.stats.model) === 'tank' ? 1.30 : 1.24) * unit.mesh.scale.y;
     this.addLabel(
       unit.id,
-      () => unit.pos.clone().add(new THREE.Vector3(0, y, 0)),
+      () => unit.mesh.position.clone().add(new THREE.Vector3(0, y, 0)),
       () => unit.hp,
       () => unit.stats.hp,
       unit.team,
@@ -366,8 +372,9 @@ export class HUD {
       this.events.emit('spend-elixir', def?.cost ?? 0);
       this.onSpent(this.selected);
       this.refreshCardStates();
+      this.showToast('已下达部署指令');
     } else {
-      this.showToast('⚠️ 不能部署在这里（需在己方棋子周围 3 圈内），卡牌与点数已保留');
+      this.showToast('请选择战场范围内、避开旗座的落点');
     }
     return ok;
   }
@@ -382,11 +389,15 @@ export class HUD {
   }
 
   /** 显示游戏结束结算界面 */
-  private showGameOver(win: boolean): void {
+  private showGameOver({ winner, reason }: MatchResult): void {
+    const win = winner === this.playerTeam;
+    const summary = reason === 'main-flag-captured'
+      ? (win ? '你攻占了对方主旗。' : '己方主旗已被对手攻占。')
+      : (win ? '对方已失去所有旗帜。' : '己方已失去所有旗帜。');
     this.gameOverOverlay.innerHTML = `
       <div class="gameover-box">
         <h2>${win ? '🎉 胜利！' : '😢 失败…'}</h2>
-        <p>${win ? '你占领了全部旗帜，赢下了对局！' : '敌方占领了全部旗帜…'}</p>
+        <p>${summary}</p>
         <div class="gameover-actions">
           <button id="btn-restart">🔄 再来一局</button>
           <button id="btn-home">🏠 返回主界面</button>

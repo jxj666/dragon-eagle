@@ -5,7 +5,7 @@ import { flagArtwork } from './FlagArtwork';
 
 const layouts = {
   main: { width: 2.03, height: 1.22, poleHeight: 3.04, poleRadius: 0.058, baseRadius: 0.33 },
-  small: { width: 1.03, height: 0.54, poleHeight: 1.96, poleRadius: 0.041, baseRadius: 0.22 },
+  small: { width: 1.03, height: 0.64, poleHeight: 1.96, poleRadius: 0.041, baseRadius: 0.22 },
 };
 
 type FlagLayout = typeof layouts.main;
@@ -101,16 +101,15 @@ export class FlagModel extends THREE.Group {
     const pos = geometry.getAttribute('position');
     const uv = geometry.getAttribute('uv');
     const phase = time * 3.8 + this.position.x * 0.19 + this.position.z * 0.071;
-    const amplitude = this.king ? 0.15 : 0.23;
     for (let i = 0; i < pos.count; i++) {
       const u = uv.getX(i);
-      const v = uv.getY(i) - 0.5;
-      const tail = this.king ? 1 : 0.65 + Math.abs(v) * 0.7;
+      // 副旗上下边在自由端收拢成同一个尖端，旗杆侧维持原高。
+      const v = (uv.getY(i) - 0.5) * (this.king ? 1 : 1 - u);
       const ripple = Math.sin(u * 9.8 - phase + v * 1.6) + 0.32 * Math.sin(u * 17.0 - phase * 1.43 - v * 3.1);
-      const x = this.width * (u * tail - 0.038 * u * u * (1 + Math.sin(phase - u * 5.6)));
+      const x = this.width * (u - 0.038 * u * u * (1 + Math.sin(phase - u * 5.6)));
       const y = v * this.height - u * u * this.height * (0.10 + 0.065 * Math.sin(phase - u * 5.2));
-      const twist = this.king ? -0.76 * v * Math.sqrt(u) : 0;
-      const z = this.height * (amplitude * u * ripple + twist);
+      const twist = -0.76 * v * Math.sqrt(u);
+      const z = this.height * (0.15 * u * ripple + twist);
       pos.setXYZ(i, x, y, z);
     }
     pos.needsUpdate = true;

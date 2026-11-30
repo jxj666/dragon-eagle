@@ -1,65 +1,110 @@
-// ============ 弹道实体 ============
-
 import * as THREE from 'three';
 
-export class Projectile {
-  readonly id: string;
-  private from: THREE.Vector3;
-  private to: THREE.Vector3;
-  private speed: number;
-  private damage: number;
-  private targetTeamId: string; // 命中目标 id（单位或建筑）
-  mesh: THREE.Mesh | null = null;
-  private t = 0;
-  private arcHeight: number;
+const styles = {
+  infantry: { color: 0xffd792, speed: 18, trail: 0.45, radius: 0.047, arc: 0, flash: 0.34, impact: 0.36, impactTime: 0.13 },
+  ifv: { color: 0xffb364, speed: 14, trail: 0.60, radius: 0.069, arc: 0.12, flash: 0.52, impact: 0.55, impactTime: 0.18 },
+  tank: { color: 0xff955b, speed: 10, trail: 0.74, radius: 0.090, arc: 0.27, flash: 0.74, impact: 0.85, impactTime: 0.24 },
+};
 
-  constructor(
-    id: string,
-    from: THREE.Vector3,
-    to: THREE.Vector3,
-    speed: number,
-    damage: number,
-    targetTeamId: string,
-    color = 0xffd166,
-    arcHeight = 0.6,
-  ) {
-    this.id = id;
-    this.from = from.clone();
-    this.to = to.clone();
-    this.speed = speed;
-    this.damage = damage;
-    this.targetTeamId = targetTeamId;
-    this.arcHeight = arcHeight;
-    this.mesh = new THREE.Mesh(
-      new THREE.SphereGeometry(0.09, 8, 6),
-      new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.5 }),
-    );
-    this.mesh.position.copy(this.from);
+const tracerGeometry = new THREE.SphereGeometry(1, 10, 6);
+const up = new THREE.Vector3(0, 1, 0);
+
+function glowTexture(): THREE.DataTexture {
+  const size = 32;
+  const pixels = new Uint8Array(size * size * 4).fill(255);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const radius = Math.hypot(x + 0.5 - size / 2, y + 0.5 - size / 2) / (size / 2);
+      pixels[(y * size + x) * 4 + 3] = Math.round(255 * Math.max(0, 1 - radius) ** 1.6);
+    }
+  }
+  const texture = new THREE.DataTexture(pixels, size, size);
+  texture.minFilter = THREE.LinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+const glow = glowTexture();
+
+/** 动画单独播放，伤害由发起攻击的单位即时结算。 */
+export class Projectile {
+  readonly mesh = new THREE.Group();
+  private readonly style: (typeof styles)[keyof typeof styles];
+  private readonly tracer: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>;
+  private readonly tip: THREE.Sprite;
+  private readonly burst: THREE.Sprite;
+  private readonly flightTime: number;
+  private readonly path = new THREE.Vector3();
+  private readonly head = new THREE.Vector3();
+  private readonly tail = new THREE.Vector3();
+  private readonly direction = new THREE.Vector3();
+  private elapsed = 0;
+
+  constructor(private readonly from: THREE.Vector3, private readonly to: THREE.Vector3, kind: keyof typeof styles) {
+    this.style = styles[kind];
+    this.path.subVectors(to, from);
+    this.flightTime = Math.max(0.09, this.path.length() / this.style.speed);
+    this.tracer = new THREE.Mesh(tracerGeometry, new THREE.MeshBasicMaterial({
+      color: kind === 'infantry' ? 0xfff4c5 : 0xffdb9e,
+      transparent: true,
+      depthWrite: false,
+      toneMapped: false,
+    }));
+    this.tip = this.createGlow();
+    this.burst = this.createGlow();
+    this.mesh.add(this.tracer, this.tip, this.burst);
+    this.update(0);
   }
 
   update(dt: number): boolean {
-    const dist = this.from.distanceTo(this.to);
-    if (dist <= 0.01) return true;
-    this.t += (this.speed * dt) / dist;
-    if (this.t >= 1) {
-      this.t = 1;
-      if (this.mesh) this.mesh.position.copy(this.to);
-      return true;
+    this.elapsed += dt;
+    const progress = Math.min(1, this.elapsed / this.flightTime);
+    const traveling = progress < 1;
+    this.tracer.visible = traveling;
+    this.tip.visible = traveling;
+    if (traveling) {
+      const tailShift = this.style.trail / Math.max(this.style.trail, this.path.length());
+      this.pointAt(progress, this.head);
+      this.pointAt(Math.max(0, progress - tailShift), this.tail);
+      this.direction.subVectors(this.head, this.tail);
+      const length = this.direction.length();
+      if (length > 0) this.tracer.quaternion.setFromUnitVectors(up, this.direction.multiplyScalar(1 / length));
+      this.tracer.position.copy(this.head).lerp(this.tail, 0.5);
+      this.tracer.scale.set(this.style.radius, Math.max(this.style.radius, length / 2), this.style.radius);
+      this.tip.position.copy(this.head);
+      this.tip.scale.setScalar(this.style.radius * 5.5);
+      this.burst.position.copy(this.from);
+      this.burst.scale.setScalar(this.style.flash);
+      this.burst.material.opacity = Math.max(0, 1 - this.elapsed / 0.095);
+    } else {
+      const fade = (this.elapsed - this.flightTime) / this.style.impactTime;
+      if (fade >= 1) return true;
+      this.burst.position.copy(this.to);
+      this.burst.scale.setScalar(this.style.impact * (0.62 + fade * 0.65));
+      this.burst.material.opacity = 1 - fade;
     }
-    const p = this.t;
-    const x = this.from.x + (this.to.x - this.from.x) * p;
-    const z = this.from.z + (this.to.z - this.from.z) * p;
-    const y = Math.sin(p * Math.PI) * this.arcHeight;
-    this.mesh!.position.set(x, y, z);
     return false;
   }
 
-  applyDamage(): number {
-    return this.damage;
+  dispose(): void {
+    this.tracer.material.dispose();
+    this.tip.material.dispose();
+    this.burst.material.dispose();
   }
 
-  /** 命中目标 id（供战斗系统查找目标） */
-  getTargetId(): string {
-    return this.targetTeamId;
+  private pointAt(progress: number, result: THREE.Vector3): void {
+    result.copy(this.from).addScaledVector(this.path, progress);
+    result.y += Math.sin(progress * Math.PI) * this.style.arc;
+  }
+
+  private createGlow(): THREE.Sprite {
+    return new THREE.Sprite(new THREE.SpriteMaterial({
+      map: glow,
+      color: this.style.color,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      toneMapped: false,
+    }));
   }
 }

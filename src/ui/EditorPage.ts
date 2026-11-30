@@ -4,7 +4,9 @@
 
 import { EventBus } from '../core/EventBus';
 import {
+  ATTACK_PRIORITY_ROW,
   EditorTable,
+  PIECE_TYPE_ROW,
   escapeHtml,
   exportTableJson,
   isMoveRow,
@@ -49,7 +51,7 @@ export class EditorPage {
       <div class="editor-head">
         <div>
           <h1>⚙ 棋子参数数据库</h1>
-          <div class="hint">列 = 兵种棋子（+ 列 / ✕ 删列）；行 = 棋子属性（+ 行 / ✕ 删行）；第一行「阵营」选择 龙 / 鹰，「移动」行选择 左 / 右；修改自动保存</div>
+          <div class="hint">「类型」填写兵、甲等标签。「优先攻击」填写要优先攻击的目标类型，留空时就近攻击。修改自动保存。</div>
         </div>
         <div class="editor-actions">
           <button class="editor-export" id="editor-export">⬇ 导出 JSON</button>
@@ -74,20 +76,27 @@ export class EditorPage {
       .map((r, ri) => {
         const isTeam = isTeamRow(r);
         const isMove = isMoveRow(r);
+        const isType = r.trim() === PIECE_TYPE_ROW;
+        const isPriority = r.trim() === ATTACK_PRIORITY_ROW;
         const cellsHtml = t.columns
-          .map((_c, ci) => {
-            const v = t.cells[ri]?.[ci] ?? 0;
+          .map((name, ci) => {
+            const v = t.cells[ri]?.[ci] ?? (isType || isPriority ? '' : 0);
             if (isTeam) {
               return `<td><select data-cell="${ri},${ci}"><option value="0"${v === 0 ? ' selected' : ''}>龙</option><option value="1"${v === 1 ? ' selected' : ''}>鹰</option></select></td>`;
             }
             if (isMove) {
               return `<td><select data-cell="${ri},${ci}"><option value="0"${v === 0 ? ' selected' : ''}>左</option><option value="1"${v === 1 ? ' selected' : ''}>右</option></select></td>`;
             }
+            if (isType || isPriority) {
+              return `<td><input type="text" data-cell="${ri},${ci}" data-text-cell aria-label="${escapeHtml(`${name} ${r}`)}" placeholder="${isPriority ? '就近' : '兵 / 甲'}" value="${escapeHtml(String(v))}"></td>`;
+            }
             return `<td><input type="text" data-cell="${ri},${ci}" value="${escapeHtml(String(v))}"></td>`;
           })
           .join('');
         const title = isTeam ? ' title="阵营：龙 / 鹰"' : isMove ? ' title="移动方向：左 / 右"' : '';
-        return `<tr><th class="row-head"><input class="name-input" data-row-name="${ri}" value="${escapeHtml(r)}"${title}><button class="editor-del-btn" data-del-row="${ri}" title="删除该属性">✕</button></th>${cellsHtml}<td></td></tr>`;
+        const rowHead = isType || isPriority ? escapeHtml(r) :
+          `<input class="name-input" data-row-name="${ri}" value="${escapeHtml(r)}"${title}><button class="editor-del-btn" data-del-row="${ri}" title="删除该属性">✕</button>`;
+        return `<tr><th class="row-head" scope="row">${rowHead}</th>${cellsHtml}<td></td></tr>`;
       })
       .join('');
     return `
@@ -135,7 +144,7 @@ export class EditorPage {
         const num = Number(raw);
         if (this.table.cells[ri]) {
           // 能转数字则存数字，否则保留文本（兼容各种数据）
-          this.table.cells[ri][ci] = raw !== '' && Number.isFinite(num) ? num : raw;
+          this.table.cells[ri][ci] = !el.hasAttribute('data-text-cell') && raw !== '' && Number.isFinite(num) ? num : raw;
         }
         saveEditorTable(this.table);
       });
@@ -167,9 +176,9 @@ export class EditorPage {
         const name = window.prompt('新兵种（棋子）名称：');
         if (!name) return;
         this.table.columns.push(name);
-        const teamRow = this.table.rows.findIndex(isTeamRow);
         this.table.cells.forEach((row, ri) => {
-          row.push(ri === teamRow ? 0 : 0);
+          const name = this.table.rows[ri].trim();
+          row.push(name === PIECE_TYPE_ROW || name === ATTACK_PRIORITY_ROW ? '' : 0);
         });
         saveEditorTable(this.table);
         this.render();

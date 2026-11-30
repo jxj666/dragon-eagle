@@ -24,7 +24,7 @@ pnpm typecheck  # 仅类型检查
 
 ## 游戏规则
 
-点击手牌图案，在己方单位或旗帜附近部署棋子，推进并占领旗帜。详细规则见[规则目录](rules/README.md)，其中包含[玩法](rules/gameplay.md)、[移动](rules/movement.md)和[攻击](rules/combat.md)。
+点击手牌图案，在连续战场上指定落点。棋子从己方边缘对齐落点入场，抵达后自主推进。占领对方主旗即可获胜。详细规则见[规则目录](rules/README.md)，其中包含[玩法](rules/gameplay.md)、[移动](rules/movement.md)和[攻击](rules/combat.md)。
 
 ## 棋子参数数据库
 
@@ -36,6 +36,7 @@ pnpm typecheck  # 仅类型检查
 - 行名、列名、数值均可直接编辑，自动保存到 localStorage
 - 「⬇ 导出 JSON」下载全部参数
 - 支持生命、攻击、装甲、射程、攻速、费用、破甲、视野和移动速度等属性
+- 「类型」标记棋子的类别。「优先攻击」指定射程内优先攻击的类别，留空时就近攻击
 
 ## 项目结构
 
@@ -55,10 +56,10 @@ dragon-eagle/
     ├── core/
     │   ├── Game.ts               # 主类：渲染、系统编排、主循环
     │   ├── EventBus.ts           # 事件总线
-    │   ├── Grid.ts               # 交错格子：坐标/占用/BFS
+    │   ├── Arena.ts              # 连续坐标、边界与碰撞
     │   └── OrbitCamera.ts        # 轨道相机
     ├── entities/
-    │   ├── Unit.ts               # 单位（逐格移动/破甲伤害/攻速）
+    │   ├── Unit.ts               # 单位（连续移动/破甲伤害/攻速）
     │   ├── Tower.ts              # 旗帜（占领状态）
     │   ├── Projectile.ts         # 弹道
     │   └── FogLayer.ts           # 战场迷雾渲染

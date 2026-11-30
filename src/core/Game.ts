@@ -8,9 +8,8 @@ import { BattleSystem } from '../systems/BattleSystem';
 import { EconomySystem } from '../systems/EconomySystem';
 import { AISystem } from '../systems/AISystem';
 import { HUD } from '../ui/HUD';
-import { buildGround, buildTree, buildRock, buildBush, buildGridOverlay } from '../models/ModelFactory';
-import { GRID } from './Grid';
-import { DeploymentTiles, DEPLOY_TILE_HEIGHT } from '../models/DeploymentTiles';
+import { CardArtwork } from '../ui/CardArtwork';
+import { buildGround, buildTree, buildRock, buildBush, buildArenaOutline } from '../models/ModelFactory';
 
 export class Game {
   private canvas: HTMLCanvasElement;
@@ -22,7 +21,6 @@ export class Game {
   private economy: EconomySystem;
   private ai: AISystem;
   private hud: HUD;
-  private deploymentTiles: DeploymentTiles;
   private playerTeam: Team = 'ally';
   private started = false;
   private paused = false;
@@ -60,10 +58,7 @@ export class Game {
     const ground = buildGround(400);
     this.scene.add(ground);
 
-    // 交错格子线框（32×36 网格可视化）
-    const overlay = buildGridOverlay(GRID.cols, GRID.rows);
-    this.scene.add(overlay);
-    this.deploymentTiles = new DeploymentTiles(this.scene);
+    this.scene.add(buildArenaOutline(ARENA.width, ARENA.depth));
 
     // 装饰物（两侧树林）
     this.scatterDecor();
@@ -78,6 +73,7 @@ export class Game {
       document.getElementById('hud')!,
       this.events,
       this.camera.camera,
+      new CardArtwork(this.renderer),
       (unitId, x, z) => {
         if (!this.started || this.paused) return false;
         const cost = getUnitDef(this.playerTeam, unitId)?.cost ?? 0;
@@ -127,7 +123,7 @@ export class Game {
     canvas.addEventListener('pointerdown', (e) => {
       if (!this.started || this.paused) return;
       if (e.button === 0 && this.hud.getSelectedCard()) {
-        const hit = this.camera.raycastToGround(e.clientX, e.clientY, canvas, DEPLOY_TILE_HEIGHT);
+        const hit = this.camera.raycastToGround(e.clientX, e.clientY, canvas);
         if (hit) this.hud.tryDeploy(hit.x, hit.z);
       }
     });
@@ -196,13 +192,12 @@ export class Game {
     this.camera.update(aspect);
 
     if (this.started && !this.paused) {
-      this.economy.update(dt);
-      this.ai.update(dt, this.opponentTeam);
+      const opponent = this.opponentTeam;
+      this.economy.update(dt, this.battle.getSmallFlagCount(this.playerTeam));
+      this.ai.update(dt, opponent, this.battle.getSmallFlagCount(opponent));
       this.battle.update(dt);
     }
     if (!this.paused) this.battle.animateEnvironment(dt);
-
-    this.deploymentTiles.show(this.playerTeam, this.started ? this.battle.getDeployableCells(this.playerTeam) : null);
 
     // 血条投影（暂停时也保持显示）
     this.hud.updateProjected();

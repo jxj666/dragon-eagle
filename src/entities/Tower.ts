@@ -1,8 +1,7 @@
-// ============ 建筑（旗帜）实体（格子制） ============
+// ============ 建筑（旗帜）实体 ============
 
 import * as THREE from 'three';
 import { Team } from '../config';
-import { Cell, cellCenter } from '../core/Grid';
 import { FlagModel } from '../models/FlagModel';
 
 export class Tower {
@@ -10,9 +9,7 @@ export class Tower {
   team: Team;
   hp: number;
   readonly maxHp: number;
-  /** 旗帜占据的格子 */
-  cell: Cell;
-  pos: THREE.Vector3;
+  readonly radius: number;
   mesh: FlagModel;
   damage: number;
   range: number;
@@ -33,36 +30,27 @@ export class Tower {
   constructor(
     id: string,
     team: Team,
-    cell: Cell,
+    readonly pos: THREE.Vector3,
     mesh: FlagModel,
     maxHp: number,
     damage: number,
     range: number,
     attackCooldown: number,
+    readonly isMainFlag: boolean,
   ) {
     this.id = id;
     this.team = team;
-    this.cell = cell;
+    this.radius = isMainFlag ? 0.37 : 0.25;
     this.maxHp = maxHp;
     this.hp = maxHp;
     this.damage = damage;
     this.range = range;
     this.attackCooldown = attackCooldown;
-    const c = cellCenter(cell.col, cell.row);
-    this.pos = new THREE.Vector3(c.x, 0, c.z);
     this.mesh = mesh;
   }
 
   alive(): boolean {
     return this.hp > 0;
-  }
-
-  getCell(): Cell {
-    return this.cell;
-  }
-
-  getPosition(): THREE.Vector3 {
-    return this.pos;
   }
 
   update(dt: number): void {
