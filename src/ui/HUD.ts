@@ -1,5 +1,5 @@
 // ============ HUD 界面（DOM 覆盖层） ============
-// 手牌（龙方兵种动态生成）、圣水条、血条系统（单位+旗帜）、暂停/退出、编辑器入口。
+// 手牌（龙方兵种动态生成）、点数条、血条系统（单位+旗帜）、暂停/退出、编辑器入口。
 
 import * as THREE from 'three';
 import { ELIXIR, HAND_SIZE, getUnitDefs, UnitDef } from '../config';
@@ -66,7 +66,7 @@ export class HUD {
       enemy: top.querySelector('#score-enemy')!,
     };
 
-    // 圣水条
+    // 点数条
     const elixirWrap = document.createElement('div');
     elixirWrap.id = 'elixir-wrap';
     elixirWrap.innerHTML = `
@@ -76,11 +76,11 @@ export class HUD {
     this.elixirFill = elixirWrap.querySelector('#elixir-fill')!;
     this.elixirText = elixirWrap.querySelector('#elixir-text')!;
 
-    // 刷新手牌按钮（消耗 2 圣水）
+    // 刷新手牌按钮（消耗 2 点数）
     const rerollBtn = document.createElement('button');
     rerollBtn.id = 'btn-reroll';
     rerollBtn.className = 'hud-panel';
-    rerollBtn.title = '刷新手牌（消耗 2 圣水）';
+    rerollBtn.title = '刷新手牌（消耗 2 点数）';
     rerollBtn.textContent = '🔄 刷新手牌 (2💧)';
     this.root.appendChild(rerollBtn);
     rerollBtn.addEventListener('click', () => this.rerollCards());
@@ -242,7 +242,7 @@ export class HUD {
     const def = getUnitDefs('ally').find((u) => u.id === id);
     if (!def) return;
     if (!this.economyCanSpend(def.cost)) {
-      this.showToast('圣水不足 💧');
+      this.showToast('点数不足 💧');
       return;
     }
     this.selected = this.selected === id ? null : id;
@@ -342,11 +342,11 @@ export class HUD {
     else this.refreshCardStates();
   }
 
-  /** 刷新手牌（消耗 2 圣水） */
+  /** 刷新手牌（消耗 2 点数） */
   private rerollCards(): void {
     const REROLL_COST = 2;
     if (this.currentElixir < REROLL_COST) {
-      this.showToast('圣水不足，无法刷新手牌');
+      this.showToast('点数不足，无法刷新手牌');
       return;
     }
     this.events.emit('spend-elixir', REROLL_COST);
@@ -362,7 +362,7 @@ export class HUD {
       this.onSpent(this.selected);
       this.refreshCardStates();
     } else {
-      this.showToast('⚠️ 不能部署在这里（需在己方棋子周围 3 圈内），卡牌与圣水已保留');
+      this.showToast('⚠️ 不能部署在这里（需在己方棋子周围 3 圈内），卡牌与点数已保留');
     }
     return ok;
   }

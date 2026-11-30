@@ -122,7 +122,7 @@ const ROW_ALIASES: Record<string, keyof UnitDef> = {
   射程: 'range',
   攻速: 'attackSpeed',
   费用: 'cost',
-  圣水: 'cost',
+  点数: 'cost',
   破甲: 'armorPen',
   穿甲: 'armorPen',
   视野: 'visionRange',

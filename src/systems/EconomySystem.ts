@@ -1,4 +1,4 @@
-﻿// ============ 经济系统（圣水） ============
+﻿// ============ 经济系统（点数） ============
 
 import { ELIXIR } from '../config';
 import { EventBus } from '../core/EventBus';

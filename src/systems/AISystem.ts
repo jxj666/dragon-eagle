@@ -1,6 +1,6 @@
 // ============ 敌方 AI 系统 ============
-// 简单自动出牌：攒够圣水就在随机位置部署鹰方兵种。
-// 圣水在部署成功后才扣除（由 Game 转发 ai-deploy-success 事件）。
+// 简单自动出牌：攒够点数就在随机位置部署鹰方兵种。
+// 点数在部署成功后才扣除（由 Game 转发 ai-deploy-success 事件）。
 
 import { ARENA, getUnitDefs } from '../config';
 import { EventBus } from '../core/EventBus';

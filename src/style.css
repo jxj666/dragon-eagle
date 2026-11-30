@@ -51,7 +51,7 @@ body {
   position: absolute;
 }
 
-/* 顶部：比分 / 双方圣水 */
+/* 顶部：比分 / 双方点数 */
 #top-bar {
   top: 12px;
   left: 50%;
@@ -90,7 +90,7 @@ body {
   letter-spacing: 1px;
 }
 
-/* 圣水条 */
+/* 点数条 */
 #elixir-wrap {
   position: absolute;
   bottom: 110px;
