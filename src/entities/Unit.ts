@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { ArenaMap, BATTLE, Team, UnitStats } from '../config';
 import { clampToArena, Footprint, GroundPoint, groundDistanceSquared, moveOnArena } from '../core/Arena';
-import { ARTILLERY_BARREL_NAME, ARTILLERY_COMBAT_ANGLE, ARTILLERY_TRAVEL_ANGLE } from '../models/UnitModels';
+import { AIR_DEFENSE_TURRET_NAME, ARTILLERY_BARREL_NAME, ARTILLERY_COMBAT_ANGLE, ARTILLERY_TRAVEL_ANGLE } from '../models/UnitModels';
 
 type Target = Footprint & {
   id: string;
@@ -10,6 +10,7 @@ type Target = Footprint & {
 
 export type AttackTarget = Target & {
   kind: 'unit' | 'base';
+  pos: THREE.Vector3;
   team: Team;
   armor: number;
   takeDamage: (damage: number) => void;
@@ -31,6 +32,7 @@ export class Unit implements Footprint {
   private spawnProtection = BATTLE.spawnProtection;
   private deploymentGoal: GroundPoint | null;
   private readonly artilleryBarrel?: THREE.Object3D;
+  private readonly airDefenseTurret?: THREE.Object3D;
   private combatProgress = 0;
   private wasCombatReady = false;
 
@@ -45,10 +47,11 @@ export class Unit implements Footprint {
     private readonly arena: ArenaMap,
   ) {
     this.hp = stats.hp;
-    this.flying = !!stats.flying;
-    this.pos = new THREE.Vector3(entry.x, 0, entry.z);
+    this.flying = stats.flightAltitude > 0;
+    this.pos = new THREE.Vector3(entry.x, stats.flightAltitude, entry.z);
     this.deploymentGoal = groundDistanceSquared(entry, destination) === 0 ? null : destination;
     this.artilleryBarrel = mesh.getObjectByName(ARTILLERY_BARREL_NAME);
+    this.airDefenseTurret = stats.airDefense ? mesh.getObjectByName(AIR_DEFENSE_TURRET_NAME) : undefined;
   }
 
   alive(): boolean {
@@ -65,6 +68,8 @@ export class Unit implements Footprint {
   }
 
   takeDamage(damage: number): void {
+    // 防空棋子必须抵达部署点，普通棋子被命中会提前结束行军。
+    if (!this.stats.airDefense) this.deploymentGoal = null;
     if (this.spawnProtection === 0) this.hp -= damage;
   }
 
@@ -94,7 +99,7 @@ export class Unit implements Footprint {
       return this.attack(aim);
     }
 
-    if (this.moveToTarget(dt, obstacles) && aim) this.face(aim.pos);
+    if (!this.stats.airDefense && this.moveToTarget(dt, obstacles) && aim) this.face(aim.pos);
   }
 
   /** 正在架设、射击或收起时暂停行进，直到转换完成。 */
@@ -147,7 +152,11 @@ export class Unit implements Footprint {
   }
 
   inAttackRange(target: AttackTarget): boolean {
-    return groundDistanceSquared(this.pos, target.pos) <= this.attackReach(target) ** 2;
+    return this.canReachAltitude(target.pos.y) && groundDistanceSquared(this.pos, target.pos) <= this.attackReach(target) ** 2;
+  }
+
+  canReachAltitude(altitude: number): boolean {
+    return altitude <= this.stats.maxTargetAltitude && (!this.stats.airDefense || altitude > 0);
   }
 
   private attack(aim: AttackTarget | null): Engagement | undefined {
@@ -161,7 +170,9 @@ export class Unit implements Footprint {
   }
 
   private face(point: GroundPoint): void {
-    this.mesh.rotation.y = Math.atan2(point.x - this.pos.x, point.z - this.pos.z);
+    const direction = Math.atan2(point.x - this.pos.x, point.z - this.pos.z);
+    if (this.airDefenseTurret) this.airDefenseTurret.rotation.y = direction - this.mesh.rotation.y;
+    else this.mesh.rotation.y = direction;
   }
 
   private move(goal: GroundPoint, dt: number, obstacles: readonly Footprint[]): void {

@@ -5,12 +5,21 @@
 import { EventBus } from '../core/EventBus';
 import { icon } from './Icons';
 import {
+  AIR_DEFENSE_ROW,
   ATTACK_PRIORITY_ROW,
   DEPLOYMENT_TIME_ROW,
   EditorTable,
+  FLIGHT_ALTITUDE_ROW,
+  MAX_TARGET_ALTITUDE_ROW,
+  MAX_UNIT_COST,
+  MAX_UNIT_STARS,
   PIECE_TYPE_ROW,
+  STAR_LEVEL_ROW,
+  clampUnitCost,
+  clampUnitStars,
   escapeHtml,
   exportTableJson,
+  isCostRow,
   isMoveRow,
   isTeamRow,
   loadEditorTable,
@@ -54,7 +63,7 @@ export class EditorPage {
       <div class="editor-head">
         <div>
           <h1 class="icon-label">${icon('settings')} <span>棋子参数数据库</span></h1>
-          <div class="hint">点击兵种列头的加号可在该列左侧插入。「类型」填写兵、甲等标签。「优先攻击」留空时就近攻击。「部署时间」以秒计，用于架设和收起。修改自动保存。</div>
+          <div class="hint">点击列头加号可插入兵种。费用最高 ${MAX_UNIT_COST} 点，星级决定解锁等级，防空棋子到点驻守且只打空中目标。射高是可攻击的目标高度上限。修改自动保存。</div>
         </div>
         <div class="editor-actions">
           <button class="editor-export icon-label" id="editor-export" type="button">${icon('download')} <span>导出 JSON</span></button>
@@ -87,6 +96,10 @@ export class EditorPage {
         const isType = r.trim() === PIECE_TYPE_ROW;
         const isPriority = r.trim() === ATTACK_PRIORITY_ROW;
         const isDeploymentTime = r.trim() === DEPLOYMENT_TIME_ROW;
+        const isAltitude = r.trim() === FLIGHT_ALTITUDE_ROW || r.trim() === MAX_TARGET_ALTITUDE_ROW;
+        const isCost = isCostRow(r);
+        const isStarLevel = r.trim() === STAR_LEVEL_ROW;
+        const isAirDefense = r.trim() === AIR_DEFENSE_ROW;
         const cellsHtml = t.columns
           .map((name, ci) => {
             const v = t.cells[ri]?.[ci] ?? (isType || isPriority ? '' : 0);
@@ -97,16 +110,21 @@ export class EditorPage {
               return `<td><select data-cell="${ri},${ci}"><option value="0"${v === 0 ? ' selected' : ''}>左</option><option value="1"${v === 1 ? ' selected' : ''}>右</option></select></td>`;
             }
             if (isType || isPriority) {
-              return `<td><input type="text" data-cell="${ri},${ci}" data-text-cell aria-label="${escapeHtml(`${name} ${r}`)}" placeholder="${isPriority ? '就近' : '兵 / 甲'}" value="${escapeHtml(String(v))}"></td>`;
+              return `<td><input type="text" data-cell="${ri},${ci}" data-text-cell aria-label="${escapeHtml(`${name} ${r}`)}" placeholder="${isPriority ? '就近' : '兵 / 甲 / 空'}" value="${escapeHtml(String(v))}"></td>`;
             }
-            if (isDeploymentTime) {
-              return `<td><input type="number" min="0" step="any" data-cell="${ri},${ci}" aria-label="${escapeHtml(`${name} 部署时间（秒）`)}" value="${escapeHtml(String(v))}"></td>`;
+            if (isAirDefense) {
+              const enabled = Number(v) === 1;
+              return `<td><select data-cell="${ri},${ci}" aria-label="${escapeHtml(`${name} ${r}`)}"><option value="0"${enabled ? '' : ' selected'}>否</option><option value="1"${enabled ? ' selected' : ''}>是</option></select></td>`;
+            }
+            if (isDeploymentTime || isAltitude || isCost || isStarLevel) {
+              const limit = isCost ? ` max="${MAX_UNIT_COST}"` : isStarLevel ? ` max="${MAX_UNIT_STARS}"` : '';
+              return `<td><input type="number" min="${isStarLevel ? 1 : 0}"${limit} step="${isStarLevel ? 1 : 'any'}" data-cell="${ri},${ci}" aria-label="${escapeHtml(`${name} ${r}`)}" value="${escapeHtml(String(v))}"></td>`;
             }
             return `<td><input type="text" data-cell="${ri},${ci}" value="${escapeHtml(String(v))}"></td>`;
           })
           .join('');
         const title = isTeam ? ' title="阵营：龙 / 鹰"' : isMove ? ' title="移动方向：左 / 右"' : '';
-        const rowHead = isType || isPriority || isDeploymentTime ? escapeHtml(r) :
+        const rowHead = isType || isPriority || isDeploymentTime || isAltitude || isStarLevel || isAirDefense ? escapeHtml(r) :
           `<input class="name-input" data-row-name="${ri}" value="${escapeHtml(r)}"${title}><button class="editor-del-btn icon-label" type="button" data-del-row="${ri}" title="删除该属性" aria-label="${escapeHtml(`删除属性 ${r}`)}">${icon('close')}</button>`;
         return `<tr><th class="row-head" scope="row">${rowHead}</th>${cellsHtml}<td></td></tr>`;
       })
@@ -156,7 +174,13 @@ export class EditorPage {
         const [ri, ci] = String(el.dataset.cell).split(',').map(Number);
         const raw = el.value.trim();
         const num = Number(raw);
-        if (this.table.cells[ri]) {
+        if (el instanceof HTMLInputElement && el.type === 'number' && this.table.cells[ri]) {
+          const row = this.table.rows[ri];
+          const value = row.trim() === STAR_LEVEL_ROW ? clampUnitStars(num)
+            : isCostRow(row) ? clampUnitCost(num) : Math.max(0, Number.isFinite(num) ? num : 0);
+          this.table.cells[ri][ci] = value;
+          el.value = String(value);
+        } else if (this.table.cells[ri]) {
           // 能转数字则存数字，否则保留文本（兼容各种数据）
           this.table.cells[ri][ci] = !el.hasAttribute('data-text-cell') && raw !== '' && Number.isFinite(num) ? num : raw;
         }
@@ -197,7 +221,7 @@ export class EditorPage {
         this.table.columns.splice(ci, 0, name);
         this.table.cells.forEach((row, ri) => {
           const attribute = this.table.rows[ri].trim();
-          const initial = attribute === PIECE_TYPE_ROW || attribute === ATTACK_PRIORITY_ROW ? '' : 0;
+          const initial = attribute === PIECE_TYPE_ROW || attribute === ATTACK_PRIORITY_ROW ? '' : attribute === STAR_LEVEL_ROW ? 1 : 0;
           while (row.length < ci) row.push(initial);
           row.splice(ci, 0, initial);
         });

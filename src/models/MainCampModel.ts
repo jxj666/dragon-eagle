@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Team } from '../config';
 import { SITE_PLOTS, SiteModel } from './SiteModel';
 
@@ -23,8 +24,7 @@ function starGeometry(): THREE.ShapeGeometry {
   return new THREE.ShapeGeometry(shape);
 }
 
-function buildTent(team: Team): THREE.Group {
-  const tent = new THREE.Group();
+function buildTent(team: Team, add: (geometry: THREE.BufferGeometry, color: number) => void): void {
   const profile = new THREE.Shape();
   profile.moveTo(-halfDepth, 0);
   profile.lineTo(halfDepth, 0);
@@ -35,57 +35,71 @@ function buildTent(team: Team): THREE.Group {
   const canvas = new THREE.ExtrudeGeometry(profile, { depth: halfLength * 2, bevelEnabled: false })
     .rotateY(Math.PI / 2).translate(-halfLength, 0, 0);
   const fabric = new THREE.Color(campColors[team]);
-  const shell = new THREE.Mesh(canvas, [
-    new THREE.MeshStandardMaterial({ color: fabric.clone().multiplyScalar(0.76), roughness: 0.95 }),
-    new THREE.MeshStandardMaterial({ color: fabric, roughness: 0.95 }),
-  ]);
-  shell.castShadow = true;
-  shell.receiveShadow = true;
-  tent.add(shell);
-
-  const star = starGeometry();
-  const starPaint = new THREE.MeshStandardMaterial({ color: 0xffedc6, roughness: 0.87 });
-  const seam = new THREE.MeshStandardMaterial({ color: fabric.clone().lerp(new THREE.Color(0xf8dec4), 0.3), roughness: 0.97 });
-  const ridge = new THREE.Mesh(new THREE.BoxGeometry(halfLength * 2 + 0.035, 0.025, 0.028), seam);
-  ridge.position.y = ridgeHeight;
-  tent.add(ridge);
+  const flap = fabric.clone().multiplyScalar(0.68).getHex();
+  const seam = fabric.clone().lerp(new THREE.Color(0xf8dec4), 0.34).getHex();
+  const eyelet = 0x8c7657;
+  add(canvas, campColors[team]);
+  add(new THREE.BoxGeometry(halfLength * 2 + 0.035, 0.027, 0.032).translate(0, ridgeHeight, 0), seam);
 
   const door = new THREE.Shape();
   door.moveTo(-0.21, 0.01);
   door.lineTo(0.21, 0.01);
   door.lineTo(0, 0.71);
   door.closePath();
-  const doorGeometry = new THREE.ShapeGeometry(door);
-  const interior = new THREE.MeshStandardMaterial({ color: 0x302934, roughness: 1 });
   const rise = ridgeHeight - eaveHeight;
   const angle = Math.atan(halfDepth / rise);
+  const slopeLength = Math.hypot(halfDepth, rise);
   for (const side of [-1, 1]) {
-    const badge = new THREE.Mesh(star, starPaint);
+    const tilt = side > 0 ? -angle : -Math.PI + angle;
     const starZ = halfDepth * 0.48;
-    badge.position.set(0, ridgeHeight - rise * 0.48 + 0.007, side * starZ);
-    badge.rotation.x = side > 0 ? -angle : -Math.PI + angle;
-    tent.add(badge);
+    add(starGeometry().rotateX(tilt).translate(0, ridgeHeight - rise * 0.48 + 0.011, side * starZ), 0xffedc6);
+    for (const x of [-0.47, 0.47]) {
+      add(new THREE.PlaneGeometry(0.035, slopeLength - 0.06).rotateX(tilt)
+        .translate(x, (ridgeHeight + eaveHeight) / 2 + 0.011, side * halfDepth / 2), seam);
+      add(new THREE.BoxGeometry(0.045, 0.19, 0.043).rotateX(side * 0.22)
+        .translate(x, 0.086, side * (halfDepth + 0.014)), eyelet);
+    }
+    add(new THREE.BoxGeometry(halfLength * 2 + 0.008, 0.028, 0.024)
+      .translate(0, eaveHeight, side * halfDepth), seam);
 
-    const entrance = new THREE.Mesh(doorGeometry, interior);
-    entrance.position.x = side * (halfLength + 0.002);
-    entrance.rotation.y = side * Math.PI / 2;
-    tent.add(entrance);
+    const endAngle = side * Math.PI / 2;
+    add(new THREE.ShapeGeometry(profile).rotateY(endAngle).translate(side * (halfLength + 0.003), 0, 0), flap);
+    add(new THREE.ShapeGeometry(door).rotateY(endAngle).translate(side * (halfLength + 0.005), 0, 0), 0x302934);
+    for (const panel of [-1, 1]) {
+      const curtain = new THREE.Shape();
+      curtain.moveTo(panel * 0.25, 0.012);
+      curtain.lineTo(panel * 0.16, 0.012);
+      curtain.lineTo(panel * 0.02, 0.64);
+      curtain.lineTo(0, 0.72);
+      curtain.closePath();
+      add(new THREE.ShapeGeometry(curtain).rotateY(endAngle).translate(side * (halfLength + 0.009), 0, 0), seam);
+    }
   }
-  return tent;
 }
 
 function tentsFor(team: Team): THREE.Group {
   const cached = campTents.get(team);
   if (cached) return cached.clone();
 
+  const parts = new Map<number, THREE.BufferGeometry[]>();
+  buildTent(team, (geometry, color) => {
+    const batch = parts.get(color) ?? [];
+    for (const [index, size] of [1, 0.85, 0.9].entries()) {
+      const [x, z] = SITE_PLOTS[index];
+      const part = geometry.index ? geometry.toNonIndexed() : geometry.clone();
+      batch.push(part.scale(size, size, size).translate(x, 0, z));
+    }
+    parts.set(color, batch);
+    geometry.dispose();
+  });
+
   const plot = new THREE.Group();
-  const tent = buildTent(team);
-  for (const [index, size] of [1, 0.85, 0.9].entries()) {
-    const [x, z] = SITE_PLOTS[index];
-    const model = tent.clone();
-    model.position.set(x, 0, z);
-    model.scale.setScalar(size);
-    plot.add(model);
+  for (const [color, batch] of parts) {
+    const mesh = new THREE.Mesh(mergeGeometries(batch), new THREE.MeshStandardMaterial({ color, roughness: 0.95 }));
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    plot.add(mesh);
+    for (const geometry of batch) geometry.dispose();
   }
   campTents.set(team, plot);
   return plot.clone();

@@ -1,12 +1,40 @@
-import { ARENA_MAPS, BATTLE, ELIXIR, HAND_REROLL_COST, HAND_SIZE, MAIN_BASE_HP, OCCUPY, getUnitDefs } from '../config';
+import { ARENA_MAPS, BASE_PROGRESSION, BATTLE, ELIXIR, HAND_REROLL_COST, HAND_SIZE, MAIN_BASE_HP, OCCUPY, getUnitDefs } from '../config';
 import type { Team, UnitDef } from '../config';
+import { MAX_UNIT_COST, MAX_UNIT_STARS } from '../data/EditorData';
+import { pieceFamily } from '../models/PieceDesign';
 import type { CardArtwork } from './CardArtwork';
 import { icon } from './Icons';
+import { getUnitDescription } from './UnitDescriptions';
+import { UnitModelPreview } from './UnitModelPreview';
+import './GameGuide.css';
 
 const statLabels = {
-  heart: '生命', battle: '攻击', shield: '装甲', pierce: '破甲', range: '射程', cadence: '攻速',
+  heart: '生命', battle: '攻击', shield: '装甲', pierce: '破甲', range: '射程', 'target-altitude': '射高', cadence: '攻速',
   eye: '视野', move: '移动速度', bolt: '行动点', tag: '类型', center: '优先攻击', timer: '部署时间',
+  altitude: '飞行高度', star: '星级', bow: '攻击目标',
 } as const;
+
+const catalogTeams = [['ally', '龙'], ['enemy', '鹰']] as const;
+const catalogTypes = {
+  infantry: '步兵',
+  tank: '坦克',
+  ifv: '战车',
+  artillery: '火炮',
+  helicopter: '直升机',
+  airDefense: '防空',
+} satisfies Record<ReturnType<typeof pieceFamily>, string>;
+
+interface CatalogEntry {
+  el: HTMLElement;
+  stars: string;
+  type: keyof typeof catalogTypes;
+}
+
+interface CatalogGroup {
+  section: HTMLElement;
+  team: Team;
+  entries: CatalogEntry[];
+}
 
 export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement, artwork: CardArtwork): void {
   const guide = document.createElement('dialog');
@@ -25,15 +53,26 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement, ar
       <section id="guide-rules" class="guide-rules">
         <div>
           <h3>部署与交战</h3>
-          <p>选一张手牌，再点击战场指定落点。棋子从己方边缘入场，沿落点方向行军，抵达后才会自主移动和攻击。入场后的前 ${BATTLE.spawnProtection} 秒免疫攻击伤害。敌军进入己方共享视野后才会显示。</p>
-          <p>射程内发现可见敌军时，棋子停下交战。行进时，敌占、灰旗中立或正被敌军占领的城镇若比最近的可见敌军更近或一样近，棋子优先向城镇移动。</p>
+          <p>选一张手牌，再点击战场指定落点。圆圈标出落点，竖直箭头指向圆心。棋子从己方边缘入场，向落点行军。普通棋子抵达落点或途中被命中后会自主行动。入场后的前 ${BATTLE.spawnProtection} 秒免疫伤害。</p>
+          <p>开局时整张战场地图都已探索。当前视野内保持清晰，视野以外覆盖半透明灰雾。敌方棋子只在当前视野内显示。</p>
+          <p>射程按水平距离计算，射高是能攻击的目标高度上限。默认直升机的飞行高度和射高均为 10，可以对地和对空。普通地面棋子的默认射高为 0，会略过超过射高的敌机，继续移动或攻击其他可交战的目标。</p>
+          <p>直升机可飞越据点和地面棋子，也能在城镇上方停留并占领城镇。</p>
+          <p>防空棋子被命中后仍向指定落点移动，抵达后原地驻守，只攻击视野、射程及射高内的空中敌军。防空棋子的数值以单车抗衡三架直升机为设计目标。</p>
+          <p>普通棋子发现射程和射高内的可见敌军时停下交战。可自主移动的棋子会比较可争夺城镇与可追击敌军的距离，城镇更近或一样近时优先向城镇移动。</p>
           <p>有部署时间的棋子停下架设，完成后开火。失去攻击目标后，用相同时间收起。每次开火按破甲基数的 ${BATTLE.minPenetrationMultiplier}–${BATTLE.maxPenetrationMultiplier} 倍随机计算。命中时，破甲达到目标装甲则造成面板伤害，低于目标装甲则造成 1 点伤害。</p>
         </div>
         <div>
           <h3>占领与胜利</h3>
-          <p>城镇有我方占领、中立、敌方占领三种状态。从敌方占领转为中立需要 ${OCCUPY.townStageTime} 秒，从中立转为己方占领再需要 ${OCCUPY.townStageTime} 秒。中立城镇挂灰旗。己方城镇提供视野和行动点加成。</p>
-          <p>占领城镇时，敌军距离小于 ${OCCUPY.townEngageDistance} 个世界单位且比据点更近，棋子才会移动接敌。守位时也可转向并攻击射程内的敌军。城镇附近交火会打断占领，停火后当前阶段从零计时。</p>
-          <p>每方主基地有 ${MAIN_BASE_HP} 点生命值，归属固定。棋子优先攻击射程内的敌军，其次攻击射程内的敌方主基地。摧毁敌方主基地即可获胜。</p>
+          <p>已完成部署的地面棋子、直升机和防空棋子都能争夺城镇。占领范围按与城镇中心的水平距离计算。防空棋子在落点驻守，落点在占领范围内即可参与争夺。选中防空卡后直接点击城镇，系统会将落点设在占领范围内的建筑外侧。</p>
+          <p>敌方城镇经过 ${OCCUPY.townStageTime} 秒转为灰旗中立，再经过 ${OCCUPY.townStageTime} 秒归己方。己方城镇提供视野和行动点加成。</p>
+          <p>可自主移动的棋子守位时，只有可攻击的敌军距离小于 ${OCCUPY.townEngageDistance} 个世界单位且比据点更近，才会移动接敌。</p>
+          <p>普通地面棋子占领时会略过超过射高的敌机，未波及这些棋子的空战或防空交火也不会打断计时。占领范围受到争夺、发生地面交战，或者范围内的普通地面进攻方卷入交战时，当前阶段的占领计时归零。仅由直升机或防空棋子占领时，范围内发生交战也会使计时归零。</p>
+          <p>每方主基地有 ${MAIN_BASE_HP} 点生命值，归属固定。可攻击地面的棋子优先攻击射程内的敌军，其次攻击射程内的敌方主基地。摧毁敌方主基地即可获胜。</p>
+        </div>
+        <div>
+          <h3>基地升级与发牌</h3>
+          <p>双方主基地从 ${BASE_PROGRESSION.startLevel} 级开始。点击手牌上方的基地等级按钮，消耗 ${BASE_PROGRESSION.upgradeCost} 行动点升 1 级，最高 ${BASE_PROGRESSION.maxLevel} 级。升级后自动免费刷新手牌。</p>
+          <p>每张牌先从不高于基地等级、且至少有一张可用牌的星级中等概率选星级，再从该星级的兵种中等概率选牌。1 级只发 1 星牌，2 级在两档都有牌时各占 50%，依次类推。</p>
         </div>
         <div>
           <h3>地图与行动点</h3>
@@ -50,18 +89,44 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement, ar
         <div>
           <h3>操作</h3>
           <p>移动端固定为 45° 俯视。单指向上下左右拖动可平移地图，双指捏合只调整缩放。手牌可以横向滑动，选中卡牌后轻点战场放置棋子。</p>
-          <p>鼠标左键拖动旋转、右键拖动平移，滚轮缩放。「视图居中」回到地图中心，「主基地居中」聚焦己方主基地。</p>
+          <p>鼠标左键或右键拖动可平移地图，按住 Shift 并用左键拖动可旋转视角，滚轮缩放。选中卡牌后，单击战场部署棋子。</p>
+          <p>「视图居中」回到地图中心，「主基地居中」聚焦己方主基地。</p>
           <p>右上角的「全屏」可切换显示模式。移动设备进入全屏后会尝试锁定横屏，浏览器限制方向锁定时可手动横屏。</p>
+          <p>点击右上角的扬声器图标可开启或关闭游戏音效。</p>
         </div>
       </section>
       <section id="guide-cards" class="guide-cards" hidden>
-        <p>每手 ${HAND_SIZE} 张牌，用完补满，消耗 ${HAND_REROLL_COST} 行动点可刷新。</p>
+        <p>每手 ${HAND_SIZE} 张牌，用完补满，也可消耗 ${HAND_REROLL_COST} 行动点刷新。主基地升级时免费换牌，发牌按当前等级开放的星级均分概率。单张卡牌最多花费 ${MAX_UNIT_COST} 行动点。</p>
+        <p>点击兵种卡片查看详细属性、模型和武器简介。</p>
         <details class="guide-stat-legend">
           <summary>属性图例</summary>
           <ul>${(Object.keys(statLabels) as Array<keyof typeof statLabels>).map((symbol) => `
             <li class="icon-label">${icon(symbol)} <span>${statLabels[symbol]}</span></li>
           `).join('')}</ul>
         </details>
+        <div class="guide-filters" role="group" aria-label="筛选卡牌">
+          <label>星级
+            <select data-guide-filter="stars">
+              <option value="">全部星级</option>
+              ${Array.from({ length: MAX_UNIT_STARS }, (_, index) => index + 1).map((stars) =>
+                `<option value="${stars}">${stars} 星</option>`).join('')}
+            </select>
+          </label>
+          <label>兵种类型
+            <select data-guide-filter="type">
+              <option value="">全部类型</option>
+              ${Object.entries(catalogTypes).map(([type, label]) => `<option value="${type}">${label}</option>`).join('')}
+            </select>
+          </label>
+          <label>阵营
+            <select data-guide-filter="team">
+              <option value="">全部阵营</option>
+              ${catalogTeams.map(([team, name]) => `<option value="${team}">${name}</option>`).join('')}
+            </select>
+          </label>
+          <button type="button" class="guide-filter-reset">重置筛选</button>
+        </div>
+        <p class="guide-filter-status" role="status"></p>
         <div class="guide-catalog"></div>
       </section>
     </div>
@@ -73,6 +138,12 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement, ar
   const rulesButton = guide.querySelector<HTMLButtonElement>('[data-guide-view="rules"]')!;
   const cardsButton = guide.querySelector<HTMLButtonElement>('[data-guide-view="cards"]')!;
   const content = guide.querySelector<HTMLElement>('.guide-content')!;
+  const starsFilter = guide.querySelector<HTMLSelectElement>('[data-guide-filter="stars"]')!;
+  const typeFilter = guide.querySelector<HTMLSelectElement>('[data-guide-filter="type"]')!;
+  const teamFilter = guide.querySelector<HTMLSelectElement>('[data-guide-filter="team"]')!;
+  const filterStatus = guide.querySelector<HTMLElement>('.guide-filter-status')!;
+  const filters = [starsFilter, typeFilter, teamFilter];
+  let groups: CatalogGroup[] = [];
 
   const showCards = (visible: boolean) => {
     rules.hidden = visible;
@@ -82,31 +153,68 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement, ar
     content.scrollTop = 0;
   };
 
+  const applyFilters = () => {
+    const stars = starsFilter.value;
+    const type = typeFilter.value;
+    const team = teamFilter.value;
+    let total = 0;
+    for (const group of groups) {
+      let count = 0;
+      for (const entry of group.entries) {
+        const matches = (!team || team === group.team) && (!stars || stars === entry.stars) && (!type || type === entry.type);
+        entry.el.hidden = !matches;
+        if (matches) count++;
+      }
+      group.section.hidden = count === 0;
+      total += count;
+    }
+    filterStatus.textContent = total ? `显示 ${total} 张卡牌`
+      : groups.some((group) => group.entries.length > 0) ? '没有符合筛选条件的卡牌' : '暂无卡牌';
+  };
+
+  for (const filter of filters) filter.addEventListener('change', applyFilters);
+  guide.querySelector('.guide-filter-reset')!.addEventListener('click', () => {
+    for (const filter of filters) filter.value = '';
+    applyFilters();
+  });
+
   rulesButton.addEventListener('click', () => showCards(false));
   cardsButton.addEventListener('click', () => {
-    if (!catalog.childElementCount) {
-      for (const [team, name] of [['ally', '龙'], ['enemy', '鹰']] as const) {
+    if (!groups.length) {
+      groups = catalogTeams.map(([team, name]) => {
+        const section = document.createElement('section');
         const title = document.createElement('h3');
+        title.id = `guide-catalog-${team}`;
         title.textContent = name;
+        section.setAttribute('aria-labelledby', title.id);
         const grid = document.createElement('div');
         grid.className = 'guide-card-grid';
-        const deck = getUnitDefs(team);
-        for (const card of deck) grid.append(makeCardEntry(card, team, artwork));
-        if (!deck.length) grid.textContent = '暂无卡牌';
-        catalog.append(title, grid);
-      }
+        const entries = getUnitDefs(team).map((card): CatalogEntry => ({
+          el: makeCardEntry(card, team, artwork, () => showUnitDetails(card, team)),
+          stars: String(card.stars),
+          type: card.airDefense ? 'airDefense' : pieceFamily(card.model),
+        }));
+        grid.append(...entries.map((entry) => entry.el));
+        section.append(title, grid);
+        catalog.append(section);
+        return { section, team, entries };
+      });
     }
     showCards(true);
+    applyFilters();
   });
   trigger.addEventListener('click', () => {
+    groups = [];
     catalog.replaceChildren();
+    for (const filter of filters) filter.value = '';
     showCards(false);
     guide.showModal();
   });
   root.append(guide);
+  const showUnitDetails = mountUnitDetails(root, artwork);
 }
 
-function makeCardEntry(card: UnitDef, team: Team, artwork: CardArtwork): HTMLElement {
+function makeCardEntry(card: UnitDef, team: Team, artwork: CardArtwork, showDetails: () => void): HTMLElement {
   const entry = document.createElement('article');
   entry.className = 'guide-card';
 
@@ -116,38 +224,104 @@ function makeCardEntry(card: UnitDef, team: Team, artwork: CardArtwork): HTMLEle
   const header = document.createElement('header');
   header.append(portrait, title);
 
+  const openDetails = document.createElement('button');
+  openDetails.className = 'guide-card-hit';
+  openDetails.type = 'button';
+  openDetails.setAttribute('aria-label', `查看${card.name}详情`);
+  openDetails.setAttribute('aria-haspopup', 'dialog');
+  entry.addEventListener('click', showDetails);
+
+  entry.append(header, makeStats(card), openDetails);
+  return entry;
+}
+
+function makeStats(card: UnitDef, compact = true): HTMLDListElement {
   const stats = document.createElement('dl');
   const fields = [
+    ['star', card.stars, ' 星'],
     ['heart', card.hp],
     ['battle', card.damage],
     ['shield', card.armor],
     ['pierce', card.armorPen],
     ['range', card.range],
+    ['target-altitude', card.maxTargetAltitude],
     ['cadence', card.attackSpeed, '/s'],
     ['eye', card.visionRange],
     ['move', card.speed ?? 2.2, '/s'],
     ['bolt', card.cost],
     ['tag', card.pieceType],
+    ['altitude', card.flightAltitude],
     ['center', card.attackPriority],
     ['timer', card.deploymentTime, 's'],
   ] as const;
-  for (const [symbol, value, suffix = ''] of fields) {
-    if (value === 0 || value === '' || value === '0') continue;
+  const defenseField = ['bow', '仅对空'] as const;
+  for (const [symbol, value, suffix = ''] of card.airDefense ? [defenseField, ...fields] : fields) {
+    if (compact && (value === 0 || value === '' || value === '0')) continue;
     const label = statLabels[symbol];
     const field = document.createElement('div');
-    field.title = `${label} ${value}${suffix}`;
+    if (compact) field.title = `${label} ${value}${suffix}`;
     const term = document.createElement('dt');
     term.innerHTML = icon(symbol);
-    const accessibleLabel = document.createElement('span');
-    accessibleLabel.className = 'guide-stat-label';
-    accessibleLabel.textContent = label;
-    term.append(accessibleLabel);
+    const text = document.createElement('span');
+    if (compact) text.className = 'guide-stat-label';
+    text.textContent = label;
+    term.append(text);
     const detail = document.createElement('dd');
-    detail.textContent = `${value}${suffix}`;
+    detail.textContent = value === '' ? '无' : `${value}${suffix}`;
     field.append(term, detail);
     stats.append(field);
   }
+  return stats;
+}
 
-  entry.append(header, stats);
-  return entry;
+function mountUnitDetails(root: HTMLElement, artwork: CardArtwork): (card: UnitDef, team: Team) => void {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'game-guide guide-unit-details';
+  dialog.setAttribute('aria-labelledby', 'guide-unit-title');
+  dialog.innerHTML = `
+    <div class="guide-header">
+      <h2 id="guide-unit-title"></h2>
+      <form method="dialog"><button class="icon-label" type="submit" autofocus>${icon('close')} <span>返回卡牌</span></button></form>
+    </div>
+    <div class="guide-content guide-unit-content">
+      <figure class="guide-unit-model">
+        <div class="guide-model-view" role="region" aria-label="兵种模型"></div>
+        <figcaption id="guide-model-help">拖动模型，或聚焦后按方向键旋转</figcaption>
+      </figure>
+      <section class="guide-unit-stats" aria-labelledby="guide-unit-stats-title">
+        <h3 id="guide-unit-stats-title">详细属性</h3>
+      </section>
+      <section class="guide-unit-overview" aria-labelledby="guide-unit-overview-title">
+        <h3 id="guide-unit-overview-title">武器简介</h3>
+        <p></p>
+      </section>
+    </div>
+  `;
+
+  const title = dialog.querySelector<HTMLElement>('#guide-unit-title')!;
+  const content = dialog.querySelector<HTMLElement>('.guide-unit-content')!;
+  const surface = dialog.querySelector<HTMLElement>('.guide-model-view')!;
+  const stats = dialog.querySelector<HTMLElement>('.guide-unit-stats')!;
+  const description = dialog.querySelector<HTMLElement>('.guide-unit-overview p')!;
+  const preview = new UnitModelPreview(surface, dialog.querySelector<HTMLElement>('#guide-model-help')!);
+  let portrait: HTMLImageElement | undefined;
+  dialog.addEventListener('close', () => {
+    if (!dialog.open) preview.hide();
+  });
+  root.append(dialog);
+
+  return (card, team) => {
+    title.textContent = card.name;
+    dialog.dataset.team = team;
+    stats.querySelector('dl')?.remove();
+    stats.append(makeStats(card, false));
+    description.textContent = getUnitDescription(card);
+    portrait?.remove();
+    portrait = artwork.create(card.model, team);
+    portrait.alt = `${card.name}模型预览`;
+    surface.prepend(portrait);
+    dialog.showModal();
+    content.scrollTop = 0;
+    preview.show(card.model, team);
+  };
 }

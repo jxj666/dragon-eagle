@@ -11,10 +11,23 @@ const families = {
   bradley: 'ifv',
   zbl08: 'ifv',
   lav3: 'ifv',
+  stryker: 'ifv',
   pcl181: 'artillery',
   plz05: 'artillery',
   m777: 'artillery',
   m109: 'artillery',
+  z9w: 'helicopter',
+  z10: 'helicopter',
+  z19: 'helicopter',
+  apache: 'helicopter',
+  viper: 'helicopter',
+  littleBird: 'helicopter',
+  type625: 'airDefense',
+  hq17: 'airDefense',
+  pgz09: 'airDefense',
+  mshorad: 'airDefense',
+  avenger: 'airDefense',
+  m163: 'airDefense',
   artillery: 'artillery',
   tank: 'tank',
   ifv: 'ifv',
@@ -28,6 +41,18 @@ export function pieceFamily(design: PieceDesign) {
 
 export function resolvePieceDesign(name: string): PieceDesign {
   const key = name.normalize('NFKC').toLowerCase().replace(/[\s_-]+/g, '');
+  if (/^(?:plb|type)?625e?(?!\d)/.test(key)) return 'type625';
+  if (/^(?:hq|红旗)17(?!\d)/.test(key)) return 'hq17';
+  if (/^(?:pgz|gz)0?9(?!\d)/.test(key)) return 'pgz09';
+  if (/mshorad|sgt\.?stout|斯托特/.test(key)) return 'mshorad';
+  if (/^(?:an\/?twq1(?!\d)|复仇者)|avenger/.test(key)) return 'avenger';
+  if (/^m163(?!\d)/.test(key)) return 'm163';
+  if (/^(?:z|wz|直|武直)9w(?!\d)/.test(key)) return 'z9w';
+  if (/^(?:z|wz|直|武直)10(?!\d)/.test(key)) return 'z10';
+  if (/^(?:z|wz|直|武直)19(?!\d)/.test(key)) return 'z19';
+  if (/^ah64(?!\d)|apache|阿帕奇/.test(key)) return 'apache';
+  if (/^ah1z(?!\d)|viper|蝰蛇/.test(key)) return 'viper';
+  if (/^ah6(?!\d)|littlebird|小鸟/.test(key)) return 'littleBird';
   if (/59式|ztz59|type59/.test(key)) return 'type59';
   if (/15式|ztq15|type15/.test(key)) return 'type15';
   if (/96式|96主战坦克|ztz96|type96/.test(key)) return 'type96';
@@ -37,6 +62,7 @@ export function resolvePieceDesign(name: string): PieceDesign {
   if (/04a式|zbd04a|^04a$/.test(key)) return 'zbd04a';
   if (/^m2(?:a\d|步兵战车|步战车|ifv|$)|bradley|布拉德利/.test(key)) return 'bradley';
   if (/zbl0?8|08式轮式/.test(key)) return 'zbl08';
+  if (/stryker|斯特赖克|^m1126(?!\d)/.test(key)) return 'stryker';
   if (/lav(?:3|iii)/.test(key)) return 'lav3';
   if (/pcl181|181型车载/.test(key)) return 'pcl181';
   if (/plz0?5/.test(key)) return 'plz05';

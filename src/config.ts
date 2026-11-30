@@ -2,6 +2,7 @@
 
 import {
   loadEditorTable,
+  MAX_UNIT_STARS,
   unitDefsFromTable,
   UnitDef,
 } from './data/EditorData';
@@ -14,6 +15,7 @@ export interface MatchResult {
 }
 
 export const MAIN_BASE_HP = 1000;
+export const BASE_PROGRESSION = { startLevel: 1, maxLevel: MAX_UNIT_STARS, upgradeCost: 5 };
 
 /** 兵种定义（微数据库） */
 export type { UnitDef };

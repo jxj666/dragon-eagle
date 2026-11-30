@@ -1,0 +1,236 @@
+.guide-filters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: 8px;
+  max-width: 580px;
+}
+
+.guide-filters label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  color: #c9d6e8;
+  font-size: 13px;
+}
+
+.guide-filters select {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid #677993;
+  border-radius: 9px;
+  background: #293953;
+  color: #f6f8fc;
+  color-scheme: dark;
+  padding-inline: 8px;
+  font: inherit;
+}
+
+.guide-filters select:focus-visible {
+  outline: 2px solid #f2e1ac;
+  outline-offset: 2px;
+}
+
+.game-guide .guide-filter-reset {
+  min-height: 44px;
+  white-space: nowrap;
+}
+
+.guide-filter-status {
+  margin-top: 8px;
+  color: #c9d6e8;
+  font-size: 13px;
+}
+
+@media (max-width: 480px) {
+  .guide-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.guide-card {
+  position: relative;
+  cursor: pointer;
+}
+
+.guide-card:hover,
+.guide-card:focus-within {
+  border-color: #b99155;
+  background: #2d415d;
+}
+
+.guide-card header {
+  grid-template-columns: 38px minmax(0, 1fr) auto;
+}
+
+.guide-card header::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  margin-right: 4px;
+  border-top: 1px solid #bdcbe0;
+  border-right: 1px solid #bdcbe0;
+  transform: rotate(45deg);
+}
+
+.game-guide button.guide-card-hit,
+.game-guide button.guide-card-hit:hover {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  padding: 0;
+}
+
+.game-guide button.guide-card-hit:focus-visible {
+  outline-offset: 0;
+}
+
+.guide-card dl {
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.guide-card dl > div {
+  pointer-events: auto;
+}
+
+.guide-unit-details {
+  --model-accent: #aa6269;
+  width: min(820px, calc(100vw - 28px));
+}
+
+.guide-unit-details[data-team='enemy'] {
+  --model-accent: #6e96bd;
+}
+
+.guide-unit-details .guide-header {
+  border-bottom: 1px solid #465976;
+}
+
+.guide-unit-details .guide-header h2 {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.guide-unit-details .guide-header button {
+  white-space: nowrap;
+}
+
+.guide-unit-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+}
+
+.guide-model-view {
+  position: relative;
+  width: 100%;
+  height: clamp(194px, 34dvh, 302px);
+  overflow: hidden;
+  border: 1px solid #526480;
+  border-radius: 12px;
+  background: radial-gradient(ellipse at 50% 64%, color-mix(in srgb, var(--model-accent), #293953 63%), #27364c 57%, #172235 100%);
+  user-select: none;
+}
+
+.guide-model-view.is-live {
+  cursor: grab;
+  touch-action: pan-y;
+}
+
+.guide-model-view.is-dragging {
+  cursor: grabbing;
+}
+
+.guide-model-view:focus-visible {
+  outline: 2px solid #f2e1ac;
+  outline-offset: 2px;
+}
+
+.guide-model-view :is(canvas, img) {
+  position: absolute;
+  display: block;
+  width: 100%;
+  height: 100%;
+  inset: 0;
+  pointer-events: none;
+}
+
+.guide-model-view img {
+  object-fit: contain;
+}
+
+.guide-model-view.is-live img,
+.guide-model-view:not(.is-live) canvas {
+  display: none;
+}
+
+.guide-unit-model figcaption {
+  padding-top: 6px;
+  text-align: center;
+  color: #c3d0e3;
+  font-size: 12px;
+}
+
+.guide-unit-stats dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.guide-unit-stats dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: 6px;
+  row-gap: 1px;
+  padding: 7px 8px;
+  border-radius: 6px;
+  background: #293951;
+  font-size: 12px;
+}
+
+.guide-unit-stats dt {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #c8d5e6;
+}
+
+.guide-unit-stats dd {
+  min-width: 0;
+  color: #f6f8fc;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.guide-unit-overview {
+  grid-column: 1 / -1;
+  border-top: 1px solid #465976;
+  padding-top: 12px;
+}
+
+@media (max-width: 600px) {
+  .guide-unit-details {
+    width: calc(100% - 16px);
+  }
+
+  .guide-unit-content {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .guide-unit-overview {
+    grid-row: 2;
+  }
+}

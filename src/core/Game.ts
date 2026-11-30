@@ -1,7 +1,9 @@
 // ============ 游戏主类：编排渲染、系统与输入 ============
 
 import * as THREE from 'three';
-import { ARENA_MAPS, MAP_SCALE, ArenaMap, Team, getArenaViewScale, getUnitDef, reloadUnitDefs } from '../config';
+import { ARENA_MAPS, MAP_SCALE, ArenaMap, MatchResult, Team, getArenaViewScale, getUnitDef, reloadUnitDefs } from '../config';
+import { GameAudio } from '../audio/GameAudio';
+import type { CombatFamily } from '../audio/GameAudio';
 import { EventBus } from './EventBus';
 import { OrbitCamera } from './OrbitCamera';
 import { BattleSystem } from '../systems/BattleSystem';
@@ -10,6 +12,9 @@ import { AISystem } from '../systems/AISystem';
 import { HUD } from '../ui/HUD';
 import { CardArtwork } from '../ui/CardArtwork';
 import { buildGround, buildTree, buildRock, buildBush, buildArenaOutline } from '../models/ModelFactory';
+import { DeploymentIndicator } from '../entities/DeploymentIndicator';
+import type { Tower } from '../entities/Tower';
+import type { Unit } from '../entities/Unit';
 
 export class Game {
   private canvas: HTMLCanvasElement;
@@ -21,7 +26,10 @@ export class Game {
   private readonly decor = new THREE.Group();
   private arena: ArenaMap = ARENA_MAPS.small;
   private events = new EventBus();
+  private readonly audio = new GameAudio();
   private battle: BattleSystem;
+  private readonly deploymentIndicator: DeploymentIndicator;
+  private deploymentPointer: { x: number; y: number } | null = null;
   private economy: EconomySystem;
   private ai: AISystem;
   private hud: HUD;
@@ -66,6 +74,7 @@ export class Game {
 
     // 系统
     this.battle = new BattleSystem(this.scene, this.events, this.arena);
+    this.deploymentIndicator = new DeploymentIndicator(this.scene);
     this.economy = new EconomySystem(this.events);
     this.ai = new AISystem(this.events);
 
@@ -82,17 +91,50 @@ export class Game {
         // 仅负责部署校验与出兵；扣费由 HUD 的 spend-elixir 事件统一处理（避免重复扣费）
         return this.battle.deployUnit(unitId, this.playerTeam, x, z);
       },
+      this.audio,
     );
 
+    const trackDeploymentPointer = (event: PointerEvent) => {
+      this.deploymentPointer = event.pointerType !== 'touch' && event.buttons === 0
+        ? { x: event.clientX, y: event.clientY }
+        : null;
+    };
+    const forgetDeploymentPointer = () => { this.deploymentPointer = null; };
+    canvas.addEventListener('pointerenter', trackDeploymentPointer);
+    canvas.addEventListener('pointermove', trackDeploymentPointer);
+    canvas.addEventListener('pointerup', trackDeploymentPointer);
+    canvas.addEventListener('pointerdown', forgetDeploymentPointer);
+    canvas.addEventListener('pointerleave', forgetDeploymentPointer);
+    canvas.addEventListener('pointercancel', forgetDeploymentPointer);
+
+    const app = canvas.parentElement!;
+    app.addEventListener('pointerup', () => this.audio.unlock(), { capture: true, passive: true });
+    app.addEventListener('keydown', () => this.audio.unlock(), { capture: true });
+    app.addEventListener('click', (event) => {
+      const control = event.target instanceof Element ? event.target.closest('button, .map-option, summary') : null;
+      if (!control || control.matches('#btn-audio, [data-team], #btn-restart, :disabled, [aria-disabled="true"]')) return;
+      this.audio.unlock();
+      this.audio.play('ui', 'ui');
+    }, { capture: true });
 
     // 事件接线
+    this.events.on('unit-spawned', (unit: Unit) => {
+      if (unit.team === this.playerTeam) this.audio.play('deploy');
+    });
+    this.events.on('combat-shot', (family: CombatFamily) => this.audio.shot(family));
+    this.events.on('combat-impact', (family: CombatFamily) => this.audio.impact(family));
+    this.events.on('town-neutralized', () => this.audio.play('neutral'));
+    this.events.on('town-captured', (town: Tower) => this.audio.play(town.team === this.playerTeam ? 'capture' : 'loseSite'));
     this.events.on('spend-elixir', (cost: number) => this.economy.spend(cost));
+    this.events.on('upgrade-base', () => {
+      if (this.started && !this.paused) this.economy.upgradeBase();
+    });
     this.events.on('ai-deploy', (payload: { unitId: string; x: number; z: number }) => {
       const team = this.opponentTeam;
       const ok = this.battle.deployUnit(payload.unitId, team, payload.x, payload.z);
       if (ok) {
         const cost = getUnitDef(team, payload.unitId)?.cost ?? 0;
-        this.events.emit('ai-deploy-success', cost);
+        this.events.emit('ai-deploy-success', { unitId: payload.unitId, cost });
       }
     });
     const updateScore = () => this.updateScore();
@@ -100,8 +142,9 @@ export class Game {
     this.events.on('town-neutralized', updateScore);
     this.events.on('town-captured', updateScore);
     this.updateScore();
-    this.events.on('game-over', () => {
+    this.events.on('game-over', ({ winner }: MatchResult) => {
       this.started = false;
+      this.audio.play(winner === this.playerTeam ? 'victory' : 'defeat');
     });
     this.events.on('map-selected', (arena: ArenaMap) => this.selectMap(arena));
     this.events.on('game-start', (team: Team) => this.startMatch(team));
@@ -114,6 +157,7 @@ export class Game {
       // 编辑器关闭：重载兵种数据并刷新手牌
       reloadUnitDefs();
       this.hud.reloadCards();
+      this.ai.refreshHand();
     });
     this.events.on('game-pause', (paused: boolean) => {
       this.paused = paused;
@@ -141,12 +185,33 @@ export class Game {
   }
 
   private deployAtScreenPoint(x: number, y: number): void {
-    if (!this.started || this.paused || !this.hud.getSelectedCard()) return;
+    const unitId = this.hud.getSelectedCard();
+    if (!this.started || this.paused || !unitId) return;
     const hit = this.camera.raycastToGround(x, y, this.canvas);
-    if (hit) this.hud.tryDeploy(hit.x, hit.z);
+    if (!hit) return;
+    const placement = this.battle.planDeployment(unitId, this.playerTeam, hit.x, hit.z);
+    if (this.hud.tryDeploy(hit.x, hit.z) && placement) this.deploymentIndicator.confirm(placement);
+  }
+
+  private updateDeploymentIndicator(dt: number): void {
+    let preview = null;
+    if (this.started && !this.paused) {
+      const unitId = this.hud.getSelectedCard();
+      const pointer = this.deploymentPointer;
+      if (unitId && pointer) {
+        const hit = this.camera.raycastToGround(pointer.x, pointer.y, this.canvas);
+        if (hit) preview = this.battle.planDeployment(unitId, this.playerTeam, hit.x, hit.z);
+      }
+      this.deploymentIndicator.update(dt, preview);
+    } else {
+      this.deploymentIndicator.clear();
+    }
+    this.canvas.classList.toggle('deployment-preview', !!preview);
   }
 
   private startMatch(team: Team): void {
+    this.audio.unlock();
+    this.audio.play('start');
     this.playerTeam = team;
     this.battle.setPlayerTeam(team);
     this.camera.faceTeam(team, this.arena);
@@ -167,6 +232,7 @@ export class Game {
       model.position.z *= scaleZ;
     }
     this.arena = arena;
+    this.deploymentIndicator.setScale(getArenaViewScale(arena));
     this.arenaOutline.scale.set(arena.width / ARENA_MAPS.small.width, 1, arena.depth / ARENA_MAPS.small.depth);
     this.updateArenaLighting();
     this.battle.reset(arena);
@@ -193,6 +259,7 @@ export class Game {
   private resetMatch(): void {
     this.started = false;
     this.paused = false;
+    this.deploymentIndicator.clear();
     this.battle.reset();
     this.economy.reset();
     this.ai.reset();
@@ -244,6 +311,7 @@ export class Game {
       this.battle.update(dt);
     }
     if (!this.paused) this.battle.animateEnvironment(dt);
+    this.updateDeploymentIndicator(dt);
 
     // 血条投影（暂停时也保持显示）
     this.hud.updateProjected();

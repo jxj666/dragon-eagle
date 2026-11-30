@@ -39,6 +39,10 @@ body {
   cursor: crosshair;
 }
 
+#game-canvas.deployment-preview {
+  cursor: none;
+}
+
 /* ========== HUD 布局 ========== */
 #hud {
   --card-width: clamp(60px, 10.4vw, 84px);
@@ -134,7 +138,7 @@ body {
   border-radius: 12px;
 }
 
-#hud.choosing-team :is(#elixir-wrap, #btn-reroll, #card-hand, #btn-pause, #btn-exit, #view-controls) {
+#hud.choosing-team :is(#elixir-wrap, #hand-actions, #card-hand, #btn-pause, #btn-exit, #view-controls) {
   display: none;
 }
 
@@ -255,6 +259,37 @@ body {
 .card.card-ifv {
   --card-dark: #40382c;
   --card-trim: #bba475;
+}
+
+.card.card-helicopter {
+  --card-dark: #2e3a48;
+  --card-trim: #aac5d7;
+}
+
+.card.card-airDefense {
+  --card-dark: #24403f;
+  --card-trim: #a1c3b4;
+}
+
+.card .card-stars {
+  position: absolute;
+  z-index: 1;
+  top: 4px;
+  left: 4px;
+  gap: 2px;
+  padding: 1px 4px;
+  border: 1px solid #eee2af7a;
+  border-radius: 5px;
+  background: #142126de;
+  color: #ffeab1;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.card-stars .ui-icon {
+  width: 11px;
+  height: 11px;
 }
 
 .card .card-art {
@@ -697,6 +732,10 @@ body {
   background: rgba(30, 42, 62, 0.9);
 }
 
+#ctrl-bar #btn-audio[aria-pressed="false"] {
+  color: #abb9cc;
+}
+
 #ctrl-bar #btn-exit:hover {
   background: rgba(220, 60, 60, 0.9);
 }
@@ -1008,16 +1047,6 @@ body {
   height: 10px;
 }
 
-.world-label--base .hp-value {
-  margin-bottom: 2px;
-  color: #fff;
-  font-size: 12px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  text-shadow: 0 1px 3px #141c2c, 0 0 2px #141c2c;
-  white-space: nowrap;
-}
-
 .world-label .hp-fill {
   height: 100%;
   width: 100%;
@@ -1054,11 +1083,19 @@ body {
   background: rgba(126, 224, 161, 0.35);
 }
 
-/* 刷新手牌按钮 */
-#btn-reroll {
+/* 手牌和主基地操作 */
+#hand-actions {
+  position: absolute;
   bottom: calc(58px + var(--card-height));
   left: 50%;
   transform: translateX(-50%);
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+#hand-actions button {
+  pointer-events: auto;
   background: rgba(30, 42, 62, 0.8);
   border: 1px solid rgba(255, 255, 255, 0.35);
   color: #fff;
@@ -1070,13 +1107,21 @@ body {
   backdrop-filter: blur(6px);
 }
 
-#btn-reroll:hover {
+#hand-actions button:hover {
   background: rgba(30, 42, 62, 0.95);
 }
 
-#btn-reroll.disabled {
+#hand-actions button:is(:disabled, .disabled) {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+#btn-upgrade-base .upgrade-level {
+  color: #ffe2a0;
+}
+
+#btn-upgrade-base .upgrade-cost {
+  opacity: 0.8;
 }
 
 /* 单表模式：占满整行 */
@@ -1191,7 +1236,7 @@ body {
   background: rgba(255, 255, 255, 0.15);
 }
 
-@media (max-width: 1120px) {
+@media (max-width: 1200px) {
   #top-bar {
     left: 12px;
     transform: none;
@@ -1254,11 +1299,20 @@ body {
     gap: 4px;
   }
 
-  #btn-reroll {
+  #hand-actions {
     right: var(--safe-right);
     bottom: var(--hand-tools-bottom);
     left: auto;
     transform: none;
+    flex-direction: column;
+    align-items: flex-end;
+  }
+
+  #btn-upgrade-base {
+    min-height: 40px;
+    padding: 0 8px;
+    font-size: 12px;
+    touch-action: manipulation;
   }
 
   #ctrl-bar button,
@@ -1322,7 +1376,7 @@ body {
   #top-bar,
   #ctrl-bar,
   #view-controls,
-  #btn-reroll,
+  #hand-actions,
   #elixir-wrap,
   #card-hand,
   #toast {
@@ -1468,9 +1522,17 @@ body {
   }
 }
 
-@media (max-width: 360px) {
+@media (max-width: 400px) {
   #hud:not(.choosing-team) .score-title {
     display: none;
+  }
+}
+
+@media (max-width: 380px) {
+  #hud:not(.choosing-team) #btn-audio {
+    position: absolute;
+    top: calc(100% + 4px);
+    right: 0;
   }
 }
 

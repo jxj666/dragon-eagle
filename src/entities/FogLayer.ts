@@ -2,15 +2,33 @@ import * as THREE from 'three';
 import { ArenaMap, getArenaViewScale } from '../config';
 
 const PIXELS_PER_UNIT = 4;
-const VISION_FEATHER_RATIO = 0.4;
-const MAX_VISION_FEATHER = 4;
+const VISION_FEATHER_RATIO = 0.22;
+const MAX_VISION_FEATHER = 2.2;
 const ARENA_FEATHER = 6;
 const MASK_PADDING = ARENA_FEATHER + 1;
+const FOG_RENDER_ORDER = 100;
 
 export interface VisionCircle {
   x: number;
   z: number;
   radius: number;
+}
+
+function createMask() {
+  const context = document.createElement('canvas').getContext('2d')!;
+  const texture = new THREE.CanvasTexture(context.canvas);
+  texture.flipY = false;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearFilter;
+  texture.generateMipmaps = false;
+  return { context, texture };
+}
+
+function clearMask(context: CanvasRenderingContext2D): void {
+  context.globalCompositeOperation = 'source-over';
+  context.fillStyle = '#000';
+  context.fillRect(0, 0, context.canvas.width, context.canvas.height);
+  context.globalCompositeOperation = 'lighten';
 }
 
 const vertexShader = /* glsl */ `
@@ -36,6 +54,7 @@ const fragmentShader = /* glsl */ `
   uniform float uTime;
   uniform vec3 uDeep;
   uniform vec3 uMist;
+  uniform vec3 uShade;
   uniform vec3 uNight;
   varying vec3 vRay;
 
@@ -77,19 +96,22 @@ const fragmentShader = /* glsl */ `
     vec3 ray = normalize(vRay);
     float groundDistance = cameraPosition.y / max(0.01, -ray.y);
     vec2 world = cameraPosition.xz + ray.xz * min(groundDistance, uFogDistance);
-    float mask = texture2D(uVision, (world - uMaskOrigin) / uMaskSize).r;
+    vec2 maskUv = (world - uMaskOrigin) / uMaskSize;
+    float mask = texture2D(uVision, maskUv).r;
     float ground = 1.0 - smoothstep(uFogDistance * 0.83, uFogDistance, groundDistance);
     vec2 edge = max(abs(world) - uArenaSize * 0.5, 0.0);
     float distanceFromArena = length(edge);
     float beyondArena = smoothstep(0.0, uArenaFeather, distanceFromArena);
     float reveal = smoothstep(0.0, 1.0, mask) * ground * (1.0 - beyondArena);
-    float exterior = mix(1.0, beyondArena, ground);
+    float exterior = mix(1.0, smoothstep(0.0, 20.0 * uBackdropScale, distanceFromArena), ground);
 
     vec2 drift = world * 0.085 + vec2(uTime * 0.035, -uTime * 0.014);
     float clouds = 0.66 * noise(drift) + 0.25 * noise(drift * 2.2 + 13.0)
                    + 0.09 * noise(drift * 4.5 - 7.0);
-    vec3 mist = mix(uDeep, uMist, smoothstep(0.15, 0.86, clouds));
-    float density = mix(0.48, 0.81, exterior) + (clouds - 0.5) * 0.18;
+    vec3 cloudsColor = mix(uDeep, uMist, smoothstep(0.15, 0.86, clouds));
+    vec3 battlefieldFog = mix(uShade, cloudsColor, 0.23);
+    vec3 mist = mix(battlefieldFog, cloudsColor, exterior);
+    float density = mix(0.63, 0.81, exterior) + (clouds - 0.5) * mix(0.06, 0.18, exterior);
     float shallowView = 1.0 - smoothstep(0.07, 0.45, -ray.y);
     float outerFade = smoothstep(5.0, mix(29.0, 50.0, shallowView), distanceFromArena / uBackdropScale);
     float night = max(outerFade, 1.0 - ground);
@@ -105,13 +127,13 @@ const fragmentShader = /* glsl */ `
   }
 `;
 
-/** 全屏迷雾使用世界坐标中的圆形视野遮罩。 */
+/** 战场开局已探索，灰雾只在阵营当前共享视野内散开。 */
 export class FogLayer {
-  private readonly canvas = document.createElement('canvas');
-  private readonly context: CanvasRenderingContext2D;
+  private readonly vision = createMask();
+  private readonly airborneMaterials = new WeakMap<THREE.MeshStandardMaterial, THREE.MeshStandardMaterial>();
   private previousCircles: string | null = null;
   private readonly uniforms = {
-    uVision: { value: new THREE.CanvasTexture(this.canvas) },
+    uVision: { value: this.vision.texture },
     uArenaSize: { value: new THREE.Vector2() },
     uArenaFeather: { value: ARENA_FEATHER },
     uMaskOrigin: { value: new THREE.Vector2() },
@@ -121,18 +143,13 @@ export class FogLayer {
     uTime: { value: 0 },
     uDeep: { value: new THREE.Color(0x737779) },
     uMist: { value: new THREE.Color(0xacb0b1) },
+    uShade: { value: new THREE.Color(0x16202b) },
     uNight: { value: new THREE.Color(0x03050b) },
     uInverseProjection: { value: new THREE.Matrix4() },
     uCameraWorld: { value: new THREE.Matrix4() },
   };
 
   constructor(scene: THREE.Scene, arena: ArenaMap) {
-    this.context = this.canvas.getContext('2d')!;
-    const texture = this.uniforms.uVision.value;
-    texture.flipY = false;
-    texture.magFilter = THREE.LinearFilter;
-    texture.minFilter = THREE.LinearFilter;
-    texture.generateMipmaps = false;
     this.resize(arena);
 
     const layer = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
@@ -145,7 +162,7 @@ export class FogLayer {
       toneMapped: false,
     }));
     layer.frustumCulled = false;
-    layer.renderOrder = 100;
+    layer.renderOrder = FOG_RENDER_ORDER;
     layer.onBeforeRender = (_renderer, _scene, camera) => {
       this.uniforms.uInverseProjection.value.copy(camera.projectionMatrixInverse);
       this.uniforms.uCameraWorld.value.copy(camera.matrixWorld);
@@ -153,20 +170,40 @@ export class FogLayer {
     scene.add(layer);
   }
 
+  /** 已通过视野判定的飞机显示在地面灰雾上方。 */
+  renderAboveFog(model: THREE.Group): void {
+    model.traverse((part) => {
+      if (!(part instanceof THREE.Mesh) || !(part.material instanceof THREE.MeshStandardMaterial)) return;
+      const original = part.material;
+      let material = this.airborneMaterials.get(original);
+      if (!material) {
+        material = original.clone();
+        material.transparent = true;
+        material.blending = THREE.NoBlending;
+        this.airborneMaterials.set(original, material);
+      }
+      part.material = material;
+      part.renderOrder = FOG_RENDER_ORDER + 1;
+    });
+  }
+
   resize(arena: ArenaMap): void {
     const { width, depth } = arena;
-    this.uniforms.uVision.value.dispose();
     const maskWidth = width + MASK_PADDING * 2;
     const maskDepth = depth + MASK_PADDING * 2;
-    this.canvas.width = maskWidth * PIXELS_PER_UNIT;
-    this.canvas.height = maskDepth * PIXELS_PER_UNIT;
+    const { context, texture } = this.vision;
+    texture.dispose();
+    context.canvas.width = maskWidth * PIXELS_PER_UNIT;
+    context.canvas.height = maskDepth * PIXELS_PER_UNIT;
+    clearMask(context);
+    texture.needsUpdate = true;
+    this.previousCircles = null;
     this.uniforms.uArenaSize.value.set(width, depth);
     this.uniforms.uMaskOrigin.value.set(-maskWidth / 2, -maskDepth / 2);
     this.uniforms.uMaskSize.value.set(maskWidth, maskDepth);
     const scale = getArenaViewScale(arena);
     this.uniforms.uFogDistance.value = 135 * scale;
     this.uniforms.uBackdropScale.value = scale;
-    this.previousCircles = null;
   }
 
   update(circles: readonly VisionCircle[]): void {
@@ -176,11 +213,8 @@ export class FogLayer {
     if (signature === this.previousCircles) return;
     this.previousCircles = signature;
 
-    const ctx = this.context;
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.fillStyle = '#000';
-    ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
-    ctx.globalCompositeOperation = 'lighten';
+    const ctx = this.vision.context;
+    clearMask(ctx);
     const origin = this.uniforms.uMaskOrigin.value;
     for (const { x, z, radius } of circles) {
       const px = (x - origin.x) * PIXELS_PER_UNIT;
@@ -194,7 +228,7 @@ export class FogLayer {
       ctx.fillStyle = gradient;
       ctx.fillRect(px - outer, pz - outer, outer * 2, outer * 2);
     }
-    this.uniforms.uVision.value.needsUpdate = true;
+    this.vision.texture.needsUpdate = true;
   }
 
   animate(dt: number): void {

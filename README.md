@@ -22,6 +22,10 @@ pnpm preview    # 预览生产构建
 pnpm typecheck  # 仅类型检查
 ```
 
+## 静态快照
+
+`static/` 保存当前游戏的静态构建。将目录内容放到任意静态 HTTP 服务的根目录或子目录，即可通过 `index.html` 启动游戏，无需安装运行时依赖。更新快照时，在项目根目录运行 `pnpm build --base ./ --outDir static`。
+
 ## GitHub Pages 发布
 
 在仓库的 **Settings → Pages → Build and deployment → Source** 选择 **GitHub Actions**。推送到 `main` 后，工作流构建并发布 `dist/` 到项目页。也可以在 Actions 的「Deploy to GitHub Pages」中手动运行。

@@ -122,12 +122,12 @@ export class CardArtwork {
     const frame = new THREE.Box3();
     const point = new THREE.Vector3();
     const transform = new THREE.Matrix4();
-    for (const part of model.children) {
-      if (!(part instanceof THREE.Mesh)) continue;
+    model.traverse((part) => {
+      if (!(part instanceof THREE.Mesh)) return;
       const position = part.geometry.getAttribute('position');
       transform.multiplyMatrices(camera.matrixWorldInverse, part.matrixWorld);
       for (let i = 0; i < position.count; i++) frame.expandByPoint(point.fromBufferAttribute(position, i).applyMatrix4(transform));
-    }
+    });
     if (infantry) frame.min.y += (frame.max.y - frame.min.y) * 0.22;
     const height = Math.max((frame.max.y - frame.min.y) * 1.20, (frame.max.x - frame.min.x) * 1.17 / ASPECT);
     const center = frame.getCenter(point);

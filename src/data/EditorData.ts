@@ -20,11 +20,15 @@ export interface UnitDef {
   id: string;
   name: string;
   cost: number;
+  stars: number;
   hp: number;
   damage: number;
   armor: number; // 装甲（防御）
   armorPen: number; // 破甲（穿透）
   range: number; // 射程（世界单位）
+  flightAltitude: number; // 棋子离地高度（世界单位）
+  maxTargetAltitude: number; // 可攻击目标的最高离地高度（世界单位）
+  airDefense: boolean; // 抵达落点后驻守，只攻击空中目标
   attackSpeed: number; // 攻速：每秒攻击次数
   deploymentTime: number; // 战斗姿态和行进姿态之间的转换时间（秒）
   visionRange: number; // 视野（世界单位）
@@ -37,23 +41,93 @@ export interface UnitDef {
   moveDir?: number; // 移动方向偏好：0 = 左，1 = 右（若存在「移动」行）
 }
 
-const STORAGE_KEY = 'long-eagle-editor-v6';
+const STORAGE_KEY = 'long-eagle-editor-v11';
+const V10_STORAGE_KEY = 'long-eagle-editor-v10';
+const V9_STORAGE_KEY = 'long-eagle-editor-v9';
+const V8_STORAGE_KEY = 'long-eagle-editor-v8';
+const V7_STORAGE_KEY = 'long-eagle-editor-v7';
+const V6_STORAGE_KEY = 'long-eagle-editor-v6';
 const V5_STORAGE_KEY = 'long-eagle-editor-v5';
 const V4_STORAGE_KEY = 'long-eagle-editor-v4';
 const V3_STORAGE_KEY = 'long-eagle-editor-v3';
 const V2_STORAGE_KEY = 'long-eagle-editor-v2';
+const STRYKER_NAME = '“斯特赖克”装甲车';
+const PGZ_09_NAME = 'PGZ-09式双管35mm自行高炮';
 const V3_NEW_PIECES = ['PLZ-05自行榴弹炮', 'M109自行榴弹炮'];
-const V4_NEW_PIECES = ['ZBL-08式轮式步兵战车', 'LAV3装甲车'];
+const V4_NEW_PIECES = ['ZBL-08式轮式步兵战车', STRYKER_NAME];
 const V5_NEW_PIECES = ['59式中型坦克', '15式轻型坦克', '96主战坦克', 'M10“布克”战车'];
 const V6_NEW_PIECES = ['PCL-181型车载加榴炮', 'M777榴弹炮'];
+const V7_NEW_PIECES = ['直-9W', 'AH-6 小鸟', '直-19', 'AH-1Z 蝰蛇', '直-10', 'AH-64 阿帕奇'];
+const V8_AIR_DEFENSE_STATS = {
+  [PGZ_09_NAME]: { hp: 100, damage: 19 },
+  'M163 火神防空车': { hp: 96, damage: 18 },
+  '红旗-17防空导弹': { hp: 112, damage: 38 },
+  'AN/TWQ-1 复仇者': { hp: 106, damage: 37 },
+  '625型弹炮结合近程防空系统': { hp: 126, damage: 40 },
+  'M-SHORAD 近程防空系统': { hp: 122, damage: 39 },
+};
+const V8_NEW_PIECES = Object.keys(V8_AIR_DEFENSE_STATS);
+const V9_DRAGON_AIR_DEFENSE_STATS: Partial<Record<string, Record<string, number>>> = {
+  '625型弹炮结合近程防空系统': { stars: 4, cost: 5, hp: 29, damage: 46, armor: 9, range: 13, armorPen: 18, visionRange: 13 },
+  [PGZ_09_NAME]: { stars: 2, cost: 3, hp: 24, damage: 37, armor: 7, range: 10, attackSpeed: 1.8, armorPen: 14, visionRange: 10 },
+  '红旗-17防空导弹': { stars: 3, cost: 4, hp: 26, damage: 42, armor: 8, range: 14.5, attackSpeed: 0.85, armorPen: 16, visionRange: 14.5 },
+};
+const V10_BALANCE_STATS = {
+  '59式中型坦克': { speed: 2 },
+  '15式轻型坦克': { hp: 35, speed: 2 },
+  '96主战坦克': { hp: 40, speed: 2 },
+  '99式主战坦克': { speed: 2 },
+  'M10“布克”战车': { hp: 30, speed: 2 },
+  'M1主战坦克': { speed: 2 },
+  '04A式履带步战车': { hp: 30, speed: 2 },
+  'M2步兵战车': { hp: 30, speed: 2 },
+  'PCL-181型车载加榴炮': { speed: 1, deploymentTime: 5 },
+  'PLZ-05自行榴弹炮': { hp: 20, speed: 1 },
+  'M777榴弹炮': { stars: 3, hp: 15, speed: 1 },
+  'M109自行榴弹炮': { hp: 20, speed: 1 },
+  'ZBL-08式轮式步兵战车': { speed: 3 },
+  '“斯特赖克”装甲车': { speed: 3 },
+  'AH-6 小鸟': { speed: 4.8 },
+  '直-19': { visionRange: 9 },
+  'AH-1Z 蝰蛇': { stars: 3, hp: 28 },
+  '直-10': { hp: 34 },
+  'AH-64 阿帕奇': { damage: 10 },
+  'M163 火神防空车': { speed: 2.85 },
+  'AN/TWQ-1 复仇者': { armor: 7, speed: 2.35 },
+  'M-SHORAD 近程防空系统': { speed: 2.15 },
+};
 const V6_RENAMED_PIECES = new Map([['列兵', '95式步枪列兵'], ['新兵', 'M4A1卡宾枪步兵']]);
+export const MAX_UNIT_COST = 5;
+export const MAX_UNIT_STARS = 5;
+export const STAR_LEVEL_ROW = '星级';
+export const FLIGHT_ALTITUDE_ROW = '飞行高度';
+export const MAX_TARGET_ALTITUDE_ROW = '射高';
+export const AIR_DEFENSE_ROW = '防空';
 export const PIECE_TYPE_ROW = '类型';
 export const ATTACK_PRIORITY_ROW = '优先攻击';
 export const DEPLOYMENT_TIME_ROW = '部署时间';
 
 function attackDefaults(model: PieceDesign): { pieceType: string; attackPriority: string } {
   const family = pieceFamily(model);
+  if (family === 'helicopter') return { pieceType: '空', attackPriority: '兵' };
+  if (family === 'airDefense') return { pieceType: '甲', attackPriority: '空' };
   return { pieceType: family === 'infantry' ? '兵' : '甲', attackPriority: family === 'tank' ? '甲' : '兵' };
+}
+
+function defaultAltitude(model: PieceDesign): number {
+  return pieceFamily(model) === 'helicopter' ? 10 : 0;
+}
+
+export function clampUnitCost(value: number): number {
+  return Number.isFinite(value) ? Math.max(0, Math.min(MAX_UNIT_COST, value)) : 0;
+}
+
+export function clampUnitStars(value: number): number {
+  return Number.isFinite(value) ? Math.max(1, Math.min(MAX_UNIT_STARS, Math.trunc(value))) : 1;
+}
+
+export function isCostRow(name: string): boolean {
+  return rowKey(name) === 'cost';
 }
 
 /** 阵营行的名称（支持常见别名） */
@@ -74,8 +148,12 @@ export function defaultEditorTable(): EditorTable {
   return structuredClone(defaultPieces);
 }
 
-/** 规范化单表：阵营行置顶，并为旧存档补齐选敌和部署属性。 */
+/** 规范化单表：阵营行置顶，更新旧存档的内置名称和属性。 */
 export function normalizeTable(t: EditorTable): EditorTable {
+  for (const [oldName, name] of [['LAV3装甲车', STRYKER_NAME], ['GZ-09式双管35mm', PGZ_09_NAME]]) {
+    const column = t.columns.indexOf(oldName);
+    if (column >= 0 && !t.columns.includes(name)) t.columns[column] = name;
+  }
   const teamIdx = t.rows.findIndex(isTeamRow);
   if (teamIdx > 0) {
     const row = t.rows.splice(teamIdx, 1)[0];
@@ -95,21 +173,60 @@ export function normalizeTable(t: EditorTable): EditorTable {
     t.rows.push(DEPLOYMENT_TIME_ROW);
     t.cells.push(t.columns.map(() => 0));
   }
+  const starsIndex = t.rows.findIndex((row) => rowKey(row) === 'stars');
+  const stars = t.columns.map((name, col) => {
+    const value = t.cells[starsIndex]?.[col];
+    return value === undefined || value === '' ? defaultUnitStars(resolvePieceDesign(name)) : clampUnitStars(Number(value));
+  });
+  if (starsIndex < 0) {
+    t.rows.splice(teamIdx >= 0 ? 1 : 0, 0, STAR_LEVEL_ROW);
+    t.cells.splice(teamIdx >= 0 ? 1 : 0, 0, stars);
+  } else {
+    t.cells[starsIndex] = stars;
+  }
+  const defenseIndex = t.rows.findIndex((row) => rowKey(row) === 'airDefense');
+  const defense = t.columns.map((name, col) => {
+    const value = t.cells[defenseIndex]?.[col];
+    return value === undefined || value === '' ? Number(pieceFamily(resolvePieceDesign(name)) === 'airDefense') : Number(Number(value) === 1);
+  });
+  if (defenseIndex < 0) {
+    t.rows.push(AIR_DEFENSE_ROW);
+    t.cells.push(defense);
+  } else {
+    t.cells[defenseIndex] = defense;
+  }
+  for (const altitudeRow of [FLIGHT_ALTITUDE_ROW, MAX_TARGET_ALTITUDE_ROW]) {
+    if (t.rows.some((row) => row.trim() === altitudeRow)) continue;
+    t.rows.push(altitudeRow);
+    t.cells.push(t.columns.map((name, col) => altitudeRow === MAX_TARGET_ALTITUDE_ROW && defense[col] ? 10 : defaultAltitude(resolvePieceDesign(name))));
+  }
+  for (const [index, row] of t.rows.entries()) {
+    if (isCostRow(row)) t.cells[index] = t.cells[index].map((value) => clampUnitCost(Number(value)));
+  }
   return t;
 }
 
 /** 读取本地保存的单表；损坏时回退默认值 */
 export function loadEditorTable(): EditorTable {
-  for (const key of [STORAGE_KEY, V5_STORAGE_KEY, V4_STORAGE_KEY, V3_STORAGE_KEY, V2_STORAGE_KEY]) {
+  for (const key of [STORAGE_KEY, V10_STORAGE_KEY, V9_STORAGE_KEY, V8_STORAGE_KEY, V7_STORAGE_KEY, V6_STORAGE_KEY, V5_STORAGE_KEY, V4_STORAGE_KEY, V3_STORAGE_KEY, V2_STORAGE_KEY]) {
     try {
       const raw = localStorage.getItem(key);
       if (!raw) continue;
       const parsed = JSON.parse(raw) as unknown;
       if (isValidTable(parsed)) {
         const table = normalizeTable(parsed);
-        if (key === V4_STORAGE_KEY) insertMissingPieces(table, V5_NEW_PIECES);
-        if (key === V3_STORAGE_KEY || key === V2_STORAGE_KEY) migrateLegacyTable(table, key === V2_STORAGE_KEY);
-        if (key !== STORAGE_KEY) migrateV6Table(table);
+        if (key === STORAGE_KEY) return table;
+        if (key === V9_STORAGE_KEY || key === V8_STORAGE_KEY) {
+          migrateAirDefenseBalance(table, key === V8_STORAGE_KEY);
+        } else if (key !== V10_STORAGE_KEY) {
+          restoreMissingStatsForNewPieces(table);
+          if (key === V4_STORAGE_KEY) insertMissingPieces(table, V5_NEW_PIECES);
+          if (key === V3_STORAGE_KEY || key === V2_STORAGE_KEY) migrateLegacyTable(table, key === V2_STORAGE_KEY);
+          if (key !== V7_STORAGE_KEY && key !== V6_STORAGE_KEY) migrateV6Table(table);
+          if (key !== V7_STORAGE_KEY) insertMissingPieces(table, V7_NEW_PIECES);
+          insertMissingPieces(table, V8_NEW_PIECES);
+        }
+        for (const [name, previous] of Object.entries(V10_BALANCE_STATS)) applyDefaultBalance(table, name, previous);
         return table;
       }
     } catch {
@@ -137,6 +254,7 @@ function isValidTable(t: unknown): t is EditorTable {
 
 /** 属性行名 -> 兵种字段（支持常见别名，不含阵营） */
 const ROW_ALIASES: Record<string, keyof UnitDef> = {
+  [STAR_LEVEL_ROW]: 'stars',
   生命: 'hp',
   生命值: 'hp',
   血量: 'hp',
@@ -145,6 +263,9 @@ const ROW_ALIASES: Record<string, keyof UnitDef> = {
   装甲: 'armor',
   护甲: 'armor',
   射程: 'range',
+  [FLIGHT_ALTITUDE_ROW]: 'flightAltitude',
+  [MAX_TARGET_ALTITUDE_ROW]: 'maxTargetAltitude',
+  [AIR_DEFENSE_ROW]: 'airDefense',
   攻速: 'attackSpeed',
   [DEPLOYMENT_TIME_ROW]: 'deploymentTime',
   费用: 'cost',
@@ -163,6 +284,55 @@ function rowKey(name: string): string {
 }
 
 const defaultRows = new Map(defaultPieces.rows.map((row, index) => [rowKey(row), index]));
+
+/** 应用旧版防空平衡改动。 */
+function migrateAirDefenseBalance(table: EditorTable, fromV8: boolean): void {
+  for (const [name, statsV8] of Object.entries(V8_AIR_DEFENSE_STATS)) {
+    const tierStats = V9_DRAGON_AIR_DEFENSE_STATS[name];
+    const previous = fromV8 ? { ...tierStats, ...statsV8 } : tierStats;
+    if (previous) applyDefaultBalance(table, name, previous);
+  }
+}
+
+/** 仅改动仍使用原默认值的格子，保留已编辑的属性与牌组。 */
+function applyDefaultBalance(table: EditorTable, name: string, previous: Readonly<Record<string, number>>): void {
+  const column = table.columns.indexOf(name);
+  const defaultColumn = defaultPieces.columns.indexOf(name);
+  if (column < 0 || defaultColumn < 0) return;
+  for (const [field, value] of Object.entries(previous)) {
+    const source = defaultRows.get(field);
+    const row = table.rows.findIndex((label) => rowKey(label) === field);
+    if (row < 0 || source === undefined || Number(table.cells[row]?.[column]) !== value) continue;
+    table.cells[row][column] = defaultPieces.cells[source][defaultColumn];
+  }
+}
+const defaultStars = defaultPieces.cells[defaultRows.get('stars')!];
+const defaultStarsByModel = new Map(defaultPieces.columns.map((name, index) => [resolvePieceDesign(name), Number(defaultStars[index])]));
+
+function defaultUnitStars(model: PieceDesign): number {
+  return defaultStarsByModel.get(model) ?? 1;
+}
+
+/** 保留删过属性的旧棋子在战场上的实际值，让新增棋子依然读到完整的默认参数。 */
+function restoreMissingStatsForNewPieces(table: EditorTable): void {
+  const existingFields = new Set(table.rows.map(rowKey));
+  if (!existingFields.has('team')) {
+    table.rows.unshift('阵营');
+    table.cells.unshift(table.columns.map(() => 0));
+  }
+
+  const rowsToRestore = defaultPieces.rows.filter((row) => ROW_ALIASES[row] && !existingFields.has(rowKey(row)));
+  if (rowsToRestore.length === 0) return;
+  const existingDefinitions = table.columns.map((_name, col) => buildUnitDef(table, col));
+  for (const row of rowsToRestore) {
+    const field = ROW_ALIASES[row];
+    table.rows.push(row);
+    table.cells.push(existingDefinitions.map((unit) => {
+      const value = unit[field];
+      return typeof value === 'boolean' ? Number(value) : value ?? 0;
+    }));
+  }
+}
 
 /** 按默认顺序补齐新增兵种，保留已保存的列和值。 */
 function insertMissingPieces(table: EditorTable, names: readonly string[]): void {
@@ -264,7 +434,9 @@ function buildUnitDef(t: EditorTable, ci: number): UnitDef {
     if (isTeamRow(rowName)) return;
     const key = ROW_ALIASES[String(rowName).trim()];
     if (key) {
-      const num = Number(t.cells[ri]?.[ci] ?? 0);
+      const value = t.cells[ri]?.[ci];
+      if ((key === 'flightAltitude' || key === 'maxTargetAltitude' || key === 'stars' || key === 'airDefense') && (value === undefined || value === '')) return;
+      const num = Number(value ?? 0);
       v[key] = Number.isFinite(num) ? num : 0;
     }
   });
@@ -276,6 +448,9 @@ function buildUnitDef(t: EditorTable, ci: number): UnitDef {
   const colName = t.columns[ci] ?? '兵种';
   const model = resolvePieceDesign(colName);
   const isArmored = pieceFamily(model) !== 'infantry';
+  const altitude = defaultAltitude(model);
+  const flightAltitude = Math.max(0, v.flightAltitude ?? altitude);
+  const airDefense = v.airDefense === undefined ? pieceFamily(model) === 'airDefense' : v.airDefense === 1;
   const defaults = attackDefaults(model);
   const typeRow = t.rows.findIndex((name) => name.trim() === PIECE_TYPE_ROW);
   const priorityRow = t.rows.findIndex((name) => name.trim() === ATTACK_PRIORITY_ROW);
@@ -283,12 +458,16 @@ function buildUnitDef(t: EditorTable, ci: number): UnitDef {
   return {
     id: colName,
     name: colName,
-    cost: Math.max(0, v.cost ?? 1),
+    cost: clampUnitCost(v.cost ?? 1),
+    stars: v.stars === undefined ? defaultUnitStars(model) : clampUnitStars(v.stars),
     hp: Math.max(1, v.hp ?? 10),
     damage: Math.max(0, v.damage ?? 1),
     armor: Math.max(0, v.armor ?? 0),
     armorPen: Math.max(0, v.armorPen ?? 0),
     range: Math.max(0.5, v.range ?? 1.5),
+    flightAltitude,
+    maxTargetAltitude: Math.max(0, v.maxTargetAltitude ?? (airDefense ? 10 : altitude)),
+    airDefense,
     attackSpeed: Math.max(0.1, v.attackSpeed ?? 1),
     deploymentTime: Math.max(0, v.deploymentTime ?? 0),
     visionRange: Math.max(1, v.visionRange ?? 5),
@@ -297,7 +476,7 @@ function buildUnitDef(t: EditorTable, ci: number): UnitDef {
     model,
     scale: (isArmored ? 1 : 0.95) * 0.70,
     speed: Math.max(0.2, v.speed ?? (isArmored ? 1.8 : 2.6)),
-    flying: false,
+    flying: flightAltitude > 0,
     moveDir,
   };
 }

@@ -6,6 +6,8 @@ const styles = {
   ifv: { color: 0xffb364, speed: 14, trail: 0.60, radius: 0.069, arc: 0.12, flash: 0.52, impact: 0.55, impactTime: 0.18 },
   tank: { color: 0xff955b, speed: 10, trail: 0.74, radius: 0.090, arc: 0.27, flash: 0.74, impact: 0.85, impactTime: 0.24 },
   artillery: { color: 0xffa96c, speed: 14, trail: 1.0, radius: 0.095, arc: 1.5, flash: 0.8, impact: 0.9, impactTime: 0.27 },
+  helicopter: { color: 0xffffc4, speed: 24, trail: 0.67, radius: 0.056, arc: 0.08, flash: 0.49, impact: 0.56, impactTime: 0.17 },
+  airDefense: { color: 0xa7eeff, speed: 30, trail: 0.88, radius: 0.067, arc: 0.32, flash: 0.56, impact: 0.64, impactTime: 0.19 },
 };
 
 const tracerGeometry = new THREE.SphereGeometry(1, 10, 6);
@@ -51,6 +53,7 @@ export class Projectile {
     private readonly damage: number,
     private readonly showLaunch: boolean,
     targetVisible: boolean,
+    private readonly onImpact?: () => void,
   ) {
     this.style = styles[kind];
     this.to = target.getHitPosition();
@@ -96,7 +99,10 @@ export class Projectile {
       this.burst.scale.setScalar(this.style.flash);
       this.burst.material.opacity = Math.max(0, 1 - this.elapsed / 0.095);
     } else {
-      if (wasTraveling && targetAlive && applyDamage) this.target.takeDamage(this.damage);
+      if (wasTraveling && targetAlive && applyDamage) {
+        this.target.takeDamage(this.damage);
+        if (targetVisible) this.onImpact?.();
+      }
       const fade = (this.elapsed - this.flightTime) / this.style.impactTime;
       if (fade >= 1) return true;
       this.burst.position.copy(this.to);

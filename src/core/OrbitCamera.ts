@@ -9,10 +9,22 @@ interface PointerPosition {
   y: number;
 }
 
+interface MouseGesture extends PointerPosition {
+  id: number;
+  button: 0 | 2;
+  dragging: boolean;
+  canDeploy: boolean;
+}
+
+const MOUSE_DRAG_SLOP = 4;
 const TOUCH_TAP_SLOP = 8;
 const TOUCH_TAP_DURATION = 500;
 const FIELD_OF_VIEW = 50;
 const TOUCH_ELEVATION = Math.PI / 4;
+
+function hasModifier(event: PointerEvent): boolean {
+  return event.shiftKey || event.ctrlKey || event.altKey || event.metaKey;
+}
 
 export class OrbitCamera {
   camera: THREE.PerspectiveCamera;
@@ -28,7 +40,7 @@ export class OrbitCamera {
   private readonly coarsePointer: MediaQueryList;
   private lastPointerWasTouch = false;
 
-  private mouse: (PointerPosition & { id: number }) | null = null;
+  private mouse: MouseGesture | null = null;
   private readonly touches = new Map<number, PointerPosition>();
   private touchTap: (PointerPosition & { id: number; startedAt: number }) | null = null;
   private touchPair: [PointerPosition, PointerPosition] | null = null;
@@ -46,6 +58,7 @@ export class OrbitCamera {
       }
     }, { capture: true });
     canvas.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'touch' && e.button !== 0 && e.button !== 2) return;
       canvas.setPointerCapture(e.pointerId);
       const point = { x: e.clientX, y: e.clientY };
       const wasTouchView = this.touchView;
@@ -61,9 +74,11 @@ export class OrbitCamera {
         this.touches.set(e.pointerId, point);
         if (!e.isPrimary || this.touches.size > 1) this.multiTouchGesture = true;
         if (this.touches.size === 2) this.updatePinch();
-      } else {
-        this.mouse = { ...point, id: e.pointerId };
-        if (e.button === 0) onGroundPress(point.x, point.y);
+      } else if (e.button === 0 || e.button === 2) {
+        this.mouse = {
+          ...point, id: e.pointerId, button: e.button, dragging: false,
+          canDeploy: e.button === 0 && !hasModifier(e),
+        };
       }
     });
     canvas.addEventListener('pointermove', (e) => {
@@ -71,16 +86,32 @@ export class OrbitCamera {
         this.moveTouch(e.pointerId, { x: e.clientX, y: e.clientY });
         return;
       }
-      if (this.mouse?.id !== e.pointerId) return;
-      const dx = e.clientX - this.mouse.x;
-      const dy = e.clientY - this.mouse.y;
-      this.mouse.x = e.clientX;
-      this.mouse.y = e.clientY;
-      if (e.buttons === 1 && !this.touchView) this.rotate(dx, dy);
-      else if (e.buttons === 1 || e.buttons === 2) this.pan(dx, dy);
+      const mouse = this.mouse;
+      if (mouse?.id !== e.pointerId) return;
+      const buttons = mouse.button === 0 ? 1 : 2;
+      if (hasModifier(e) || e.buttons !== buttons) mouse.canDeploy = false;
+      if (e.buttons !== buttons) return;
+
+      const dx = e.clientX - mouse.x;
+      const dy = e.clientY - mouse.y;
+      if (!mouse.dragging && Math.hypot(dx, dy) <= MOUSE_DRAG_SLOP) return;
+      mouse.dragging = true;
+      mouse.canDeploy = false;
+      mouse.x = e.clientX;
+      mouse.y = e.clientY;
+      if (mouse.button === 0 && e.shiftKey && !this.touchView) this.rotate(dx, dy);
+      else this.pan(mouse.button === 0 ? -dx : dx, dy);
     });
     const endPointer = (e: PointerEvent) => {
-      if (this.mouse?.id === e.pointerId) this.mouse = null;
+      const mouse = this.mouse;
+      if (mouse?.id === e.pointerId) {
+        this.mouse = null;
+        if (e.type === 'pointerup' && e.button === 0 && mouse.canDeploy && !hasModifier(e)
+          && Math.hypot(e.clientX - mouse.x, e.clientY - mouse.y) <= MOUSE_DRAG_SLOP) {
+          onGroundPress(mouse.x, mouse.y);
+        }
+        return;
+      }
       if (!this.touches.has(e.pointerId)) return;
       this.updatePinch();
       this.touches.delete(e.pointerId);
@@ -100,6 +131,7 @@ export class OrbitCamera {
     canvas.addEventListener('lostpointercapture', endPointer);
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
+      if (this.mouse) this.mouse.canDeploy = false;
       this.zoom(1 + e.deltaY * 0.00042);
     }, { passive: false });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -203,6 +235,7 @@ export class OrbitCamera {
       -((clientY - rect.top) / rect.height) * 2 + 1,
     );
     const ray = new THREE.Raycaster();
+    this.camera.updateMatrixWorld();
     ray.setFromCamera(ndc, this.camera);
     const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     const hit = new THREE.Vector3();

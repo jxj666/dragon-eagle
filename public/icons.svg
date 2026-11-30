@@ -19,6 +19,12 @@
   <symbol id="pause" viewBox="0 0 24 24">
     <path d="M9 5H6v14h3zM18 5h-3v14h3z"/>
   </symbol>
+  <symbol id="audio-on" viewBox="0 0 24 24">
+    <path d="M3 9v6h4l5 4V5L7 9H3Zm13-1a6 6 0 0 1 0 8m2.5-10.5a9 9 0 0 1 0 13"/>
+  </symbol>
+  <symbol id="audio-off" viewBox="0 0 24 24">
+    <path d="M3 9v6h4l5 4V5L7 9H3Zm13 0 6 6m0-6-6 6"/>
+  </symbol>
   <symbol id="play" viewBox="0 0 24 24">
     <path fill="currentColor" stroke="none" d="M7 4.7a.7.7 0 0 1 1.1-.6l11.1 7.3a.7.7 0 0 1 0 1.2L8.1 19.9a.7.7 0 0 1-1.1-.6z"/>
   </symbol>
@@ -78,6 +84,12 @@
   <symbol id="range" viewBox="0 0 24 24">
     <path d="M4 16V8m16 8V8M4 12h16m-11-4-4 4 4 4m6-8 4 4-4 4"/>
   </symbol>
+  <symbol id="altitude" viewBox="0 0 24 24">
+    <path d="M4 20h16M12 16V4m-5 5 5-5 5 5"/>
+  </symbol>
+  <symbol id="target-altitude" viewBox="0 0 24 24">
+    <path d="M5 4h14m-7 16V7m-5 5 5-5 5 5"/>
+  </symbol>
   <symbol id="cadence" viewBox="0 0 24 24">
     <path d="M3 15h3l3-8 4 11 3-8 2 5h3"/>
   </symbol>
@@ -98,5 +110,8 @@
   <symbol id="timer" viewBox="0 0 24 24">
     <circle cx="12" cy="14" r="7"/>
     <path d="M9 3h6m-3 0v4m0 3v4l2.4 1.6m4.6-8.1 1.4-1.4"/>
+  </symbol>
+  <symbol id="star" viewBox="0 0 24 24">
+    <path fill="currentColor" stroke="none" d="m12 2.5 2.9 6.1 6.7 1-4.8 4.7 1.1 6.7-5.9-3.2-5.9 3.2 1.1-6.7-4.8-4.7 6.7-1z"/>
   </symbol>
 </svg>
