@@ -5,11 +5,13 @@ import * as THREE from 'three';
 import {
   ArenaMap, Team, MatchResult, UnitStats, OCCUPY, BATTLE, ELIXIR, MAIN_BASE_HP, MAP_SCALE, getUnitDef,
 } from '../config';
+import { EffectCardDef, getEffectCard, MISSILE_BLAST_DIAMETER } from '../data/EffectCards';
 import { pieceDB } from '../data/PieceDatabase';
 import { clampToArena, Footprint, GroundPoint, groundDistanceSquared, inArena, overlaps } from '../core/Arena';
 import { AttackTarget, Unit, UnitTarget } from '../entities/Unit';
 import { Tower } from '../entities/Tower';
 import { Projectile } from '../entities/Projectile';
+import { MissileStrike } from '../entities/MissileStrike';
 import { FogLayer, VisionCircle } from '../entities/FogLayer';
 import { MainCampModel } from '../models/MainCampModel';
 import { TownModel } from '../models/TownModel';
@@ -28,6 +30,12 @@ export interface DeploymentOrder {
 interface TownCombat {
   groundFight: boolean;
   nearbyParticipants: Set<string>;
+}
+
+interface MissileStrikeOrder {
+  team: Team;
+  destination: GroundPoint;
+  card: EffectCardDef;
 }
 
 function siteLayout({ width, depth, townRows, townColumns }: ArenaMap) {
@@ -66,6 +74,7 @@ export class BattleSystem {
   private playerTeam: Team = 'ally';
   private finished = false;
   private readonly pendingDeployments: DeploymentOrder[] = [];
+  private missileStrikes: Array<{ order: MissileStrikeOrder; missile: MissileStrike }> = [];
 
   constructor(scene: THREE.Scene, events: EventBus, private arena: ArenaMap) {
     this.scene = scene;
@@ -129,6 +138,27 @@ export class BattleSystem {
     return true;
   }
 
+  planMissileStrike(id: string, team: Team, x: number, z: number): MissileStrikeOrder | null {
+    const card = getEffectCard(team, id);
+    const destination = { x, z };
+    if (this.finished || !card || !inArena(destination, this.arena)) return null;
+    return { team, destination, card };
+  }
+
+  launchMissileStrike(id: string, team: Team, x: number, z: number): boolean {
+    const order = this.planMissileStrike(id, team, x, z);
+    if (!order) return false;
+    const edge = (team === 'ally' ? -1 : 1) * this.arena.depth / 2;
+    const entry = new THREE.Vector3(x, 0, edge);
+    const missile = new MissileStrike(entry, new THREE.Vector3(x, 0, z), order.card.id);
+    this.scene.add(missile.mesh);
+    this.missileStrikes.push({ order, missile });
+    if (team === this.playerTeam || this.inVision(this.playerTeam, entry)) {
+      this.events.emit('combat-shot', 'artillery');
+    }
+    return true;
+  }
+
   private enterQueuedUnits(): void {
     let index = 0;
     while (index < this.pendingDeployments.length) {
@@ -177,7 +207,10 @@ export class BattleSystem {
       if (tail) tail.rotation.x += dt * 40;
       unit.mesh.position.y = unit.pos.y + Math.sin(this.environmentTime * 3.4 + unit.pos.x * 0.15) * 0.08;
     }
-    if (this.finished) this.updateProjectiles(dt, this.projectiles.length, false);
+    if (this.finished) {
+      this.updateProjectiles(dt, this.projectiles.length, false);
+      this.updateMissileStrikes(dt, false);
+    }
   }
 
   // ---------- 更新 ----------
@@ -190,9 +223,11 @@ export class BattleSystem {
     const inFlightCount = this.projectiles.length;
     const fightingSites = this.updateUnits(dt);
     this.updateProjectiles(dt, inFlightCount);
+    const siteDestroyed = this.updateMissileStrikes(dt);
+    this.resolveBaseDestruction();
     const ownerChanged = !this.finished && this.updateOccupations(dt, fightingSites);
     this.cleanupDead();
-    if (ownerChanged || this.finished) this.updateVisibility();
+    if (ownerChanged || siteDestroyed || this.finished) this.updateVisibility();
     if (!this.finished) this.enterQueuedUnits();
   }
 
@@ -273,12 +308,18 @@ export class BattleSystem {
     return ownerChanged;
   }
 
-  private damageMainBase(base: Tower, damage: number, defender: Team): void {
-    if (this.finished || !base.alive()) return;
-    base.hp = Math.max(0, base.hp - damage);
-    if (base.hp === 0) {
-      this.finishMatch({ winner: defender === 'ally' ? 'enemy' : 'ally', reason: 'main-base-destroyed' });
-    }
+  private damageSite(site: Tower, damage: number): boolean {
+    if (!site.alive()) return false;
+    site.hp = Math.max(0, site.hp - damage);
+    return site.hp === 0;
+  }
+
+  private resolveBaseDestruction(): void {
+    const destroyed = this.towers.filter((site) => site.isMainBase && !site.alive());
+    if (destroyed.length === 0) return;
+    // 同一战斗帧内的所有命中先结算，双方主基地同时被摧毁算平局。
+    const winner = destroyed.length > 1 ? null : destroyed[0].team === 'ally' ? 'enemy' : 'ally';
+    this.finishMatch({ winner, reason: 'main-base-destroyed' });
   }
 
   private finishMatch(result: MatchResult): void {
@@ -388,7 +429,7 @@ export class BattleSystem {
     if (o.isMainBase && team) {
       return {
         ...target, kind: 'base', team, armor: 0,
-        takeDamage: (damage) => this.damageMainBase(o, damage, team),
+        takeDamage: (damage) => this.damageSite(o, damage),
         getHitPosition: () => o.mesh.localToWorld(new THREE.Vector3(0, 0.45, 0)),
       };
     }
@@ -513,6 +554,44 @@ export class BattleSystem {
     shot.dispose();
   }
 
+  private updateMissileStrikes(dt: number, applyDamage = true): boolean {
+    if (this.missileStrikes.length === 0) return false;
+    let siteDestroyed = false;
+    this.missileStrikes = this.missileStrikes.filter(({ order, missile }) => {
+      const { impacted, finished } = missile.update(dt);
+      if (impacted && applyDamage) {
+        siteDestroyed = this.applyMissileImpact(order) || siteDestroyed;
+        if (order.team === this.playerTeam || this.inVision(this.playerTeam, order.destination)) {
+          this.events.emit('combat-impact', 'artillery');
+        }
+      }
+      if (finished) this.removeMissile(missile);
+      return !finished;
+    });
+    return siteDestroyed;
+  }
+
+  private applyMissileImpact({ card, destination }: MissileStrikeOrder): boolean {
+    const blastRadius = MISSILE_BLAST_DIAMETER / 2;
+    for (const unit of this.units) {
+      if (!unit.flying && unit.alive() && groundDistanceSquared(unit.pos, destination) <= blastRadius ** 2) {
+        unit.takeDamage(card.damage);
+      }
+    }
+
+    let siteDestroyed = false;
+    for (const site of this.towers) {
+      if (groundDistanceSquared(site.pos, destination) > (blastRadius + site.radius) ** 2) continue;
+      if (this.damageSite(site, card.damage)) siteDestroyed = true;
+    }
+    return siteDestroyed;
+  }
+
+  private removeMissile(missile: MissileStrike): void {
+    this.scene.remove(missile.mesh);
+    missile.dispose();
+  }
+
   private cleanupDead(): void {
     // 移除死亡单位
     const deadUnits = this.units.filter((u) => !u.alive());
@@ -561,6 +640,8 @@ export class BattleSystem {
     this.towers = [];
     for (const shot of this.projectiles) this.removeProjectile(shot);
     this.projectiles = [];
+    for (const { missile } of this.missileStrikes) this.removeMissile(missile);
+    this.missileStrikes = [];
     this.pendingDeployments.length = 0;
     this.nextId = 1;
     if (arena !== this.arena) {

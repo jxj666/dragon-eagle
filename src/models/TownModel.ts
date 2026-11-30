@@ -17,6 +17,18 @@ const palettes = {
 const houseMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 });
 const houseGeometries = new Map<string, THREE.BufferGeometry>();
 
+function gableEnds(base: number, ridge: number): THREE.BufferGeometry {
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute([
+    -side, base, front, side, base, front, 0, ridge, front,
+    side, base, -front, -side, base, -front, 0, ridge, -front,
+  ], 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0.5, 1, 0, 0, 1, 0, 0.5, 1], 2));
+  geometry.setIndex([0, 1, 2, 3, 4, 5]);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 function houseGeometry(team: Team, floors: FloorCount): THREE.BufferGeometry {
   const key = `${team}:${floors}`;
   const cached = houseGeometries.get(key);
@@ -24,9 +36,8 @@ function houseGeometry(team: Team, floors: FloorCount): THREE.BufferGeometry {
 
   const { walls, concrete, roof, frame, glass, reflection, trim } = palettes[team];
   const height = floors * floorHeight;
-  const parts: THREE.BoxGeometry[] = [];
-  const box = (w: number, h: number, d: number, x: number, y: number, z: number, hex: number) => {
-    const part = new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+  const parts: THREE.BufferGeometry[] = [];
+  const addPart = (part: THREE.BufferGeometry, hex: number) => {
     const color = new THREE.Color(hex);
     const vertexCount = part.getAttribute('position').count;
     const colors = new THREE.Float32BufferAttribute(new Float32Array(vertexCount * 3), 3);
@@ -34,19 +45,23 @@ function houseGeometry(team: Team, floors: FloorCount): THREE.BufferGeometry {
     part.setAttribute('color', colors);
     parts.push(part);
   };
+  const box = (w: number, h: number, d: number, x: number, y: number, z: number, hex: number, roll = 0) => {
+    const part = new THREE.BoxGeometry(w, h, d);
+    if (roll !== 0) part.rotateZ(roll);
+    addPart(part.translate(x, y, z), hex);
+  };
 
   box(width, height, depth, 0, height / 2, 0, walls);
   box(1.055, 0.065, 0.795, 0, height + 0.015, 0, concrete);
-  box(0.98, 0.022, 0.72, 0, height + 0.055, 0, roof);
-  for (const sign of [-1, 1]) {
-    box(1.035, 0.071, 0.043, 0, height + 0.075, sign * 0.367, roof);
-    box(0.038, 0.071, 0.70, sign * 0.491, height + 0.075, 0, roof);
-  }
 
   // 玻璃门和带阵营配色的金属雨棚。
   box(0.27, 0.35, 0.024, 0, 0.175, front + 0.008, frame);
   box(0.21, 0.29, 0.012, 0, 0.168, front + 0.025, glass);
   box(0.02, 0.29, 0.015, 0, 0.168, front + 0.031, frame);
+  box(0.054, 0.018, 0.018, 0.059, 0.156, front + 0.034, concrete);
+  box(0.042, 0.031, 0.027, -0.181, 0.332, front + 0.014, frame);
+  box(0.034, 0.017, 0.012, -0.181, 0.323, front + 0.029, 0xffdfa0);
+  box(0.314, 0.022, 0.15, 0, 0.37, front + 0.035, frame);
   box(0.34, 0.048, 0.19, 0, 0.388, front + 0.042, trim);
   box(0.29, 0.03, 0.10, 0, 0.015, front + 0.026, concrete);
 
@@ -76,19 +91,59 @@ function houseGeometry(team: Team, floors: FloorCount): THREE.BufferGeometry {
       box(0.023, 0.39, 0.030, 0.141, y, front + 0.015, trim);
     } else if (team === 'enemy') {
       box(0.42, 0.04, 0.013, 0, y - 0.143, -front - 0.008, trim);
+      for (const sign of [-1, 1]) {
+        for (const offset of [-0.155, 0.14]) {
+          box(0.013, 0.011, 0.69, sign * (side + 0.005), y + offset, 0, concrete);
+        }
+      }
     }
   }
 
   if (team === 'ally') {
+    box(0.98, 0.022, 0.72, 0, height + 0.055, 0, roof);
+    for (const sign of [-1, 1]) {
+      box(1.035, 0.071, 0.043, 0, height + 0.075, sign * 0.367, roof);
+      box(0.038, 0.071, 0.70, sign * 0.491, height + 0.075, 0, roof);
+    }
     box(0.36, 0.05, 0.23, -0.22, height + 0.083, 0.075, frame);
     box(0.325, 0.015, 0.20, -0.22, height + 0.113, 0.075, glass);
     for (const x of [-0.30, -0.22, -0.14]) box(0.01, 0.01, 0.20, x, height + 0.124, 0.075, reflection);
     box(0.325, 0.01, 0.01, -0.22, height + 0.124, 0.075, reflection);
+    box(0.15, 0.045, 0.185, 0.28, height + 0.087, -0.174, concrete);
+    box(0.102, 0.015, 0.137, 0.28, height + 0.113, -0.174, frame);
+    for (const z of [-0.213, -0.174, -0.135]) box(0.085, 0.009, 0.013, 0.28, height + 0.126, z, roof);
   } else {
-    // 平屋顶上的机房和通风格栅。
-    box(0.32, 0.135, 0.25, 0.17, height + 0.125, -0.13, concrete);
-    box(0.36, 0.023, 0.285, 0.17, height + 0.203, -0.13, frame);
-    for (const offset of [-0.027, 0, 0.027]) box(0.217, 0.012, 0.018, 0.17, height + 0.12 + offset, 0, roof);
+    const run = 0.55;
+    const rise = 0.32;
+    const eave = height + 0.027;
+    const ridge = eave + rise;
+    const slope = Math.hypot(run, rise);
+    const pitch = Math.atan2(rise, run);
+    addPart(gableEnds(height + 0.025, ridge), walls);
+    for (const sign of [-1, 1]) {
+      const roll = -sign * pitch;
+      box(slope + 0.018, 0.041, 0.847, sign * run / 2, eave + rise / 2, 0, sign < 0 ? roof : 0x627897, roll);
+      for (const z of [-0.432, 0.432]) {
+        box(slope + 0.021, 0.052, 0.019, sign * run / 2, eave + rise / 2, z, concrete, roll);
+      }
+      for (const fraction of [0.2, 0.4, 0.6, 0.8]) {
+        const x = sign * (run * fraction + 0.011);
+        const y = eave + rise * (1 - fraction) + 0.021;
+        box(0.013, 0.009, 0.838, x, y, 0, 0x40536e, roll);
+      }
+      box(0.032, 0.022, 0.872, sign * 0.549, eave - 0.021, 0, trim);
+      box(0.018, height - 0.048, 0.028, sign * 0.509, height / 2 + 0.009, -0.344, trim);
+
+      // 山墙上的小窗和分隔线在斜俯视时仍能辨认。
+      const gableFront = sign * (front + 0.005);
+      box(0.19, 0.115, 0.017, 0, height + 0.135, gableFront, concrete);
+      box(0.144, 0.081, 0.012, 0, height + 0.135, gableFront + sign * 0.011, glass);
+      box(0.015, 0.08, 0.017, 0, height + 0.135, gableFront + sign * 0.016, frame);
+    }
+    box(0.068, 0.035, 0.879, 0, ridge + 0.017, 0, trim);
+    box(0.122, 0.244, 0.118, 0.268, height + 0.23, -0.196, concrete);
+    box(0.153, 0.036, 0.143, 0.268, height + 0.365, -0.196, frame);
+    box(0.072, 0.015, 0.068, 0.268, height + 0.388, -0.196, roof);
   }
 
   const geometry = mergeGeometries(parts)!;

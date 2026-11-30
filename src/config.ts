@@ -6,11 +6,13 @@ import {
   unitDefsFromTable,
   UnitDef,
 } from './data/EditorData';
+import { EFFECT_CARDS } from './data/EffectCards';
+import type { CardDef } from './data/EffectCards';
 
 export type Team = 'ally' | 'enemy';
 
 export interface MatchResult {
-  winner: Team;
+  winner: Team | null;
   reason: 'main-base-destroyed';
 }
 
@@ -93,6 +95,10 @@ export function reloadUnitDefs(): void {
 /** 取某阵营的全部兵种 */
 export function getUnitDefs(team: Team): UnitDef[] {
   return team === 'ally' ? allyDefs : enemyDefs;
+}
+
+export function getCardDefs(team: Team): CardDef[] {
+  return [...getUnitDefs(team), EFFECT_CARDS[team]];
 }
 
 /** 取某阵营的指定兵种 */

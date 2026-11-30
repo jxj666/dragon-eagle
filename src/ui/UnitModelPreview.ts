@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Team } from '../config';
-import type { PieceDesign } from '../models/PieceDesign';
+import { isMissileVariant, type CardModel } from '../data/EffectCards';
+import { buildMissileModel } from '../models/MissileModel';
 import { buildUnitModel } from '../models/UnitModels';
 
 const DEFAULT_YAW = Math.PI / 4;
@@ -57,7 +58,7 @@ export class UnitModelPreview {
     });
   }
 
-  show(design: PieceDesign, team: Team): void {
+  show(design: CardModel, team: Team): void {
     this.hide();
     if (!this.renderer && !this.unavailable) {
       try {
@@ -74,7 +75,7 @@ export class UnitModelPreview {
     }
     if (!this.renderer) return;
 
-    const model = buildUnitModel(design, team);
+    const model = isMissileVariant(design) ? buildMissileModel(design) : buildUnitModel(design, team);
     const bounds = new THREE.Box3().setFromObject(model);
     bounds.getCenter(this.target);
     this.diameter = bounds.getSize(new THREE.Vector3()).length() * 1.12;

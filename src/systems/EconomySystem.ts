@@ -7,12 +7,14 @@ export interface ElixirState {
   points: number;
   cap: number;
   baseLevel: number;
+  unlimited: boolean;
 }
 
 export class EconomySystem {
   elixir: number = ELIXIR.start;
   baseLevel = BASE_PROGRESSION.startLevel;
   private cap: number = ARENA_MAPS.small.elixirCap;
+  private unlimited = false;
 
   constructor(private readonly events: EventBus) {}
 
@@ -20,10 +22,17 @@ export class EconomySystem {
     this.cap = cap;
     this.elixir = ELIXIR.start;
     this.baseLevel = BASE_PROGRESSION.startLevel;
+    this.unlimited = false;
+    this.emitChange();
+  }
+
+  toggleUnlimited(): void {
+    this.unlimited = !this.unlimited;
     this.emitChange();
   }
 
   update(dt: number, bonus: number): void {
+    if (this.unlimited) return;
     const before = Math.floor(this.elixir);
     this.elixir = regenerateElixir(this.elixir, dt, bonus, this.cap);
     if (Math.floor(this.elixir) !== before) {
@@ -32,12 +41,12 @@ export class EconomySystem {
   }
 
   canSpend(cost: number): boolean {
-    return this.elixir >= cost;
+    return this.unlimited || this.elixir >= cost;
   }
 
   spend(cost: number): boolean {
     if (!this.canSpend(cost)) return false;
-    this.elixir -= cost;
+    if (!this.unlimited) this.elixir -= cost;
     this.emitChange();
     return true;
   }
@@ -50,6 +59,8 @@ export class EconomySystem {
   }
 
   private emitChange(): void {
-    this.events.emit<ElixirState>('elixir-changed', { points: this.elixir, cap: this.cap, baseLevel: this.baseLevel });
+    this.events.emit<ElixirState>('elixir-changed', {
+      points: this.elixir, cap: this.cap, baseLevel: this.baseLevel, unlimited: this.unlimited,
+    });
   }
 }

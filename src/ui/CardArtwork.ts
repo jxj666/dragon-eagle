@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { Team } from '../config';
-import { PieceDesign, pieceFamily } from '../models/PieceDesign';
+import { isMissileVariant, type CardModel } from '../data/EffectCards';
+import { buildMissileModel } from '../models/MissileModel';
+import { pieceFamily } from '../models/PieceDesign';
 import { buildUnitModel } from '../models/UnitModels';
 
 const WIDTH = 256;
@@ -97,7 +99,7 @@ export class CardArtwork {
     this.scene.add(key, rim, fill, floor);
   }
 
-  create(design: PieceDesign, team: Team): HTMLImageElement {
+  create(design: CardModel, team: Team): HTMLImageElement {
     const key = `${team}:${design}`;
     let source = this.cache.get(key);
     if (!source) {
@@ -138,9 +140,14 @@ export class CardArtwork {
     camera.updateProjectionMatrix();
   }
 
-  private render(design: PieceDesign, team: Team): string {
-    const infantry = pieceFamily(design) === 'infantry';
-    const model = buildUnitModel(design, team);
+  private render(design: CardModel, team: Team): string {
+    const missile = isMissileVariant(design);
+    const infantry = !missile && pieceFamily(design) === 'infantry';
+    const model = missile ? buildMissileModel(design) : buildUnitModel(design, team);
+    if (missile) {
+      model.rotation.set(0.28, 0, -0.73);
+      model.position.y = 0.62;
+    }
     const materials: THREE.Material[] = [];
     model.traverse((part) => {
       if (!(part instanceof THREE.Mesh) || !(part.material instanceof THREE.MeshStandardMaterial)) return;

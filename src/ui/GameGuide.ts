@@ -1,10 +1,12 @@
-import { ARENA_MAPS, BASE_PROGRESSION, BATTLE, ELIXIR, HAND_REROLL_COST, HAND_SIZE, MAIN_BASE_HP, OCCUPY, getUnitDefs } from '../config';
+import { ARENA_MAPS, BASE_PROGRESSION, BATTLE, ELIXIR, HAND_REROLL_COST, HAND_SIZE, MAIN_BASE_HP, OCCUPY, getCardDefs } from '../config';
 import type { Team, UnitDef } from '../config';
 import { MAX_UNIT_COST, MAX_UNIT_STARS } from '../data/EditorData';
+import { EFFECT_CARDS, MISSILE_BLAST_DIAMETER, isEffectCard } from '../data/EffectCards';
+import type { CardDef } from '../data/EffectCards';
 import { pieceFamily } from '../models/PieceDesign';
 import type { CardArtwork } from './CardArtwork';
 import { icon } from './Icons';
-import { getUnitDescription } from './UnitDescriptions';
+import { getWeaponDescription } from './UnitDescriptions';
 import { UnitModelPreview } from './UnitModelPreview';
 import './GameGuide.css';
 
@@ -22,7 +24,10 @@ const catalogTypes = {
   artillery: '火炮',
   helicopter: '直升机',
   airDefense: '防空',
-} satisfies Record<ReturnType<typeof pieceFamily>, string>;
+  effect: '效果牌',
+} satisfies Record<ReturnType<typeof pieceFamily> | 'effect', string>;
+
+type GuideStat = readonly [symbol: keyof typeof statLabels, value: string | number, suffix?: string, label?: string];
 
 interface CatalogEntry {
   el: HTMLElement;
@@ -53,7 +58,7 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement, ar
       <section id="guide-rules" class="guide-rules">
         <div>
           <h3>部署与交战</h3>
-          <p>选一张手牌，再点击战场指定落点。圆圈标出落点，竖直箭头指向圆心。棋子从己方边缘入场，向落点行军。普通棋子抵达落点或途中被命中后会自主行动。入场后的前 ${BATTLE.spawnProtection} 秒免疫伤害。</p>
+          <p>选一张单位牌，再点击战场指定落点。圆圈标出落点，竖直箭头指向圆心。棋子从己方边缘入场，向落点行军。普通棋子抵达落点或途中被命中后会自主行动。入场后的前 ${BATTLE.spawnProtection} 秒免疫伤害。</p>
           <p>开局时整张战场地图都已探索。当前视野内保持清晰，视野以外覆盖半透明灰雾。敌方棋子只在当前视野内显示。</p>
           <p>射程按水平距离计算，射高是能攻击的目标高度上限。默认直升机的飞行高度和射高均为 10，可以对地和对空。普通地面棋子的默认射高为 0，会略过超过射高的敌机，继续移动或攻击其他可交战的目标。</p>
           <p>直升机可飞越据点和地面棋子，也能在城镇上方停留并占领城镇。</p>
@@ -70,9 +75,14 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement, ar
           <p>每方主基地有 ${MAIN_BASE_HP} 点生命值，归属固定。可攻击地面的棋子优先攻击射程内的敌军，其次攻击射程内的敌方主基地。摧毁敌方主基地即可获胜。</p>
         </div>
         <div>
+          <h3>导弹效果牌</h3>
+          <p>主基地达到 ${EFFECT_CARDS.ally.stars} 级后可抽到导弹效果牌。花费 ${EFFECT_CARDS.ally.cost} 行动点指定落点，导弹从己方边缘飞向目标点，抵达后立即爆炸。东风-11 走高抛轨迹，战斧走低空轨迹。</p>
+          <p>爆炸直径为 ${MISSILE_BLAST_DIAMETER} 个世界单位，对范围内的双方地面棋子、城镇和主基地造成 ${EFFECT_CARDS.ally.damage} 点固定伤害，直接扣减生命值。空中棋子保持安全，地面棋子的入场保护照常生效。双方主基地同时归零时为平局。</p>
+        </div>
+        <div>
           <h3>基地升级与发牌</h3>
           <p>双方主基地从 ${BASE_PROGRESSION.startLevel} 级开始。点击手牌上方的基地等级按钮，消耗 ${BASE_PROGRESSION.upgradeCost} 行动点升 1 级，最高 ${BASE_PROGRESSION.maxLevel} 级。升级后自动免费刷新手牌。</p>
-          <p>每张牌先从不高于基地等级、且至少有一张可用牌的星级中等概率选星级，再从该星级的兵种中等概率选牌。1 级只发 1 星牌，2 级在两档都有牌时各占 50%，依次类推。</p>
+          <p>每张牌先从不高于基地等级、且至少有一张可用牌的星级中等概率选星级，再从该星级的卡牌中等概率选牌。1 级只发 1 星牌，2 级在两档都有牌时各占 50%，依次类推。</p>
         </div>
         <div>
           <h3>地图与行动点</h3>
@@ -93,15 +103,16 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement, ar
           <p>「视图居中」回到地图中心，「主基地居中」聚焦己方主基地。</p>
           <p>右上角的「全屏」可切换显示模式。移动设备进入全屏后会尝试锁定横屏，浏览器限制方向锁定时可手动横屏。</p>
           <p>点击右上角的扬声器图标可开启或关闭游戏音效。</p>
+          <p>对局中点击手牌上方的「测试」可使用无限行动点，再次点击恢复开启时的余额。新对局默认关闭测试模式。</p>
         </div>
       </section>
       <section id="guide-cards" class="guide-cards" hidden>
         <p>每手 ${HAND_SIZE} 张牌，用完补满，也可消耗 ${HAND_REROLL_COST} 行动点刷新。主基地升级时免费换牌，发牌按当前等级开放的星级均分概率。单张卡牌最多花费 ${MAX_UNIT_COST} 行动点。</p>
-        <p>点击兵种卡片查看详细属性、模型和武器简介。</p>
+        <p>点击卡牌查看详细属性、模型及武器简介。</p>
         <details class="guide-stat-legend">
           <summary>属性图例</summary>
           <ul>${(Object.keys(statLabels) as Array<keyof typeof statLabels>).map((symbol) => `
-            <li class="icon-label">${icon(symbol)} <span>${statLabels[symbol]}</span></li>
+            <li class="icon-label">${icon(symbol)} <span>${symbol === 'range' ? '射程或爆炸直径' : symbol === 'battle' ? '攻击或固定伤害' : statLabels[symbol]}</span></li>
           `).join('')}</ul>
         </details>
         <div class="guide-filters" role="group" aria-label="筛选卡牌">
@@ -112,7 +123,7 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement, ar
                 `<option value="${stars}">${stars} 星</option>`).join('')}
             </select>
           </label>
-          <label>兵种类型
+          <label>卡牌类型
             <select data-guide-filter="type">
               <option value="">全部类型</option>
               ${Object.entries(catalogTypes).map(([type, label]) => `<option value="${type}">${label}</option>`).join('')}
@@ -189,10 +200,10 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement, ar
         section.setAttribute('aria-labelledby', title.id);
         const grid = document.createElement('div');
         grid.className = 'guide-card-grid';
-        const entries = getUnitDefs(team).map((card): CatalogEntry => ({
-          el: makeCardEntry(card, team, artwork, () => showUnitDetails(card, team)),
+        const entries = getCardDefs(team).map((card): CatalogEntry => ({
+          el: makeCardEntry(card, team, artwork, () => showCardDetails(card, team)),
           stars: String(card.stars),
-          type: card.airDefense ? 'airDefense' : pieceFamily(card.model),
+          type: isEffectCard(card) ? 'effect' : card.airDefense ? 'airDefense' : pieceFamily(card.model),
         }));
         grid.append(...entries.map((entry) => entry.el));
         section.append(title, grid);
@@ -211,14 +222,14 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement, ar
     guide.showModal();
   });
   root.append(guide);
-  const showUnitDetails = mountUnitDetails(root, artwork);
+  const showCardDetails = mountCardDetails(root, artwork);
 }
 
-function makeCardEntry(card: UnitDef, team: Team, artwork: CardArtwork, showDetails: () => void): HTMLElement {
+function makeCardEntry(card: CardDef, team: Team, artwork: CardArtwork, showDetails: () => void): HTMLElement {
   const entry = document.createElement('article');
   entry.className = 'guide-card';
 
-  const portrait = artwork.create(card.model, team);
+  const portrait = artwork.create(isEffectCard(card) ? card.id : card.model, team);
   const title = document.createElement('h4');
   title.textContent = card.name;
   const header = document.createElement('header');
@@ -235,9 +246,8 @@ function makeCardEntry(card: UnitDef, team: Team, artwork: CardArtwork, showDeta
   return entry;
 }
 
-function makeStats(card: UnitDef, compact = true): HTMLDListElement {
-  const stats = document.createElement('dl');
-  const fields = [
+function unitStats(card: UnitDef): GuideStat[] {
+  const fields: GuideStat[] = [
     ['star', card.stars, ' 星'],
     ['heart', card.hp],
     ['battle', card.damage],
@@ -253,11 +263,21 @@ function makeStats(card: UnitDef, compact = true): HTMLDListElement {
     ['altitude', card.flightAltitude],
     ['center', card.attackPriority],
     ['timer', card.deploymentTime, 's'],
-  ] as const;
-  const defenseField = ['bow', '仅对空'] as const;
-  for (const [symbol, value, suffix = ''] of card.airDefense ? [defenseField, ...fields] : fields) {
+  ];
+  if (card.airDefense) fields.unshift(['bow', '仅对空']);
+  return fields;
+}
+
+function makeStats(card: CardDef, compact = true): HTMLDListElement {
+  const stats = document.createElement('dl');
+  const fields: GuideStat[] = isEffectCard(card) ? [
+    ['star', card.stars, ' 星'],
+    ['bolt', card.cost],
+    ['battle', card.damage, '', '固定伤害'],
+    ['range', MISSILE_BLAST_DIAMETER, '', '爆炸直径'],
+  ] : unitStats(card);
+  for (const [symbol, value, suffix = '', label = statLabels[symbol]] of fields) {
     if (compact && (value === 0 || value === '' || value === '0')) continue;
-    const label = statLabels[symbol];
     const field = document.createElement('div');
     if (compact) field.title = `${label} ${value}${suffix}`;
     const term = document.createElement('dt');
@@ -274,7 +294,7 @@ function makeStats(card: UnitDef, compact = true): HTMLDListElement {
   return stats;
 }
 
-function mountUnitDetails(root: HTMLElement, artwork: CardArtwork): (card: UnitDef, team: Team) => void {
+function mountCardDetails(root: HTMLElement, artwork: CardArtwork): (card: CardDef, team: Team) => void {
   const dialog = document.createElement('dialog');
   dialog.className = 'game-guide guide-unit-details';
   dialog.setAttribute('aria-labelledby', 'guide-unit-title');
@@ -285,7 +305,7 @@ function mountUnitDetails(root: HTMLElement, artwork: CardArtwork): (card: UnitD
     </div>
     <div class="guide-content guide-unit-content">
       <figure class="guide-unit-model">
-        <div class="guide-model-view" role="region" aria-label="兵种模型"></div>
+        <div class="guide-model-view" role="region" aria-label="卡牌模型"></div>
         <figcaption id="guide-model-help">拖动模型，或聚焦后按方向键旋转</figcaption>
       </figure>
       <section class="guide-unit-stats" aria-labelledby="guide-unit-stats-title">
@@ -311,17 +331,18 @@ function mountUnitDetails(root: HTMLElement, artwork: CardArtwork): (card: UnitD
   root.append(dialog);
 
   return (card, team) => {
+    const model = isEffectCard(card) ? card.id : card.model;
     title.textContent = card.name;
     dialog.dataset.team = team;
     stats.querySelector('dl')?.remove();
     stats.append(makeStats(card, false));
-    description.textContent = getUnitDescription(card);
+    description.textContent = getWeaponDescription(card);
     portrait?.remove();
-    portrait = artwork.create(card.model, team);
+    portrait = artwork.create(model, team);
     portrait.alt = `${card.name}模型预览`;
     surface.prepend(portrait);
     dialog.showModal();
     content.scrollTop = 0;
-    preview.show(card.model, team);
+    preview.show(model, team);
   };
 }

@@ -1,4 +1,5 @@
-import type { UnitDef } from '../config';
+import { isEffectCard } from '../data/EffectCards';
+import type { CardDef, MissileVariant } from '../data/EffectCards';
 import { pieceFamily } from '../models/PieceDesign';
 
 const descriptions = new Map([
@@ -41,6 +42,12 @@ const customDescriptions: Record<ReturnType<typeof pieceFamily>, string> = {
   airDefense: '自行防空装备常采用轮式或履带式车辆。以高炮为主的型号通常能从外露炮管辨认，以导弹为主的型号则常有方形发射箱或外置装具。弹炮结合装备同时具备两类外观特征，车顶的雷达或其他传感器也会改变车辆轮廓。',
 };
 
-export function getUnitDescription(unit: UnitDef): string {
-  return descriptions.get(unit.name.trim()) ?? customDescriptions[pieceFamily(unit.model)];
+const missileDescriptions: Record<MissileVariant, string> = {
+  df11: '东风-11是中国研制的短程弹道导弹，属于东风系列。细长的圆柱形弹身与逐渐收尖的头部构成它的基本轮廓。中国军网于2016年发布的火箭军装备图集中收录了这一型号。公开照片中，导弹往往与轮式运载车辆一同出现。',
+  tomahawk: '战斧是美国研制的巡航导弹系列。细长的圆柱形弹体、圆钝的头部和横向展开的短翼，是它醒目的外形特征。史密森学会国家航空航天博物馆收藏了一枚20世纪70年代的舰载型试验弹，记录了该系列早期研发的样貌。',
+};
+
+export function getWeaponDescription(card: CardDef): string {
+  if (isEffectCard(card)) return missileDescriptions[card.id];
+  return descriptions.get(card.name.trim()) ?? customDescriptions[pieceFamily(card.model)];
 }

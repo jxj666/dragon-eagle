@@ -271,6 +271,11 @@ body {
   --card-trim: #a1c3b4;
 }
 
+.card.card-effect {
+  --card-dark: #524133;
+  --card-trim: #e5aa63;
+}
+
 .card .card-stars {
   position: absolute;
   z-index: 1;
@@ -1116,6 +1121,12 @@ body {
   cursor: not-allowed;
 }
 
+#hand-actions #btn-test-mode[aria-pressed="true"] {
+  background: #3d3157;
+  border-color: #e0bdff;
+  color: #f4ddff;
+}
+
 #btn-upgrade-base .upgrade-level {
   color: #ffe2a0;
 }
@@ -1308,7 +1319,8 @@ body {
     align-items: flex-end;
   }
 
-  #btn-upgrade-base {
+  #btn-upgrade-base,
+  #btn-test-mode {
     min-height: 40px;
     padding: 0 8px;
     font-size: 12px;

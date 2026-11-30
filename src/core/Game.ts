@@ -1,11 +1,14 @@
 // ============ 游戏主类：编排渲染、系统与输入 ============
 
 import * as THREE from 'three';
-import { ARENA_MAPS, MAP_SCALE, ArenaMap, MatchResult, Team, getArenaViewScale, getUnitDef, reloadUnitDefs } from '../config';
+import { ARENA_MAPS, MAP_SCALE, ArenaMap, MatchResult, Team, getArenaViewScale, reloadUnitDefs } from '../config';
 import { GameAudio } from '../audio/GameAudio';
 import type { CombatFamily } from '../audio/GameAudio';
 import { EventBus } from './EventBus';
+import type { GroundPoint } from './Arena';
 import { OrbitCamera } from './OrbitCamera';
+import { isEffectCard, MISSILE_BLAST_DIAMETER } from '../data/EffectCards';
+import type { CardDef } from '../data/EffectCards';
 import { BattleSystem } from '../systems/BattleSystem';
 import { EconomySystem } from '../systems/EconomySystem';
 import { AISystem } from '../systems/AISystem';
@@ -84,12 +87,10 @@ export class Game {
       this.events,
       this.camera.camera,
       new CardArtwork(this.renderer),
-      (unitId, x, z) => {
+      (card, x, z) => {
         if (!this.started || this.paused) return false;
-        const cost = getUnitDef(this.playerTeam, unitId)?.cost ?? 0;
-        if (!this.economy.canSpend(cost)) return false;
-        // 仅负责部署校验与出兵；扣费由 HUD 的 spend-elixir 事件统一处理（避免重复扣费）
-        return this.battle.deployUnit(unitId, this.playerTeam, x, z);
+        if (!this.economy.canSpend(card.cost)) return false;
+        return this.playCard(card, this.playerTeam, x, z);
       },
       this.audio,
     );
@@ -126,16 +127,14 @@ export class Game {
     this.events.on('town-neutralized', () => this.audio.play('neutral'));
     this.events.on('town-captured', (town: Tower) => this.audio.play(town.team === this.playerTeam ? 'capture' : 'loseSite'));
     this.events.on('spend-elixir', (cost: number) => this.economy.spend(cost));
+    this.events.on('toggle-test-mode', () => {
+      if (this.started && !this.paused) this.economy.toggleUnlimited();
+    });
     this.events.on('upgrade-base', () => {
       if (this.started && !this.paused) this.economy.upgradeBase();
     });
-    this.events.on('ai-deploy', (payload: { unitId: string; x: number; z: number }) => {
-      const team = this.opponentTeam;
-      const ok = this.battle.deployUnit(payload.unitId, team, payload.x, payload.z);
-      if (ok) {
-        const cost = getUnitDef(team, payload.unitId)?.cost ?? 0;
-        this.events.emit('ai-deploy-success', { unitId: payload.unitId, cost });
-      }
+    this.events.on('ai-deploy', ({ card, x, z }: GroundPoint & { card: CardDef }) => {
+      if (this.playCard(card, this.opponentTeam, x, z)) this.events.emit('ai-deploy-success', card);
     });
     const updateScore = () => this.updateScore();
     this.events.on('tower-destroyed', updateScore);
@@ -144,7 +143,7 @@ export class Game {
     this.updateScore();
     this.events.on('game-over', ({ winner }: MatchResult) => {
       this.started = false;
-      this.audio.play(winner === this.playerTeam ? 'victory' : 'defeat');
+      if (winner !== null) this.audio.play(winner === this.playerTeam ? 'victory' : 'defeat');
     });
     this.events.on('map-selected', (arena: ArenaMap) => this.selectMap(arena));
     this.events.on('game-start', (team: Team) => this.startMatch(team));
@@ -184,23 +183,35 @@ export class Game {
     return this.playerTeam === 'ally' ? 'enemy' : 'ally';
   }
 
+  private playCard(card: CardDef, team: Team, x: number, z: number): boolean {
+    return isEffectCard(card)
+      ? this.battle.launchMissileStrike(card.id, team, x, z)
+      : this.battle.deployUnit(card.id, team, x, z);
+  }
+
+  private planCardPlacement(card: CardDef, { x, z }: GroundPoint) {
+    if (!isEffectCard(card)) return this.battle.planDeployment(card.id, this.playerTeam, x, z);
+    const plan = this.battle.planMissileStrike(card.id, this.playerTeam, x, z);
+    return plan && { ...plan, blastDiameter: MISSILE_BLAST_DIAMETER };
+  }
+
   private deployAtScreenPoint(x: number, y: number): void {
-    const unitId = this.hud.getSelectedCard();
-    if (!this.started || this.paused || !unitId) return;
+    const card = this.hud.getSelectedCard();
+    if (!this.started || this.paused || !card) return;
     const hit = this.camera.raycastToGround(x, y, this.canvas);
     if (!hit) return;
-    const placement = this.battle.planDeployment(unitId, this.playerTeam, hit.x, hit.z);
+    const placement = this.planCardPlacement(card, hit);
     if (this.hud.tryDeploy(hit.x, hit.z) && placement) this.deploymentIndicator.confirm(placement);
   }
 
   private updateDeploymentIndicator(dt: number): void {
     let preview = null;
     if (this.started && !this.paused) {
-      const unitId = this.hud.getSelectedCard();
+      const card = this.hud.getSelectedCard();
       const pointer = this.deploymentPointer;
-      if (unitId && pointer) {
+      if (card && pointer) {
         const hit = this.camera.raycastToGround(pointer.x, pointer.y, this.canvas);
-        if (hit) preview = this.battle.planDeployment(unitId, this.playerTeam, hit.x, hit.z);
+        if (hit) preview = this.planCardPlacement(card, hit);
       }
       this.deploymentIndicator.update(dt, preview);
     } else {
@@ -307,7 +318,7 @@ export class Game {
     if (this.started && !this.paused) {
       const opponent = this.opponentTeam;
       this.economy.update(dt, this.battle.getElixirBonus(this.playerTeam));
-      this.ai.update(dt, opponent, this.battle.getElixirBonus(opponent), this.arena);
+      this.ai.update(dt, opponent, this.battle.getElixirBonus(opponent), this.arena, this.battle.getMainBasePosition(this.playerTeam));
       this.battle.update(dt);
     }
     if (!this.paused) this.battle.animateEnvironment(dt);
