@@ -3,6 +3,8 @@
 // 「阵营」行区分归属：0 = 龙方(ally)，1 = 鹰方(enemy)。
 // 单元格兼容数字与文本；数据保存 localStorage，可导出 JSON。
 
+import { PieceDesign, pieceFamily, resolvePieceDesign } from '../models/PieceDesign';
+
 export interface EditorTable {
   /** 列：兵种棋子名称 */
   columns: string[];
@@ -16,7 +18,6 @@ export interface EditorTable {
 export interface UnitDef {
   id: string;
   name: string;
-  icon: string;
   cost: number;
   hp: number;
   damage: number;
@@ -25,7 +26,7 @@ export interface UnitDef {
   range: number; // 射程（格）
   attackSpeed: number; // 攻速：每秒攻击次数
   visionRange: number; // 视野（格）
-  model: 'rifleman' | 'tank' | 'ifv';
+  model: PieceDesign;
   scale: number;
   speed?: number; // 移动速度（格/秒）
   flying?: boolean;
@@ -159,14 +160,12 @@ function buildUnitDef(t: EditorTable, ci: number): UnitDef {
   const moveDir = moveRow >= 0 ? Number(t.cells[moveRow]?.[ci] ?? 0) : undefined;
 
   const colName = t.columns[ci] ?? '兵种';
-  const isTank = /坦克|tank/i.test(colName);
-  const isIFV = !isTank && /步战车|装甲车|战车/i.test(colName);
-  const isArmored = isTank || isIFV;
+  const model = resolvePieceDesign(colName);
+  const isArmored = pieceFamily(model) !== 'infantry';
 
   return {
     id: colName,
     name: colName,
-    icon: isTank ? '🛡️' : isIFV ? '🚙' : '🔫',
     cost: Math.max(0, v.cost ?? 1),
     hp: Math.max(1, v.hp ?? 10),
     damage: Math.max(0, v.damage ?? 1),
@@ -175,7 +174,7 @@ function buildUnitDef(t: EditorTable, ci: number): UnitDef {
     range: Math.max(0.5, v.range ?? 1.5),
     attackSpeed: Math.max(0.1, v.attackSpeed ?? 1),
     visionRange: Math.max(1, v.visionRange ?? 5),
-    model: isTank ? 'tank' : isIFV ? 'ifv' : 'rifleman',
+    model,
     scale: isArmored ? 1.0 : 0.95,
     speed: Math.max(0.2, v.speed ?? (isArmored ? 1.8 : 2.6)),
     flying: false,

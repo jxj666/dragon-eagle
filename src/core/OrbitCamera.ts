@@ -1,11 +1,12 @@
 // ============ 轨道相机控制器 ============
 
 import * as THREE from 'three';
+import { Team } from '../config';
 
 export class OrbitCamera {
   camera: THREE.PerspectiveCamera;
-  private target = new THREE.Vector3(0, 0, 0);
-  private distance = 34; // 场地宽（32 列），默认视野拉远
+  private target = new THREE.Vector3(0, 0, -6);
+  private distance = 48; // 给双方主旗和手牌栏留出空间
   private azimuth = Math.PI; // 水平角：棋盘调转，己方（z 负）靠近操作端（屏幕下方）
   private elevation = 1.05; // 俯仰角
   private readonly minDistance = 12;
@@ -39,8 +40,10 @@ export class OrbitCamera {
         this.elevation = Math.max(this.minElevation, Math.min(this.maxElevation, this.elevation + dy * 0.004));
       } else if (e.buttons === 2) {
         const f = this.distance * 0.0012;
-        this.target.x -= dx * f;
-        this.target.z += dy * f;
+        const c = Math.cos(this.azimuth);
+        const s = Math.sin(this.azimuth);
+        this.target.x += (dx * c - dy * s) * f;
+        this.target.z -= (dx * s + dy * c) * f;
       }
     });
     canvas.addEventListener('pointerup', () => (this.dragging = false));
@@ -50,6 +53,15 @@ export class OrbitCamera {
       this.distance = Math.max(this.minDistance, Math.min(this.maxDistance, this.distance + e.deltaY * 0.02));
     }, { passive: false });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+
+  faceTeam(team: Team): void {
+    this.target.set(0, 0, team === 'ally' ? -6 : 6);
+    this.azimuth = team === 'ally' ? Math.PI : 0;
+    this.distance = 48;
+    this.elevation = 1.05;
+    this.update(this.camera.aspect);
+    this.camera.updateMatrixWorld();
   }
 
   update(aspect: number): void {
@@ -65,7 +77,7 @@ export class OrbitCamera {
   }
 
   /** 把屏幕坐标投射到地面（用于部署单位） */
-  raycastToGround(clientX: number, clientY: number, canvas: HTMLCanvasElement): THREE.Vector3 | null {
+  raycastToGround(clientX: number, clientY: number, canvas: HTMLCanvasElement, height = 0): THREE.Vector3 | null {
     const rect = canvas.getBoundingClientRect();
     const ndc = new THREE.Vector2(
       ((clientX - rect.left) / rect.width) * 2 - 1,
@@ -73,7 +85,7 @@ export class OrbitCamera {
     );
     const ray = new THREE.Raycaster();
     ray.setFromCamera(ndc, this.camera);
-    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -height);
     const hit = new THREE.Vector3();
     if (ray.ray.intersectPlane(plane, hit)) return hit;
     return null;

@@ -72,6 +72,11 @@ export function neighborsOf(c: Cell): Cell[] {
 export class Grid {
   /** 格子占用者表：key -> 占用者 id（单位或塔） */
   private occupants = new Map<string, string>();
+  private occupancyVersion = 0;
+
+  get version(): number {
+    return this.occupancyVersion;
+  }
 
   isOccupied(c: Cell): boolean {
     return this.occupants.has(cellKey(c));
@@ -83,10 +88,11 @@ export class Grid {
 
   occupy(c: Cell, id: string): void {
     this.occupants.set(cellKey(c), id);
+    this.occupancyVersion++;
   }
 
   release(c: Cell): void {
-    this.occupants.delete(cellKey(c));
+    if (this.occupants.delete(cellKey(c))) this.occupancyVersion++;
   }
 
   private adjacent(a: Cell, b: Cell): boolean {

@@ -1,16 +1,18 @@
 // ============ HUD 界面（DOM 覆盖层） ============
-// 手牌（龙方兵种动态生成）、点数条、血条系统（单位+旗帜）、暂停/退出、编辑器入口。
+// 手牌、点数、血条、阵营选择、暂停和编辑器入口。
 
 import * as THREE from 'three';
-import { ELIXIR, HAND_SIZE, getUnitDefs, UnitDef } from '../config';
+import { ELIXIR, HAND_SIZE, getUnitDefs, Team, UnitDef } from '../config';
 import { EventBus } from '../core/EventBus';
 import { Tower } from '../entities/Tower';
 import { Unit } from '../entities/Unit';
 import { EditorPage } from './EditorPage';
+import { cardArtwork } from './CardArtwork';
+import { pieceFamily } from '../models/PieceDesign';
 
 interface CardUI {
   id: string;
-  el: HTMLDivElement;
+  el: HTMLButtonElement;
   cost: number;
 }
 
@@ -25,6 +27,7 @@ interface WorldLabel {
 
 export class HUD {
   private root: HTMLElement;
+  private playerTeam: Team = 'ally';
   private events: EventBus;
   private camera: THREE.PerspectiveCamera;
   private elixirFill: HTMLElement;
@@ -49,7 +52,7 @@ export class HUD {
     this.events = events;
     this.camera = camera;
     this.onDeploy = onDeploy;
-    this.deck = getUnitDefs('ally');
+    this.root.classList.add('choosing-team');
 
     // 顶部栏
     const top = document.createElement('div');
@@ -163,19 +166,18 @@ export class HUD {
     this.introEl = intro;
     intro.innerHTML = `
       <h1>🐉 龙与鹰 🦅</h1>
-      <p>可爱 3D 兵棋对战 · 旗帜占领<br/>
-      点击卡牌选中，再点击己方棋子周围 3 圈内的空格子部署，占领全部旗帜即可获胜！<br/>
-      <small>拖动视角：按住右键旋转 · 滚轮缩放</small></p>
-      <button id="btn-start">开始对战</button>
+      <p>选择阵营开始对战</p>
+      <div class="team-options">
+        <button type="button" data-team="ally"><span aria-hidden="true">🐉</span> 龙方</button>
+        <button type="button" data-team="enemy"><span aria-hidden="true">🦅</span> 鹰方</button>
+      </div>
+      <p class="intro-help">选牌后点击抬高的格子部署，占领全部旗帜即可获胜。<br/>
+        <small>左键旋转 · 右键平移 · 滚轮缩放</small>
+      </p>
     `;
     this.root.appendChild(intro);
-    intro.querySelector('#btn-start')!.addEventListener('click', () => {
-      intro.classList.add('hidden');
-      this.events.emit('game-start', undefined);
-    });
-
-    // 初始手牌
-    this.reloadCards();
+    intro.querySelector('[data-team="ally"]')!.addEventListener('click', () => this.events.emit<Team>('game-start', 'ally'));
+    intro.querySelector('[data-team="enemy"]')!.addEventListener('click', () => this.events.emit<Team>('game-start', 'enemy'));
 
     // 事件订阅
     this.events.on('elixir-changed', (v: number) => this.updateElixir(v));
@@ -185,10 +187,10 @@ export class HUD {
         label.el.remove();
         this.labels.delete(t.id);
       }
-      this.showToast(t.team === 'enemy' ? '🚩 敌方旗帜被摧毁！' : '🏳️ 我方旗帜被摧毁…');
+      this.showToast(t.team === this.playerTeam ? '🏳️ 我方旗帜被摧毁…' : '🚩 敌方旗帜被摧毁！');
     });
     this.events.on('flag-captured', (t: Tower) => {
-      this.showToast(t.team === 'ally' ? '🚩 我方占领了一面旗帜！' : '🔵 敌方占领了一面旗帜…');
+      this.showToast(t.team === this.playerTeam ? '🚩 我方占领了一面旗帜！' : '🏳️ 敌方占领了一面旗帜…');
     });
     this.events.on('unit-spawned', (u: Unit) => this.registerUnitLabel(u));
     this.events.on('unit-dead', (u: Unit) => {
@@ -198,13 +200,13 @@ export class HUD {
         this.labels.delete(u.id);
       }
     });
-    this.events.on('game-over', (winner: string) => this.showGameOver(winner === 'ally'));
+    this.events.on('game-over', (winner: Team) => this.showGameOver(winner === this.playerTeam));
   }
 
   // ---------- 手牌 ----------
   /** 重新加载卡牌（编辑器数据变更后调用） */
   reloadCards(): void {
-    this.deck = getUnitDefs('ally');
+    this.deck = getUnitDefs(this.playerTeam);
     for (const cd of this.cards) cd.el.remove();
     this.cards = [];
     this.cardCursor = 0;
@@ -213,25 +215,24 @@ export class HUD {
     this.refreshCardStates();
   }
 
-  /** 根据兵种名称返回卡牌样式类 */
-  private cardStyleClass(name: string): string {
-    if (/坦克/.test(name)) return 'card-tank';
-    if (/步战车|装甲车|战车/.test(name)) return 'card-veh';
-    return 'card-inf';
-  }
-
   private drawCard(): void {
-    const defs = this.deck.length > 0 ? this.deck : getUnitDefs('ally');
-    if (defs.length === 0) return;
-    const def = defs[this.cardCursor % defs.length];
+    if (this.deck.length === 0) return;
+    const def = this.deck[this.cardCursor % this.deck.length];
     this.cardCursor++;
-    const card = document.createElement('div');
-    card.className = 'card ' + this.cardStyleClass(def.id);
-    card.innerHTML = `
-      <div class="card-cost">${def.cost}</div>
-      <div class="card-icon">${def.icon}</div>
-      <div class="card-name">${def.name}</div>
-    `;
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = `card card-${pieceFamily(def.model)}`;
+    card.title = `${def.name} · ${def.cost} 点`;
+    card.setAttribute('aria-label', card.title);
+    const cost = document.createElement('span');
+    cost.className = 'card-cost';
+    cost.setAttribute('aria-hidden', 'true');
+    for (let i = 0; i < ELIXIR.cap; i++) {
+      const pip = document.createElement('span');
+      pip.style.setProperty('--filled', `${Math.max(0, Math.min(1, def.cost - i)) * 100}%`);
+      cost.appendChild(pip);
+    }
+    card.append(cardArtwork(def.model), cost);
     card.addEventListener('click', () => this.selectCard(def.id));
     document.getElementById('card-hand')!.appendChild(card);
     this.cards.push({ id: def.id, el: card, cost: def.cost });
@@ -239,7 +240,7 @@ export class HUD {
   }
 
   private selectCard(id: string): void {
-    const def = getUnitDefs('ally').find((u) => u.id === id);
+    const def = this.deck.find((u) => u.id === id);
     if (!def) return;
     if (!this.economyCanSpend(def.cost)) {
       this.showToast('点数不足 💧');
@@ -255,8 +256,12 @@ export class HUD {
 
   private refreshCardStates(): void {
     for (const c of this.cards) {
-      c.el.classList.toggle('selected', this.selected === c.id);
-      c.el.classList.toggle('disabled', this.currentElixir < c.cost);
+      const selected = this.selected === c.id;
+      const unavailable = this.currentElixir < c.cost;
+      c.el.classList.toggle('selected', selected);
+      c.el.classList.toggle('disabled', unavailable);
+      c.el.setAttribute('aria-pressed', String(selected));
+      c.el.setAttribute('aria-disabled', String(unavailable));
     }
     document.getElementById('game-canvas')!.classList.toggle('deploying', this.selected !== null);
   }
@@ -275,7 +280,7 @@ export class HUD {
   // ---------- 血条系统 ----------
   /** 注册单位血条 */
   registerUnitLabel(unit: Unit): void {
-    const y = unit.stats.model === 'tank' ? 1.15 : 1.25;
+    const y = pieceFamily(unit.stats.model) === 'tank' ? 1.30 : 1.24;
     this.addLabel(
       unit.id,
       () => unit.pos.clone().add(new THREE.Vector3(0, y, 0)),
@@ -291,12 +296,12 @@ export class HUD {
     getPos: () => THREE.Vector3,
     getHp: () => number,
     getMax: () => number,
-    team: string,
+    team: Team,
     getVisible: () => boolean,
   ): void {
     if (this.labels.has(id)) return;
     const el = document.createElement('div');
-    el.className = `world-label ${team}`;
+    el.className = `world-label ${team === this.playerTeam ? 'ally' : 'enemy'}`;
     el.innerHTML = `<div class="hp-bar"><div class="hp-fill" style="width:100%"></div></div>`;
     this.root.appendChild(el);
     this.labels.set(id, { el, fill: el.querySelector('.hp-fill')!, getPos, getHp, getMax, getVisible });
@@ -357,7 +362,7 @@ export class HUD {
     if (!this.selected) return false;
     const ok = this.onDeploy(this.selected, x, z);
     if (ok) {
-      const def = getUnitDefs('ally').find((u) => u.id === this.selected);
+      const def = this.deck.find((u) => u.id === this.selected);
       this.events.emit('spend-elixir', def?.cost ?? 0);
       this.onSpent(this.selected);
       this.refreshCardStates();
@@ -399,23 +404,28 @@ export class HUD {
     });
   }
 
-  /** 隐藏开始面板并直接开始（用于再来一局） */
-  hideIntroAndStart(): void {
-    if (this.introEl) this.introEl.classList.add('hidden');
-    this.events.emit('game-start', undefined);
+  showBattle(team: Team): void {
+    this.playerTeam = team;
+    this.root.dataset.playerTeam = team;
+    this.root.classList.remove('choosing-team');
+    this.introEl.classList.add('hidden');
+    this.reloadCards();
   }
 
   /** 退出对局：回到开始界面并重置手牌 */
   resetToIntro(): void {
-    if (this.pauseOverlay) this.pauseOverlay.classList.add('hidden');
+    this.pauseOverlay.classList.add('hidden');
+    this.gameOverOverlay.classList.add('hidden');
+    this.root.querySelector('#btn-pause')!.textContent = '⏸ 暂停';
     // 清理全部血条标签（旗帜会重建）
     for (const label of this.labels.values()) label.el.remove();
     this.labels.clear();
     for (const cd of this.cards) cd.el.remove();
     this.cards = [];
     this.selected = null;
-    this.reloadCards();
-    if (this.introEl) this.introEl.classList.remove('hidden');
+    this.introEl.classList.remove('hidden');
+    this.root.classList.add('choosing-team');
+    delete this.root.dataset.playerTeam;
     this.updateScore(7, 7);
     this.refreshCardStates();
   }

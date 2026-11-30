@@ -1,7 +1,7 @@
 // ============ 游戏主类：编排渲染、系统与输入 ============
 
 import * as THREE from 'three';
-import { ARENA, getUnitDef, reloadUnitDefs } from '../config';
+import { ARENA, Team, getUnitDef, reloadUnitDefs } from '../config';
 import { EventBus } from './EventBus';
 import { OrbitCamera } from './OrbitCamera';
 import { BattleSystem } from '../systems/BattleSystem';
@@ -10,6 +10,7 @@ import { AISystem } from '../systems/AISystem';
 import { HUD } from '../ui/HUD';
 import { buildGround, buildTree, buildRock, buildBush, buildGridOverlay } from '../models/ModelFactory';
 import { GRID } from './Grid';
+import { DeploymentTiles, DEPLOY_TILE_HEIGHT } from '../models/DeploymentTiles';
 
 export class Game {
   private canvas: HTMLCanvasElement;
@@ -21,6 +22,8 @@ export class Game {
   private economy: EconomySystem;
   private ai: AISystem;
   private hud: HUD;
+  private deploymentTiles: DeploymentTiles;
+  private playerTeam: Team = 'ally';
   private started = false;
   private paused = false;
   private clock = new THREE.Clock();
@@ -34,12 +37,11 @@ export class Game {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
-    // 场景与光照（背景淡绿，与棋盘一致）
+    // 场景与光照
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0xa5d6a7);
-    this.scene.fog = new THREE.Fog(0xa5d6a7, 40, 70);
+    this.scene.background = new THREE.Color(0x24383f);
 
-    const hemi = new THREE.HemisphereLight(0xffffff, 0x8fd98f, 0.75);
+    const hemi = new THREE.HemisphereLight(0xe0f0ff, 0x82917a, 0.90);
     const sun = new THREE.DirectionalLight(0xffffff, 1.4);
     sun.position.set(10, 20, 8);
     sun.castShadow = true;
@@ -48,18 +50,20 @@ export class Game {
     sun.shadow.camera.right = 20;
     sun.shadow.camera.top = 25;
     sun.shadow.camera.bottom = -25;
+    sun.shadow.normalBias = 0.025;
     this.scene.add(hemi, sun);
 
     // 相机
     this.camera = new OrbitCamera(canvas);
 
     // 地面
-    const ground = buildGround(ARENA.width + 3, ARENA.depth + 3);
+    const ground = buildGround(400);
     this.scene.add(ground);
 
     // 交错格子线框（32×36 网格可视化）
     const overlay = buildGridOverlay(GRID.cols, GRID.rows);
     this.scene.add(overlay);
+    this.deploymentTiles = new DeploymentTiles(this.scene);
 
     // 装饰物（两侧树林）
     this.scatterDecor();
@@ -75,11 +79,11 @@ export class Game {
       this.events,
       this.camera.camera,
       (unitId, x, z) => {
-        if (!this.started) return false;
-        const cost = this.getUnitCost(unitId);
+        if (!this.started || this.paused) return false;
+        const cost = getUnitDef(this.playerTeam, unitId)?.cost ?? 0;
         if (!this.economy.canSpend(cost)) return false;
         // 仅负责部署校验与出兵；扣费由 HUD 的 spend-elixir 事件统一处理（避免重复扣费）
-        return this.battle.deployUnit(unitId, 'ally', x, z);
+        return this.battle.deployUnit(unitId, this.playerTeam, x, z);
       },
     );
 
@@ -87,23 +91,20 @@ export class Game {
     // 事件接线
     this.events.on('spend-elixir', (cost: number) => this.economy.spend(cost));
     this.events.on('ai-deploy', (payload: { unitId: string; x: number; z: number }) => {
-      const ok = this.battle.deployUnit(payload.unitId, 'enemy', payload.x, payload.z);
+      const team = this.opponentTeam;
+      const ok = this.battle.deployUnit(payload.unitId, team, payload.x, payload.z);
       if (ok) {
-        const cost = getUnitDef('enemy', payload.unitId)?.cost ?? 0;
+        const cost = getUnitDef(team, payload.unitId)?.cost ?? 0;
         this.events.emit('ai-deploy-success', cost);
       }
     });
-    this.events.on('tower-destroyed', () => {
-      const allyCount = this.battle.getTowerCount('ally');
-      const enemyCount = this.battle.getTowerCount('enemy');
-      this.hud.updateScore(allyCount, enemyCount);
-    });
+    const updateScore = () => this.hud.updateScore(this.battle.getTowerCount('ally'), this.battle.getTowerCount('enemy'));
+    this.events.on('tower-destroyed', updateScore);
+    this.events.on('flag-captured', updateScore);
     this.events.on('game-over', () => {
       this.started = false;
     });
-    this.events.on('game-start', () => {
-      this.started = true;
-    });
+    this.events.on('game-start', (team: Team) => this.startMatch(team));
     this.events.on('editor-closed', () => {
       // 编辑器关闭：重载兵种数据并刷新手牌
       reloadUnitDefs();
@@ -114,29 +115,19 @@ export class Game {
     });
     this.events.on('game-restart', () => {
       // 再来一局：重置战场并直接开始
-      this.battle.reset();
-      this.economy.reset();
-      this.ai.reset();
-      this.hud.resetToIntro();
-      this.started = true;
-      this.paused = false;
-      this.hud.hideIntroAndStart();
+      this.resetMatch();
+      this.startMatch(this.playerTeam);
     });
     this.events.on('game-exit', () => {
       // 退出：停止对局并重置
-      this.started = false;
-      this.paused = false;
-      this.battle.reset();
-      this.economy.reset();
-      this.ai.reset();
-      this.hud.resetToIntro();
+      this.resetMatch();
     });
 
     // 点击部署
     canvas.addEventListener('pointerdown', (e) => {
-      if (!this.started) return;
+      if (!this.started || this.paused) return;
       if (e.button === 0 && this.hud.getSelectedCard()) {
-        const hit = this.camera.raycastToGround(e.clientX, e.clientY, canvas);
+        const hit = this.camera.raycastToGround(e.clientX, e.clientY, canvas, DEPLOY_TILE_HEIGHT);
         if (hit) this.hud.tryDeploy(hit.x, hit.z);
       }
     });
@@ -149,8 +140,25 @@ export class Game {
     this.renderer.setAnimationLoop(() => this.tick());
   }
 
-  private getUnitCost(unitId: string): number {
-    return getUnitDef('ally', unitId)?.cost ?? 0;
+  private get opponentTeam(): Team {
+    return this.playerTeam === 'ally' ? 'enemy' : 'ally';
+  }
+
+  private startMatch(team: Team): void {
+    this.playerTeam = team;
+    this.battle.setPlayerTeam(team);
+    this.camera.faceTeam(team);
+    this.hud.showBattle(team);
+    this.started = true;
+  }
+
+  private resetMatch(): void {
+    this.started = false;
+    this.paused = false;
+    this.battle.reset();
+    this.economy.reset();
+    this.ai.reset();
+    this.hud.resetToIntro();
   }
 
   private scatterDecor(): void {
@@ -189,9 +197,12 @@ export class Game {
 
     if (this.started && !this.paused) {
       this.economy.update(dt);
-      this.ai.update(dt);
+      this.ai.update(dt, this.opponentTeam);
       this.battle.update(dt);
     }
+    if (!this.paused) this.battle.animateEnvironment(dt);
+
+    this.deploymentTiles.show(this.playerTeam, this.started ? this.battle.getDeployableCells(this.playerTeam) : null);
 
     // 血条投影（暂停时也保持显示）
     this.hud.updateProjected();

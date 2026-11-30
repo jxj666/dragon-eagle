@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { Team } from '../config';
 import { Cell, cellCenter } from '../core/Grid';
+import { FlagModel } from '../models/FlagModel';
 
 export class Tower {
   readonly id: string;
@@ -12,7 +13,7 @@ export class Tower {
   /** 旗帜占据的格子 */
   cell: Cell;
   pos: THREE.Vector3;
-  mesh: THREE.Group;
+  mesh: FlagModel;
   damage: number;
   range: number;
   attackCooldown: number;
@@ -26,14 +27,14 @@ export class Tower {
   occupyProgress = 0;
   /** 当前视觉状态：'own' 原阵营色 / 'gray' 占领中灰色（避免重复刷新） */
   visualState: 'own' | 'gray' = 'own';
-  /** 是否在玩家（龙方）视野内：用于血条显示；旗帜模型本身始终隐约可见 */
+  /** 是否在玩家视野内，用于血条显示 */
   inVision = false;
 
   constructor(
     id: string,
     team: Team,
     cell: Cell,
-    mesh: THREE.Group,
+    mesh: FlagModel,
     maxHp: number,
     damage: number,
     range: number,

@@ -11,7 +11,7 @@ body {
   height: 100%;
   overflow: hidden;
   font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
-  background: #a5d6a7;
+  background: #24383f;
 }
 
 /* 全屏固定视口，彻底避免异常滚动条 */
@@ -21,7 +21,7 @@ body {
   width: 100vw;
   height: 100vh;
   overflow: hidden;
-  background: #a5d6a7;
+  background: #24383f;
 }
 
 #game-canvas {
@@ -40,6 +40,9 @@ body {
 
 /* ========== HUD 布局 ========== */
 #hud {
+  --card-width: clamp(32px, 10vw, 76px);
+  --card-height: calc(var(--card-width) * 1.26);
+  --hand-gap: clamp(3px, 0.8vw, 10px);
   position: absolute;
   inset: 0;
   pointer-events: none;
@@ -85,6 +88,16 @@ body {
 .team-label.ally .dot { background: #e63946; }
 .team-label.enemy .dot { background: #3a86ff; }
 
+#hud[data-player-team="ally"] .team-label.ally,
+#hud[data-player-team="enemy"] .team-label.enemy {
+  background: #ffffff1d;
+  border-radius: 12px;
+}
+
+#hud.choosing-team :is(#elixir-wrap, #btn-reroll, #card-hand, #btn-pause, #btn-exit) {
+  display: none;
+}
+
 .tower-score {
   font-size: 18px;
   letter-spacing: 1px;
@@ -93,7 +106,7 @@ body {
 /* 点数条 */
 #elixir-wrap {
   position: absolute;
-  bottom: 110px;
+  bottom: calc(20px + var(--card-height));
   left: 50%;
   transform: translateX(-50%);
   width: min(560px, 70vw);
@@ -136,22 +149,24 @@ body {
   left: 50%;
   transform: translateX(-50%);
   display: flex;
-  gap: 10px;
+  gap: var(--hand-gap);
   pointer-events: auto;
 }
 
 .card {
-  width: 76px;
-  height: 96px;
-  border-radius: 12px;
-  background: linear-gradient(160deg, #ffd9a0, #c8a2ff);
-  border: 3px solid rgba(255, 255, 255, 0.6);
-  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.35);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: space-between;
-  padding: 6px;
+  --card-light: #526249;
+  --card-dark: #253931;
+  --card-trim: #9fb383;
+  width: var(--card-width);
+  height: var(--card-height);
+  border-radius: clamp(5px, 1vw, 11px);
+  background: linear-gradient(155deg, var(--card-light), var(--card-dark) 76%);
+  border: 1px solid var(--card-trim);
+  box-shadow: inset 0 0 0 2px #15242480, 0 6px 14px #142323a0;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  place-items: center;
+  padding: 4px 3px 7px;
   cursor: pointer;
   transition: transform 0.15s ease, border-color 0.15s ease;
   position: relative;
@@ -161,10 +176,15 @@ body {
   transform: translateY(-6px);
 }
 
+.card:focus-visible {
+  outline: 2px solid #f8dda2;
+  outline-offset: 2px;
+}
+
 .card.selected {
-  border-color: #ffe066;
+  border-color: #f9d88d;
   transform: translateY(-10px) scale(1.04);
-  box-shadow: 0 10px 22px rgba(255, 224, 102, 0.5);
+  box-shadow: inset 0 0 0 2px #f9d88d66, 0 7px 18px #ebc77866;
 }
 
 .card.disabled {
@@ -172,34 +192,35 @@ body {
   cursor: not-allowed;
 }
 
-.card .card-icon {
-  font-size: 28px;
-  line-height: 1;
-  margin-top: 8px;
+.card.card-tank {
+  --card-light: #58727c;
+  --card-dark: #263941;
+  --card-trim: #9db9be;
 }
 
-.card .card-name {
-  font-size: 12px;
-  font-weight: 700;
-  color: #3b2f4d;
-  text-align: center;
+.card.card-ifv {
+  --card-light: #776747;
+  --card-dark: #40382c;
+  --card-trim: #bba475;
+}
+
+.card .card-art {
+  display: block;
+  width: 100%;
+  pointer-events: none;
 }
 
 .card .card-cost {
-  position: absolute;
-  top: -8px;
-  right: -8px;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  background: radial-gradient(circle, #f72585, #b5179e);
-  color: #fff;
-  font-weight: 800;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 14px;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: clamp(1px, 0.24vw, 3px);
+  width: 84%;
+  height: clamp(3px, 0.56vw, 6px);
+}
+
+.card-cost > span {
+  border-radius: 1px;
+  background: linear-gradient(90deg, #fbe1a5 var(--filled), #a9b9ac45 var(--filled));
 }
 
 /* 提示 toast */
@@ -234,7 +255,7 @@ body {
   padding: 26px 34px;
   color: #fff;
   text-align: center;
-  max-width: 420px;
+  width: min(420px, calc(100vw - 32px));
   backdrop-filter: blur(8px);
   border: 1px solid rgba(255, 255, 255, 0.25);
   pointer-events: auto;
@@ -257,21 +278,40 @@ body {
   margin-bottom: 18px;
 }
 
-#intro-panel button {
-  background: linear-gradient(90deg, #06d6a0, #4cc9f0);
-  border: none;
+.team-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.team-options button {
+  background: linear-gradient(160deg, #963e45, #5e2934);
+  border: 1px solid #cf8681;
   color: #fff;
   font-size: 16px;
   font-weight: 800;
-  padding: 12px 34px;
-  border-radius: 999px;
+  padding: 13px 8px;
+  border-radius: 12px;
   cursor: pointer;
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
   transition: transform 0.15s ease;
 }
 
-#intro-panel button:hover {
-  transform: scale(1.06);
+.team-options button[data-team="enemy"] {
+  background: linear-gradient(160deg, #426c92, #263f61);
+  border-color: #83a7c8;
+}
+
+.team-options button:hover,
+.team-options button:focus-visible {
+  transform: translateY(-2px);
+  outline: 2px solid #f2e1ac;
+  outline-offset: 2px;
+}
+
+#intro-panel .intro-help {
+  margin: 16px 0 0;
+  font-size: 13px;
 }
 
 /* 右上角控制栏 */
@@ -582,7 +622,7 @@ body {
 
 /* 刷新手牌按钮 */
 #btn-reroll {
-  bottom: 148px;
+  bottom: calc(58px + var(--card-height));
   left: 50%;
   transform: translateX(-50%);
   background: rgba(30, 42, 62, 0.8);
@@ -653,22 +693,6 @@ body {
   width: auto;
   min-width: 56px;
 }
-/* 卡牌按兵种类型配色 */
-.card.card-inf {
-  background: linear-gradient(160deg, #d7f5d3, #7bc96f);
-}
-
-.card.card-tank {
-  background: linear-gradient(160deg, #d9e2e8, #7f95a5);
-}
-
-.card.card-veh {
-  background: linear-gradient(160deg, #ffe6c2, #e8a24a);
-}
-
-.card.card-inf .card-name { color: #1b5e20; }
-.card.card-tank .card-name { color: #263238; }
-.card.card-veh .card-name { color: #4e342e; }
 /* 游戏结束结算界面 */
 #gameover-overlay {
   position: absolute;
