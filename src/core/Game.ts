@@ -52,7 +52,7 @@ export class Game {
     this.scene.add(hemi, sun);
 
     // 相机
-    this.camera = new OrbitCamera(canvas);
+    this.camera = new OrbitCamera(canvas, (x, y) => this.deployAtScreenPoint(x, y));
     this.camera.faceTeam(this.playerTeam, this.arena);
 
     // 地面
@@ -98,13 +98,18 @@ export class Game {
     const updateScore = () => this.updateScore();
     this.events.on('tower-destroyed', updateScore);
     this.events.on('town-neutralized', updateScore);
-    this.events.on('flag-captured', updateScore);
+    this.events.on('town-captured', updateScore);
     this.updateScore();
     this.events.on('game-over', () => {
       this.started = false;
     });
     this.events.on('map-selected', (arena: ArenaMap) => this.selectMap(arena));
     this.events.on('game-start', (team: Team) => this.startMatch(team));
+    this.events.on('view-center', () => this.camera.focusOn({ x: 0, z: 0 }));
+    this.events.on('view-main-base', () => {
+      const position = this.battle.getMainBasePosition(this.playerTeam);
+      if (position) this.camera.focusOn(position);
+    });
     this.events.on('editor-closed', () => {
       // 编辑器关闭：重载兵种数据并刷新手牌
       reloadUnitDefs();
@@ -123,17 +128,8 @@ export class Game {
       this.resetMatch();
     });
 
-    // 点击部署
-    canvas.addEventListener('pointerdown', (e) => {
-      if (!this.started || this.paused) return;
-      if (e.button === 0 && this.hud.getSelectedCard()) {
-        const hit = this.camera.raycastToGround(e.clientX, e.clientY, canvas);
-        if (hit) this.hud.tryDeploy(hit.x, hit.z);
-      }
-    });
-
-    // 窗口尺寸
-    window.addEventListener('resize', () => this.onResize());
+    // 跟随画布大小，兼顾移动端地址栏和屏幕方向变化。
+    new ResizeObserver(() => this.onResize()).observe(canvas);
     this.onResize();
 
     // 开始循环
@@ -144,11 +140,20 @@ export class Game {
     return this.playerTeam === 'ally' ? 'enemy' : 'ally';
   }
 
+  private deployAtScreenPoint(x: number, y: number): void {
+    if (!this.started || this.paused || !this.hud.getSelectedCard()) return;
+    const hit = this.camera.raycastToGround(x, y, this.canvas);
+    if (hit) this.hud.tryDeploy(hit.x, hit.z);
+  }
+
   private startMatch(team: Team): void {
     this.playerTeam = team;
     this.battle.setPlayerTeam(team);
     this.camera.faceTeam(team, this.arena);
     this.hud.showBattle(team);
+    for (const site of this.battle.towers) {
+      if (site.isMainBase) this.hud.registerMainBaseLabel(site);
+    }
     this.started = true;
   }
 
@@ -221,15 +226,16 @@ export class Game {
   }
 
   private onResize(): void {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+    const w = this.canvas.clientWidth;
+    const h = this.canvas.clientHeight;
+    if (w === 0 || h === 0) return;
     this.renderer.setSize(w, h, false);
+    this.camera.resize(w / h);
   }
 
   private tick(): void {
     const dt = Math.min(this.clock.getDelta(), 0.05);
-    const aspect = window.innerWidth / window.innerHeight;
-    this.camera.update(aspect);
+    this.camera.update();
 
     if (this.started && !this.paused) {
       const opponent = this.opponentTeam;

@@ -1,9 +1,11 @@
 import * as THREE from 'three';
+import type { AttackTarget } from './Unit';
 
 const styles = {
   infantry: { color: 0xffd792, speed: 18, trail: 0.45, radius: 0.047, arc: 0, flash: 0.34, impact: 0.36, impactTime: 0.13 },
   ifv: { color: 0xffb364, speed: 14, trail: 0.60, radius: 0.069, arc: 0.12, flash: 0.52, impact: 0.55, impactTime: 0.18 },
   tank: { color: 0xff955b, speed: 10, trail: 0.74, radius: 0.090, arc: 0.27, flash: 0.74, impact: 0.85, impactTime: 0.24 },
+  artillery: { color: 0xffa96c, speed: 14, trail: 1.0, radius: 0.095, arc: 1.5, flash: 0.8, impact: 0.9, impactTime: 0.27 },
 };
 
 const tracerGeometry = new THREE.SphereGeometry(1, 10, 6);
@@ -27,7 +29,7 @@ function glowTexture(): THREE.DataTexture {
 
 const glow = glowTexture();
 
-/** 动画单独播放，伤害由发起攻击的单位即时结算。 */
+/** 弹体跟随目标的位置，在进入命中特效的同一帧结算伤害。 */
 export class Projectile {
   readonly mesh = new THREE.Group();
   private readonly style: (typeof styles)[keyof typeof styles];
@@ -39,11 +41,20 @@ export class Projectile {
   private readonly head = new THREE.Vector3();
   private readonly tail = new THREE.Vector3();
   private readonly direction = new THREE.Vector3();
+  private readonly to: THREE.Vector3;
   private elapsed = 0;
 
-  constructor(private readonly from: THREE.Vector3, private readonly to: THREE.Vector3, kind: keyof typeof styles) {
+  constructor(
+    private readonly from: THREE.Vector3,
+    readonly target: AttackTarget,
+    kind: keyof typeof styles,
+    private readonly damage: number,
+    private readonly showLaunch: boolean,
+    targetVisible: boolean,
+  ) {
     this.style = styles[kind];
-    this.path.subVectors(to, from);
+    this.to = target.getHitPosition();
+    this.path.subVectors(this.to, from);
     this.flightTime = Math.max(0.09, this.path.length() / this.style.speed);
     this.tracer = new THREE.Mesh(tracerGeometry, new THREE.MeshBasicMaterial({
       color: kind === 'infantry' ? 0xfff4c5 : 0xffdb9e,
@@ -54,15 +65,22 @@ export class Projectile {
     this.tip = this.createGlow();
     this.burst = this.createGlow();
     this.mesh.add(this.tracer, this.tip, this.burst);
-    this.update(0);
+    this.update(0, targetVisible);
   }
 
-  update(dt: number): boolean {
+  update(dt: number, targetVisible: boolean, applyDamage = true): boolean {
+    const wasTraveling = this.elapsed < this.flightTime;
+    const targetAlive = this.target.alive();
+    if (wasTraveling && targetAlive) {
+      this.to.copy(this.target.getHitPosition());
+      this.path.subVectors(this.to, this.from);
+    }
     this.elapsed += dt;
     const progress = Math.min(1, this.elapsed / this.flightTime);
     const traveling = progress < 1;
-    this.tracer.visible = traveling;
-    this.tip.visible = traveling;
+    this.tracer.visible = traveling && this.showLaunch && targetVisible;
+    this.tip.visible = this.tracer.visible;
+    this.burst.visible = targetVisible && (!traveling || this.showLaunch);
     if (traveling) {
       const tailShift = this.style.trail / Math.max(this.style.trail, this.path.length());
       this.pointAt(progress, this.head);
@@ -78,6 +96,7 @@ export class Projectile {
       this.burst.scale.setScalar(this.style.flash);
       this.burst.material.opacity = Math.max(0, 1 - this.elapsed / 0.095);
     } else {
+      if (wasTraveling && targetAlive && applyDamage) this.target.takeDamage(this.damage);
       const fade = (this.elapsed - this.flightTime) / this.style.impactTime;
       if (fade >= 1) return true;
       this.burst.position.copy(this.to);

@@ -10,8 +10,10 @@ export type Team = 'ally' | 'enemy';
 
 export interface MatchResult {
   winner: Team;
-  reason: 'main-flag-captured' | 'flags-lost';
+  reason: 'main-base-destroyed';
 }
+
+export const MAIN_BASE_HP = 1000;
 
 /** 兵种定义（微数据库） */
 export type { UnitDef };
@@ -24,9 +26,9 @@ const BASE_ARENA_WIDTH = 32;
 const BASE_ARENA_DEPTH = 36;
 
 export const ARENA_MAPS = {
-  small: { name: '小型', width: BASE_ARENA_WIDTH * MAP_SCALE, depth: BASE_ARENA_DEPTH * MAP_SCALE, townRows: 1, townColumns: 3, townVision: 10, elixirCap: 10 },
-  medium: { name: '中型', width: 48 * MAP_SCALE, depth: 54 * MAP_SCALE, townRows: 2, townColumns: 3, townVision: 15, elixirCap: 20 },
-  large: { name: '大型', width: 72 * MAP_SCALE, depth: 80 * MAP_SCALE, townRows: 3, townColumns: 4, townVision: 20, elixirCap: 30 },
+  small: { name: '小型', width: BASE_ARENA_WIDTH * MAP_SCALE, depth: BASE_ARENA_DEPTH * MAP_SCALE, townRows: 1, townColumns: 3, siteVision: 10, elixirCap: 10 },
+  medium: { name: '中型', width: 48 * MAP_SCALE, depth: 54 * MAP_SCALE, townRows: 2, townColumns: 3, siteVision: 15, elixirCap: 20 },
+  large: { name: '大型', width: 72 * MAP_SCALE, depth: 80 * MAP_SCALE, townRows: 3, townColumns: 4, siteVision: 20, elixirCap: 30 },
 } as const;
 
 export type ArenaSize = keyof typeof ARENA_MAPS;
@@ -55,15 +57,14 @@ export const OCCUPY = {
   siteRadius: 2.25,
   townEngageDistance: 5,
   townStageTime: 10,
-  mainFlagGrayTime: 10,
-  mainFlagCaptureTime: 20,
 };
 
 /** 战场规则 */
 export const BATTLE = {
-  mainFlagVision: 5,
   maxChase: 10,
   spawnProtection: 1, // 部署保护（秒）
+  minPenetrationMultiplier: 0.5,
+  maxPenetrationMultiplier: 2,
 };
 
 export const HAND_SIZE = 8;

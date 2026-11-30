@@ -6,6 +6,7 @@ import { EventBus } from '../core/EventBus';
 import { icon } from './Icons';
 import {
   ATTACK_PRIORITY_ROW,
+  DEPLOYMENT_TIME_ROW,
   EditorTable,
   PIECE_TYPE_ROW,
   escapeHtml,
@@ -48,11 +49,12 @@ export class EditorPage {
   }
 
   private render(): void {
+    const scrollLeft = this.el.querySelector('.editor-table-scroll')?.scrollLeft ?? 0;
     this.el.innerHTML = `
       <div class="editor-head">
         <div>
           <h1 class="icon-label">${icon('settings')} <span>棋子参数数据库</span></h1>
-          <div class="hint">「类型」填写兵、甲等标签。「优先攻击」填写要优先攻击的目标类型，留空时就近攻击。修改自动保存。</div>
+          <div class="hint">点击兵种列头的加号可在该列左侧插入。「类型」填写兵、甲等标签。「优先攻击」留空时就近攻击。「部署时间」以秒计，用于架设和收起。修改自动保存。</div>
         </div>
         <div class="editor-actions">
           <button class="editor-export icon-label" id="editor-export" type="button">${icon('download')} <span>导出 JSON</span></button>
@@ -62,6 +64,7 @@ export class EditorPage {
       <div class="editor-tables single">${this.tableHtml()}</div>
       <div class="editor-save-tip">数据保存在本地浏览器（localStorage），刷新不丢失；「导出 JSON」可下载全部参数</div>
     `;
+    this.el.querySelector('.editor-table-scroll')!.scrollLeft = scrollLeft;
     this.bindEvents();
   }
 
@@ -70,7 +73,11 @@ export class EditorPage {
     const head = t.columns
       .map(
         (c, ci) =>
-          `<th class="col-head"><input class="name-input" data-col-name="${ci}" value="${escapeHtml(c)}"><button class="editor-del-btn icon-label" type="button" data-del-col="${ci}" title="删除该兵种" aria-label="${escapeHtml(`删除兵种 ${c}`)}">${icon('close')}</button></th>`,
+          `<th class="col-head">
+            <button class="editor-add-btn editor-insert-btn icon-label" type="button" data-add-col="${ci}" title="在此列左侧插入兵种" aria-label="${escapeHtml(`在「${c}」前插入兵种`)}">${icon('plus')}</button>
+            <input class="name-input" data-col-name="${ci}" value="${escapeHtml(c)}">
+            <button class="editor-del-btn icon-label" type="button" data-del-col="${ci}" title="删除该兵种" aria-label="${escapeHtml(`删除兵种 ${c}`)}">${icon('close')}</button>
+          </th>`,
       )
       .join('');
     const rowsHtml = t.rows
@@ -79,6 +86,7 @@ export class EditorPage {
         const isMove = isMoveRow(r);
         const isType = r.trim() === PIECE_TYPE_ROW;
         const isPriority = r.trim() === ATTACK_PRIORITY_ROW;
+        const isDeploymentTime = r.trim() === DEPLOYMENT_TIME_ROW;
         const cellsHtml = t.columns
           .map((name, ci) => {
             const v = t.cells[ri]?.[ci] ?? (isType || isPriority ? '' : 0);
@@ -91,33 +99,38 @@ export class EditorPage {
             if (isType || isPriority) {
               return `<td><input type="text" data-cell="${ri},${ci}" data-text-cell aria-label="${escapeHtml(`${name} ${r}`)}" placeholder="${isPriority ? '就近' : '兵 / 甲'}" value="${escapeHtml(String(v))}"></td>`;
             }
+            if (isDeploymentTime) {
+              return `<td><input type="number" min="0" step="any" data-cell="${ri},${ci}" aria-label="${escapeHtml(`${name} 部署时间（秒）`)}" value="${escapeHtml(String(v))}"></td>`;
+            }
             return `<td><input type="text" data-cell="${ri},${ci}" value="${escapeHtml(String(v))}"></td>`;
           })
           .join('');
         const title = isTeam ? ' title="阵营：龙 / 鹰"' : isMove ? ' title="移动方向：左 / 右"' : '';
-        const rowHead = isType || isPriority ? escapeHtml(r) :
+        const rowHead = isType || isPriority || isDeploymentTime ? escapeHtml(r) :
           `<input class="name-input" data-row-name="${ri}" value="${escapeHtml(r)}"${title}><button class="editor-del-btn icon-label" type="button" data-del-row="${ri}" title="删除该属性" aria-label="${escapeHtml(`删除属性 ${r}`)}">${icon('close')}</button>`;
         return `<tr><th class="row-head" scope="row">${rowHead}</th>${cellsHtml}<td></td></tr>`;
       })
       .join('');
     return `
       <div class="editor-table-card">
-        <table class="editor-table">
-          <thead>
-            <tr>
-              <th>属性 \\ 兵种</th>
-              ${head}
-              <th><button class="editor-add-btn icon-label" type="button" data-add-col aria-label="新增兵种列">${icon('plus')} <span>列</span></button></th>
-            </tr>
-          </thead>
-          <tbody>
-            ${rowsHtml}
-            <tr>
-              <th class="row-head"><button class="editor-add-btn icon-label" type="button" data-add-row aria-label="新增属性行">${icon('plus')} <span>行</span></button></th>
-              <td colspan="${t.columns.length}"></td>
-            </tr>
-          </tbody>
-        </table>
+        <div class="editor-table-scroll">
+          <table class="editor-table">
+            <thead>
+              <tr>
+                <th>属性 \\ 兵种</th>
+                ${head}
+                <th><button class="editor-add-btn icon-label" type="button" data-add-col="${t.columns.length}" aria-label="新增兵种列">${icon('plus')} <span>列</span></button></th>
+              </tr>
+            </thead>
+            <tbody>
+              ${rowsHtml}
+              <tr>
+                <th class="row-head"><button class="editor-add-btn icon-label" type="button" data-add-row aria-label="新增属性行">${icon('plus')} <span>行</span></button></th>
+                <td colspan="${t.columns.length + 1}"></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     `;
   }
@@ -156,7 +169,11 @@ export class EditorPage {
       inp.addEventListener('change', () => {
         const ci = Number(inp.dataset.colName);
         const name = inp.value.trim();
-        if (name) this.table.columns[ci] = name;
+        if (name) {
+          this.table.columns[ci] = name;
+          inp.parentElement?.querySelector('[data-add-col]')?.setAttribute('aria-label', `在「${name}」前插入兵种`);
+          inp.parentElement?.querySelector('[data-del-col]')?.setAttribute('aria-label', `删除兵种 ${name}`);
+        }
         saveEditorTable(this.table);
       });
     });
@@ -171,18 +188,22 @@ export class EditorPage {
       });
     });
 
-    // + 列：增加兵种棋子（默认阵营 0 = 龙方）
+    // 在指定列的位置新增兵种（默认阵营 0 = 龙方）。
     this.el.querySelectorAll<HTMLButtonElement>('[data-add-col]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const name = window.prompt('新兵种（棋子）名称：');
+        const name = window.prompt('新兵种（棋子）名称：')?.trim();
         if (!name) return;
-        this.table.columns.push(name);
+        const ci = Number(btn.dataset.addCol);
+        this.table.columns.splice(ci, 0, name);
         this.table.cells.forEach((row, ri) => {
-          const name = this.table.rows[ri].trim();
-          row.push(name === PIECE_TYPE_ROW || name === ATTACK_PRIORITY_ROW ? '' : 0);
+          const attribute = this.table.rows[ri].trim();
+          const initial = attribute === PIECE_TYPE_ROW || attribute === ATTACK_PRIORITY_ROW ? '' : 0;
+          while (row.length < ci) row.push(initial);
+          row.splice(ci, 0, initial);
         });
         saveEditorTable(this.table);
         this.render();
+        this.el.querySelector<HTMLInputElement>(`[data-col-name="${ci}"]`)?.focus();
       });
     });
 

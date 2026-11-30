@@ -3,6 +3,11 @@ import { Team } from '../config';
 
 const gold = '#f7d791';
 const darkGold = '#ab7039';
+const clothColors = {
+  main: { ally: ['#bb4141', '#682635', gold], enemy: ['#4779a8', '#233d69', '#eddcb0'] },
+  town: { ally: ['#b62332', '#661320', gold], enemy: ['#265eb2', '#152d64', '#eddcb0'] },
+  neutral: ['#758183', '#505a5c', '#c6cfca'],
+} as const;
 
 function trace(ctx: CanvasRenderingContext2D, data: string, fill: string, stroke?: string, width = 1.5): void {
   const path = new Path2D(data);
@@ -50,7 +55,8 @@ function eagle(ctx: CanvasRenderingContext2D): void {
 const cache = new Map<string, THREE.CanvasTexture>();
 
 export function flagArtwork(king: boolean, team: Team, gray: boolean): THREE.CanvasTexture {
-  const key = `${king ? 'main' : 'small'}:${gray ? 'gray' : team}`;
+  const layout = king ? 'main' : 'town';
+  const key = `${layout}:${gray ? 'gray' : team}`;
   const cached = cache.get(key);
   if (cached) return cached;
 
@@ -58,9 +64,7 @@ export function flagArtwork(king: boolean, team: Team, gray: boolean): THREE.Can
   const w = canvas.width = king ? 640 : 320;
   const h = canvas.height = king ? 384 : 160;
   const ctx = canvas.getContext('2d')!;
-  const colors = gray ? ['#758183', '#505a5c', '#c6cfca']
-    : team === 'ally' ? ['#bb4141', '#682635', gold] : ['#4779a8', '#233d69', '#eddcb0'];
-  const [light, dark, braid] = colors;
+  const [light, dark, braid] = gray ? clothColors.neutral : clothColors[layout][team];
   const dye = ctx.createLinearGradient(0, 0, w, h);
   dye.addColorStop(0, dark);
   dye.addColorStop(0.41, light);

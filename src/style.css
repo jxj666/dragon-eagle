@@ -20,6 +20,7 @@ body {
   inset: 0;
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
   background: #24383f;
 }
@@ -133,7 +134,7 @@ body {
   border-radius: 12px;
 }
 
-#hud.choosing-team :is(#elixir-wrap, #btn-reroll, #card-hand, #btn-pause, #btn-exit) {
+#hud.choosing-team :is(#elixir-wrap, #btn-reroll, #card-hand, #btn-pause, #btn-exit, #view-controls) {
   display: none;
 }
 
@@ -351,7 +352,7 @@ body {
 }
 
 #intro-panel h1 > span {
-  background: linear-gradient(90deg, #ffd166, #f72585);
+  background: linear-gradient(90deg, #e63946, #3a86ff);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -571,62 +572,104 @@ body {
 
 .guide-card-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 172px), 1fr));
   gap: 8px;
 }
 
-.guide-card {
+.guide-stat-legend {
+  margin-block: 4px 10px;
+  color: #c9d6e8;
+  font-size: 13px;
+}
+
+.guide-stat-legend summary {
+  padding-block: 10px;
+  cursor: pointer;
+}
+
+.guide-stat-legend ul {
   display: grid;
-  grid-template-columns: 54px minmax(0, 1fr);
-  gap: 9px;
+  grid-template-columns: repeat(auto-fit, minmax(86px, 1fr));
+  gap: 6px 10px;
+  padding-bottom: 8px;
+}
+
+.guide-stat-legend li {
+  justify-content: flex-start;
+}
+
+.guide-card {
+  min-width: 0;
   background: #26364e;
   border: 1px solid #465976;
   border-radius: 9px;
-  padding: 9px;
+  padding: 8px 6px;
 }
 
 .guide-card img {
+  display: block;
   width: 100%;
   border-radius: 6px;
 }
 
-.guide-card header,
-.guide-card dl > div {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 5px;
+.guide-card header {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr);
+  align-items: center;
+  gap: 7px;
 }
 
 .guide-card h4 {
   overflow-wrap: anywhere;
   color: #f6f8fc;
-  font-size: 14px;
-}
-
-.guide-card-cost {
-  flex-shrink: 0;
-  color: #ffe2a0;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .guide-card dl {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 2px 8px;
-  margin-top: 5px;
-  font-size: 12px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px 2px;
+  margin-top: 8px;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
 
+.guide-card dl > div {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  min-width: 0;
+}
+
 .guide-card dt {
+  display: flex;
+  flex: none;
   color: #b8c7db;
 }
 
+.guide-card dt .ui-icon {
+  width: 10px;
+  height: 10px;
+}
+
+.guide-card dt .ui-icon--bolt {
+  color: #ffe2a0;
+}
+
+.guide-stat-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .guide-card dd {
-  text-align: right;
-  overflow-wrap: anywhere;
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* 右上角控制栏 */
@@ -656,6 +699,41 @@ body {
 
 #ctrl-bar #btn-exit:hover {
   background: rgba(220, 60, 60, 0.9);
+}
+
+#view-controls {
+  left: 14px;
+  bottom: 12px;
+  display: grid;
+  gap: 7px;
+}
+
+#view-controls button {
+  justify-content: flex-start;
+  min-height: 34px;
+  padding: 6px 12px;
+  border: 1px solid #718198;
+  border-radius: 9px;
+  background: rgba(30, 42, 62, 0.82);
+  color: #f6f8fc;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+#view-controls button:hover {
+  background: #354968;
+}
+
+#view-controls button:focus-visible {
+  outline: 2px solid #f2e1ac;
+  outline-offset: 2px;
+}
+
+@media (max-width: 1040px) {
+  #view-controls {
+    bottom: calc(92px + var(--card-height));
+  }
 }
 
 /* 暂停遮罩 */
@@ -772,6 +850,10 @@ body {
   border: 1px solid rgba(255, 255, 255, 0.15);
   border-radius: 14px;
   padding: 14px;
+  min-width: 0;
+}
+
+.editor-table-scroll {
   overflow: auto;
 }
 
@@ -809,9 +891,21 @@ body {
 }
 
 .editor-table th.row-head {
-  background: rgba(255, 255, 255, 0.05);
   text-align: left;
   min-width: 90px;
+}
+
+.editor-table th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: #26313c;
+  box-shadow: inset -1px 0 rgba(255, 255, 255, 0.2);
+}
+
+.editor-table thead th:first-child {
+  z-index: 2;
+  background: #303d49;
 }
 
 .editor-table input {
@@ -872,6 +966,11 @@ body {
   background: rgba(126, 224, 161, 0.3);
 }
 
+.editor-insert-btn {
+  padding: 1px 4px;
+  vertical-align: middle;
+}
+
 .editor-save-tip {
   margin-top: 14px;
   font-size: 12px;
@@ -879,7 +978,7 @@ body {
 }
 
 
-/* ========== 血条（单位/旗帜） ========== */
+/* ========== 血条（单位/主基地） ========== */
 .world-label {
   position: absolute;
   pointer-events: none;
@@ -900,18 +999,37 @@ body {
   border-radius: 4px;
   background: rgba(20, 28, 44, 0.75);
   border: 1px solid rgba(255, 255, 255, 0.55);
+  opacity: 0.3;
   overflow: hidden;
+}
+
+.world-label--base .hp-bar {
+  width: 82px;
+  height: 10px;
+}
+
+.world-label--base .hp-value {
+  margin-bottom: 2px;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 3px #141c2c, 0 0 2px #141c2c;
+  white-space: nowrap;
 }
 
 .world-label .hp-fill {
   height: 100%;
   width: 100%;
-  background: linear-gradient(90deg, #06d6a0, #4cc9f0);
   transition: width 0.12s linear;
 }
 
+.world-label.ally .hp-fill {
+  background: #e63946;
+}
+
 .world-label.enemy .hp-fill {
-  background: linear-gradient(90deg, #f06548, #ff6b6b);
+  background: #3a86ff;
 }
 
 /* ========== 编辑器导出按钮 ========== */
@@ -1071,4 +1189,301 @@ body {
 
 #btn-home {
   background: rgba(255, 255, 255, 0.15);
+}
+
+@media (max-width: 820px), (pointer: coarse), (max-height: 540px) and (max-width: 1000px) {
+  #hud {
+    --safe-top: max(6px, env(safe-area-inset-top, 0px));
+    --safe-right: max(8px, env(safe-area-inset-right, 0px));
+    --safe-bottom: max(6px, env(safe-area-inset-bottom, 0px));
+    --safe-left: max(8px, env(safe-area-inset-left, 0px));
+    --card-width: clamp(64px, 20vw, 82px);
+    --hand-gap: 6px;
+    --hand-tools-bottom: calc(var(--safe-bottom) + var(--card-height) + 14px);
+  }
+
+  #top-bar {
+    top: var(--safe-top);
+    left: var(--safe-left);
+    transform: none;
+    gap: 4px;
+    min-height: 44px;
+    padding: 5px 7px;
+    pointer-events: none;
+  }
+
+  .team-label {
+    min-width: 0;
+    gap: 3px;
+    padding: 4px;
+    font-size: 13px;
+  }
+
+  .team-label .dot {
+    width: 8px;
+    height: 8px;
+  }
+
+  .tower-score,
+  .score-title {
+    font-size: 13px;
+    letter-spacing: 0;
+  }
+
+  .score-title .ui-icon {
+    display: none;
+  }
+
+  #ctrl-bar {
+    top: var(--safe-top);
+    right: var(--safe-right);
+    gap: 4px;
+  }
+
+  #view-controls {
+    bottom: var(--hand-tools-bottom);
+    left: var(--safe-left);
+    display: flex;
+    gap: 4px;
+  }
+
+  #btn-reroll {
+    right: var(--safe-right);
+    bottom: var(--hand-tools-bottom);
+    left: auto;
+    transform: none;
+  }
+
+  #ctrl-bar button,
+  #view-controls button,
+  #btn-reroll {
+    justify-content: center;
+    width: 44px;
+    min-height: 44px;
+    padding: 0;
+    font-size: 17px;
+    touch-action: manipulation;
+  }
+
+  /* Icon-only buttons keep their text in the accessibility tree. */
+  :is(#ctrl-bar button, #view-controls button, #btn-reroll) > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  #elixir-wrap {
+    right: calc(var(--safe-right) + 52px);
+    bottom: calc(var(--hand-tools-bottom) + 9px);
+    left: calc(var(--safe-left) + 100px);
+    transform: none;
+    width: auto;
+  }
+
+  #elixir-text {
+    font-size: 12px;
+  }
+
+  #card-hand {
+    right: var(--safe-right);
+    bottom: var(--safe-bottom);
+    left: var(--safe-left);
+    transform: none;
+    width: auto;
+    max-width: none;
+    justify-content: safe center;
+    padding: 8px 4px 4px;
+    overscroll-behavior-x: contain;
+    touch-action: pan-x;
+  }
+
+  .card:hover {
+    transform: none;
+  }
+
+  .card.selected {
+    transform: translateY(-5px);
+  }
+
+  .card .card-name {
+    font-size: 10px;
+  }
+
+  #top-bar,
+  #ctrl-bar,
+  #view-controls,
+  #btn-reroll,
+  #elixir-wrap,
+  #card-hand,
+  #toast {
+    z-index: 6;
+  }
+
+  #toast {
+    top: calc(var(--safe-top) + 52px);
+    max-width: calc(100% - var(--safe-left) - var(--safe-right));
+    width: max-content;
+    padding-inline: 12px;
+    font-size: 12px;
+    text-align: center;
+  }
+
+  #intro-panel {
+    top: calc((100% + var(--safe-top) - var(--safe-bottom)) / 2);
+    left: calc((100% + var(--safe-left) - var(--safe-right)) / 2);
+    width: min(420px, calc(100% - var(--safe-left) - var(--safe-right) - 12px));
+    max-height: calc(100% - var(--safe-top) - var(--safe-bottom) - 12px);
+    padding: 16px 14px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .map-options {
+    min-width: 0;
+    gap: 6px;
+    margin-block: 12px;
+  }
+
+  .map-option small {
+    font-size: 11px;
+  }
+
+  .team-options button,
+  .guide-trigger,
+  .game-guide button,
+  .editor-actions button {
+    min-height: 44px;
+  }
+
+  .game-guide {
+    inset: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+    width: auto;
+    max-width: none;
+    max-height: calc(100% - var(--safe-top) - var(--safe-bottom));
+  }
+
+  .guide-header {
+    padding-block: 8px;
+  }
+
+  .guide-header h2 {
+    font-size: 20px;
+  }
+
+  .guide-nav {
+    padding-bottom: 8px;
+  }
+
+  .guide-content {
+    min-height: 0;
+    padding-top: 12px;
+  }
+
+  .guide-map-table :is(th, td) {
+    padding-inline: 4px;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+  }
+
+  .guide-card-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+  }
+
+  .pause-box,
+  .gameover-box {
+    max-width: calc(100% - var(--safe-left) - var(--safe-right) - 16px);
+    padding: 20px 16px;
+  }
+
+  .gameover-actions {
+    flex-wrap: wrap;
+  }
+
+  .gameover-actions button {
+    min-height: 44px;
+    padding-inline: 14px;
+  }
+
+  #editor-overlay {
+    padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+    overscroll-behavior: contain;
+  }
+
+  .editor-head {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  .editor-head h1 {
+    font-size: 18px;
+  }
+
+  .editor-head .hint {
+    line-height: 1.5;
+  }
+
+  .editor-table-card {
+    padding: 5px;
+  }
+
+  .editor-tables.single {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .editor-table-scroll {
+    overscroll-behavior-x: contain;
+  }
+
+  .editor-table input,
+  .editor-table select,
+  .editor-table input.name-input {
+    min-height: 40px;
+    font-size: 16px;
+  }
+
+  .editor-table th.col-head input.name-input {
+    width: 138px;
+  }
+
+  .editor-table th.row-head input.name-input {
+    width: 76px;
+  }
+
+  .editor-add-btn,
+  .editor-del-btn {
+    min-width: 40px;
+    min-height: 40px;
+  }
+}
+
+@media (orientation: landscape) and (max-width: 1000px) and (max-height: 540px) {
+  #hud {
+    --card-width: clamp(52px, 15vh, 72px);
+  }
+
+  #hud.choosing-team #top-bar {
+    display: none;
+  }
+
+  #intro-panel h1 {
+    font-size: 24px;
+    margin-bottom: 4px;
+  }
+
+  #intro-panel p {
+    margin-bottom: 8px;
+  }
+
+  .map-options {
+    margin-block: 8px;
+  }
+
+  .guide-trigger {
+    margin-top: 8px;
+  }
 }

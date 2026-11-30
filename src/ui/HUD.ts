@@ -22,6 +22,7 @@ interface CardUI {
 interface WorldLabel {
   el: HTMLElement;
   fill: HTMLElement;
+  hpValue: HTMLElement | null;
   getPos: () => THREE.Vector3;
   getHp: () => number;
   getMax: () => number;
@@ -69,9 +70,9 @@ export class HUD {
     top.className = 'hud-panel';
     top.id = 'top-bar';
     top.innerHTML = `
-      <div class="team-label ally"><span class="dot"></span><span>龙方</span><span class="tower-score" id="score-ally" title="据点总数（主旗与城镇）"></span></div>
+      <div class="team-label ally"><span class="dot"></span><span>龙</span><span class="tower-score" id="score-ally" title="据点总数（主基地与城镇）"></span></div>
       <div class="score-title icon-label">${icon('battle')} <span>龙与鹰</span></div>
-      <div class="team-label enemy"><span class="tower-score" id="score-enemy" title="据点总数（主旗与城镇）"></span><span>鹰方</span><span class="dot"></span></div>
+      <div class="team-label enemy"><span class="tower-score" id="score-enemy" title="据点总数（主基地与城镇）"></span><span>鹰</span><span class="dot"></span></div>
     `;
     this.root.appendChild(top);
     this.scoreEls = {
@@ -111,6 +112,19 @@ export class HUD {
     this.pauseBtn = ctrl.querySelector<HTMLButtonElement>('#btn-pause')!;
     this.updatePauseButton(false);
     this.root.appendChild(ctrl);
+
+    const viewControls = document.createElement('div');
+    viewControls.className = 'hud-panel';
+    viewControls.id = 'view-controls';
+    viewControls.setAttribute('role', 'group');
+    viewControls.setAttribute('aria-label', '镜头定位');
+    viewControls.innerHTML = `
+      <button class="icon-label" id="btn-view-center" type="button" title="回到地图中心">${icon('center')} <span>视图居中</span></button>
+      <button class="icon-label" id="btn-view-main-base" type="button" title="聚焦己方主基地">${icon('flag')} <span>主基地居中</span></button>
+    `;
+    this.root.appendChild(viewControls);
+    viewControls.querySelector('#btn-view-center')!.addEventListener('click', () => this.events.emit('view-center', undefined));
+    viewControls.querySelector('#btn-view-main-base')!.addEventListener('click', () => this.events.emit('view-main-base', undefined));
 
     // 暂停遮罩
     this.pauseOverlay = document.createElement('div');
@@ -191,8 +205,8 @@ export class HUD {
       </fieldset>
       <p>选择阵营开始对战</p>
       <div class="team-options">
-        <button class="icon-label" type="button" data-team="ally">${icon('dragon')} <span>龙方</span></button>
-        <button class="icon-label" type="button" data-team="enemy">${icon('eagle')} <span>鹰方</span></button>
+        <button class="icon-label" type="button" data-team="ally">${icon('dragon')} <span>龙</span></button>
+        <button class="icon-label" type="button" data-team="enemy">${icon('eagle')} <span>鹰</span></button>
       </div>
       <button class="guide-trigger icon-label" type="button" aria-haspopup="dialog">${icon('book')} <span>玩法字典</span></button>
     `;
@@ -216,14 +230,14 @@ export class HUD {
         this.labels.delete(t.id);
       }
       const side = t.team === null ? '中立' : t.team === this.playerTeam ? '我方' : '敌方';
-      this.showToast(`${side}${t.isMainFlag ? '主旗' : '城镇'}被摧毁`);
+      this.showToast(`${side}${t.isMainBase ? '主基地' : '城镇'}被摧毁`);
     });
     this.events.on('town-neutralized', () => {
       this.showToast('一座城镇已转为中立');
     });
-    this.events.on('flag-captured', (t: Tower) => {
+    this.events.on('town-captured', (t: Tower) => {
       const side = t.team === this.playerTeam ? '我方' : '敌方';
-      this.showToast(`${side}占领了${t.isMainFlag ? '对方主旗' : '一座城镇'}`);
+      this.showToast(`${side}占领了一座城镇`);
     });
     this.events.on('unit-spawned', (u: Unit) => this.registerUnitLabel(u));
     this.events.on('unit-dead', (u: Unit) => {
@@ -255,7 +269,7 @@ export class HUD {
     const card = document.createElement('button');
     card.type = 'button';
     card.className = `card card-${pieceFamily(def.model)}`;
-    card.title = `${def.name} · ${def.cost} 行动点`;
+    card.title = `${def.name} · ${def.cost} 行动点${def.deploymentTime > 0 ? ` · 部署 ${def.deploymentTime} 秒` : ''}`;
     card.setAttribute('aria-label', card.title);
     const cost = document.createElement('span');
     cost.className = 'card-cost';
@@ -321,6 +335,19 @@ export class HUD {
     );
   }
 
+  registerMainBaseLabel(base: Tower): void {
+    if (!base.isMainBase || !base.team) return;
+    this.addLabel(
+      base.id,
+      () => new THREE.Vector3(base.pos.x, base.pos.y + 2.1, base.pos.z),
+      () => base.hp,
+      () => base.maxHp,
+      base.team,
+      () => base.alive(),
+      true,
+    );
+  }
+
   private addLabel(
     id: string,
     getPos: () => THREE.Vector3,
@@ -328,13 +355,23 @@ export class HUD {
     getMax: () => number,
     team: Team,
     getVisible: () => boolean,
+    isMainBase = false,
   ): void {
     if (this.labels.has(id)) return;
     const el = document.createElement('div');
-    el.className = `world-label ${team === this.playerTeam ? 'ally' : 'enemy'}`;
+    el.className = `world-label ${team}`;
     el.innerHTML = `<div class="hp-bar"><div class="hp-fill" style="width:100%"></div></div>`;
+    let hpValue: HTMLElement | null = null;
+    if (isMainBase) {
+      el.classList.add('world-label--base');
+      el.setAttribute('role', 'group');
+      el.setAttribute('aria-label', `${team === 'ally' ? '龙' : '鹰'}主基地生命`);
+      hpValue = document.createElement('span');
+      hpValue.className = 'hp-value';
+      el.prepend(hpValue);
+    }
     this.root.appendChild(el);
-    this.labels.set(id, { el, fill: el.querySelector('.hp-fill')!, getPos, getHp, getMax, getVisible });
+    this.labels.set(id, { el, fill: el.querySelector('.hp-fill')!, hpValue, getPos, getHp, getMax, getVisible });
   }
 
   /** 每帧更新：血条投影到屏幕 */
@@ -352,7 +389,8 @@ export class HUD {
       const sx = (v.x * 0.5 + 0.5) * width;
       const sy = (-v.y * 0.5 + 0.5) * height;
       const max = label.getMax();
-      const ratio = max > 0 ? Math.max(0, Math.min(1, label.getHp() / max)) : 0;
+      const hp = Math.max(0, label.getHp());
+      const ratio = max > 0 ? Math.min(1, hp / max) : 0;
       if (v.z > 1) {
         label.el.classList.add('hidden');
         continue;
@@ -361,6 +399,10 @@ export class HUD {
       label.el.style.left = `${sx}px`;
       label.el.style.top = `${sy}px`;
       label.fill.style.width = `${ratio * 100}%`;
+      if (label.hpValue) {
+        const value = `${Math.ceil(hp)} / ${max}`;
+        if (label.hpValue.textContent !== value) label.hpValue.textContent = value;
+      }
     }
   }
 
@@ -397,7 +439,7 @@ export class HUD {
       this.refreshCardStates();
       this.showToast('已下达部署指令');
     } else {
-      this.showToast('请选择战场范围内、避开主旗和城镇的落点');
+      this.showToast('请选择战场范围内、避开主基地和城镇的落点');
     }
     return ok;
   }
@@ -418,11 +460,9 @@ export class HUD {
   }
 
   /** 显示游戏结束结算界面 */
-  private showGameOver({ winner, reason }: MatchResult): void {
+  private showGameOver({ winner }: MatchResult): void {
     const win = winner === this.playerTeam;
-    const summary = reason === 'main-flag-captured'
-      ? (win ? '你攻占了对方主旗。' : '己方主旗已被对手攻占。')
-      : (win ? '对方已失去所有据点。' : '己方已失去所有据点。');
+    const summary = win ? '你摧毁了对方主基地。' : '己方主基地已被摧毁。';
     this.gameOverOverlay.innerHTML = `
       <div class="gameover-box">
         <h2 class="icon-label">${icon(win ? 'trophy' : 'defeat')} <span>${win ? '胜利！' : '失败…'}</span></h2>
@@ -457,7 +497,7 @@ export class HUD {
     this.pauseOverlay.classList.add('hidden');
     this.gameOverOverlay.classList.add('hidden');
     this.updatePauseButton(false);
-    // 清理全部血条标签（旗帜会重建）
+    // 清理全部血条标签
     for (const label of this.labels.values()) label.el.remove();
     this.labels.clear();
     for (const cd of this.cards) cd.el.remove();

@@ -1,24 +1,24 @@
 import * as THREE from 'three';
 import { ArenaMap, BATTLE, Team, UnitStats } from '../config';
 import { clampToArena, Footprint, GroundPoint, groundDistanceSquared, moveOnArena } from '../core/Arena';
+import { ARTILLERY_BARREL_NAME, ARTILLERY_COMBAT_ANGLE, ARTILLERY_TRAVEL_ANGLE } from '../models/UnitModels';
 
-export type UnitTarget = Footprint & {
+type Target = Footprint & {
   id: string;
+  alive: () => boolean;
+};
+
+export type AttackTarget = Target & {
+  kind: 'unit' | 'base';
+  team: Team;
   armor: number;
   takeDamage: (damage: number) => void;
   getHitPosition: () => THREE.Vector3;
-  alive: () => boolean;
-} & (
-  | { kind: 'unit'; team: Team }
-  | { kind: 'building'; team: Team | null; occupyRadius: number; isMainFlag: boolean }
-);
+};
 
-export type AttackTarget = Extract<UnitTarget, { kind: 'unit' }>;
+export type UnitTarget = AttackTarget | (Target & { kind: 'town'; team: Team | null; occupyRadius: number });
 
-interface Engagement {
-  target: AttackTarget;
-  fired: boolean;
-}
+type Engagement = { target: AttackTarget } & ({ fired: false } | { fired: true; damage: number });
 
 export class Unit implements Footprint {
   hp: number;
@@ -30,6 +30,9 @@ export class Unit implements Footprint {
 
   private spawnProtection = BATTLE.spawnProtection;
   private deploymentGoal: GroundPoint | null;
+  private readonly artilleryBarrel?: THREE.Object3D;
+  private combatProgress = 0;
+  private wasCombatReady = false;
 
   constructor(
     readonly id: string,
@@ -45,6 +48,7 @@ export class Unit implements Footprint {
     this.flying = !!stats.flying;
     this.pos = new THREE.Vector3(entry.x, 0, entry.z);
     this.deploymentGoal = groundDistanceSquared(entry, destination) === 0 ? null : destination;
+    this.artilleryBarrel = mesh.getObjectByName(ARTILLERY_BARREL_NAME);
   }
 
   alive(): boolean {
@@ -67,7 +71,7 @@ export class Unit implements Footprint {
   update(
     dt: number,
     obstacles: readonly Footprint[],
-    findAttackTarget: (unit: Unit, allowOutsideRange: boolean) => AttackTarget | null,
+    findAttackTarget: (unit: Unit) => AttackTarget | null,
   ): Engagement | undefined {
     this.attackTimer = Math.max(0, this.attackTimer - dt);
 
@@ -77,36 +81,83 @@ export class Unit implements Footprint {
       return;
     }
 
-    let holdingTown = false;
-    const target = this.target;
-    if (target?.alive()) {
-      const range = target.kind === 'unit' ? this.stats.range : target.occupyRadius;
-      const distance = Math.sqrt(groundDistanceSquared(this.pos, target.pos));
-      if (distance > range) {
-        const stop = Math.max(range - 0.04, this.radius + target.radius + 0.01);
-        const travel = Math.max(0, distance - stop) / distance;
-        this.move(clampToArena({
-          x: this.pos.x + (target.pos.x - this.pos.x) * travel,
-          z: this.pos.z + (target.pos.z - this.pos.z) * travel,
-        }, this.radius, this.arena), dt, obstacles);
-      } else {
-        holdingTown = target.kind === 'building' && !target.isMainFlag && target.team !== this.team;
-        this.face(target.pos);
+    const aim = findAttackTarget(this);
+    const duration = this.stats.deploymentTime;
+    if (duration > 0) {
+      if (this.updateCombatPosture(aim, dt, duration)) {
+        if (aim) this.face(aim.pos);
+        if (this.combatProgress === duration) return this.attack(aim);
+        return;
       }
-    } else {
-      this.target = null;
+    } else if (aim && this.inAttackRange(aim)) {
+      this.face(aim.pos);
+      return this.attack(aim);
     }
 
-    const aim = findAttackTarget(this, holdingTown);
-    if (!aim) return;
-    if (holdingTown) this.face(aim.pos);
-    if (groundDistanceSquared(this.pos, aim.pos) > this.stats.range ** 2) return;
+    if (this.moveToTarget(dt, obstacles) && aim) this.face(aim.pos);
+  }
+
+  /** 正在架设、射击或收起时暂停行进，直到转换完成。 */
+  private updateCombatPosture(enemy: AttackTarget | null, dt: number, duration: number): boolean {
+    if (enemy && (this.wasCombatReady || this.inAttackRange(enemy))) {
+      const next = this.combatProgress + dt;
+      this.setCombatProgress(next + 1e-9 >= duration ? duration : next, duration);
+      if (this.combatProgress === duration) this.wasCombatReady = true;
+      return true;
+    }
+    if (this.combatProgress === 0) return false;
+
+    const next = this.combatProgress - dt;
+    this.setCombatProgress(next <= 1e-9 ? 0 : next, duration);
+    if (this.combatProgress === 0) this.wasCombatReady = false;
+    return true;
+  }
+
+  private setCombatProgress(progress: number, duration: number): void {
+    this.combatProgress = progress;
+    if (this.artilleryBarrel) {
+      this.artilleryBarrel.rotation.x = THREE.MathUtils.lerp(ARTILLERY_TRAVEL_ANGLE, ARTILLERY_COMBAT_ANGLE, progress / duration);
+    }
+  }
+
+  /** 推进行军，返回是否已在敌方城镇内守位。 */
+  private moveToTarget(dt: number, obstacles: readonly Footprint[]): boolean {
+    const target = this.target;
+    if (!target?.alive()) {
+      this.target = null;
+      return false;
+    }
+    const range = target.kind === 'town' ? target.occupyRadius : this.attackReach(target);
+    const distance = Math.sqrt(groundDistanceSquared(this.pos, target.pos));
+    if (distance <= range) {
+      this.face(target.pos);
+      return target.kind === 'town' && target.team !== this.team;
+    }
+    const stop = Math.max(range - 0.04, this.radius + target.radius + 0.01);
+    const travel = Math.max(0, distance - stop) / distance;
+    this.move(clampToArena({
+      x: this.pos.x + (target.pos.x - this.pos.x) * travel,
+      z: this.pos.z + (target.pos.z - this.pos.z) * travel,
+    }, this.radius, this.arena), dt, obstacles);
+    return false;
+  }
+
+  private attackReach(target: AttackTarget): number {
+    return this.stats.range + (target.kind === 'base' ? target.radius : 0);
+  }
+
+  inAttackRange(target: AttackTarget): boolean {
+    return groundDistanceSquared(this.pos, target.pos) <= this.attackReach(target) ** 2;
+  }
+
+  private attack(aim: AttackTarget | null): Engagement | undefined {
+    if (!aim || !this.inAttackRange(aim)) return;
     if (this.attackTimer > 0) return { target: aim, fired: false };
 
-    this.face(aim.pos);
-    aim.takeDamage(this.stats.armorPen >= aim.armor ? this.stats.damage : 1);
+    const multiplier = THREE.MathUtils.lerp(BATTLE.minPenetrationMultiplier, BATTLE.maxPenetrationMultiplier, Math.random());
+    const damage = this.stats.armorPen * multiplier >= aim.armor ? this.stats.damage : 1;
     this.attackTimer = 1 / Math.max(0.1, this.stats.attackSpeed);
-    return { target: aim, fired: true };
+    return { target: aim, fired: true, damage };
   }
 
   private face(point: GroundPoint): void {
@@ -118,7 +169,7 @@ export class Unit implements Footprint {
     // 对向接敌时选择同一侧绕障，并绕过暂时盖住接敌落点的建筑。
     moveOnArena(
       this, goal, Math.max(0.2, this.stats.speed ?? 2.2) * dt, obstacles, this.arena,
-      this.target?.kind === 'unit'
+      !this.isDeploying && this.target && this.target.kind !== 'town'
         ? { waitAtBlockedGoal: false, detourSide: this.team === 'ally' ? 1 : -1 }
         : undefined,
     );

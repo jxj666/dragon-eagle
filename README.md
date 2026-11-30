@@ -22,9 +22,13 @@ pnpm preview    # 预览生产构建
 pnpm typecheck  # 仅类型检查
 ```
 
+## GitHub Pages 发布
+
+在仓库的 **Settings → Pages → Build and deployment → Source** 选择 **GitHub Actions**。推送到 `main` 后，工作流构建并发布 `dist/` 到项目页。也可以在 Actions 的「Deploy to GitHub Pages」中手动运行。
+
 ## 游戏规则
 
-点击手牌图案，在连续战场上指定落点。棋子从己方边缘对齐落点入场，抵达后自主推进。占领对方主旗即可获胜。详细规则见[规则目录](rules/README.md)，其中包含[玩法](rules/gameplay.md)、[移动](rules/movement.md)和[攻击](rules/combat.md)。
+点击手牌图案，在连续战场上指定落点。棋子从己方边缘对齐落点入场，抵达后自主推进。摧毁对方主基地即可获胜。详细规则见[规则目录](rules/README.md)，其中包含[玩法](rules/gameplay.md)、[移动](rules/movement.md)和[攻击](rules/combat.md)。
 
 ## 棋子参数数据库
 
@@ -35,7 +39,7 @@ pnpm typecheck  # 仅类型检查
 - **行 = 棋子属性**（点击表格底部的加号按钮增加属性）
 - 行名、列名、数值均可直接编辑，自动保存到 localStorage
 - 「导出 JSON」下载全部参数
-- 支持生命、攻击、装甲、射程、攻速、费用、破甲、视野和移动速度等属性
+- 支持生命、攻击、装甲、射程、攻速、费用、破甲、视野、移动速度和部署时间等属性
 - 「类型」标记棋子的类别。「优先攻击」指定射程内优先攻击的类别，留空时就近攻击
 
 ## 项目结构
@@ -60,7 +64,7 @@ dragon-eagle/
     │   └── OrbitCamera.ts        # 轨道相机
     ├── entities/
     │   ├── Unit.ts               # 单位（连续移动/破甲伤害/攻速）
-    │   ├── Tower.ts              # 主旗、城镇及占领状态
+    │   ├── Tower.ts              # 主基地、城镇及占领状态
     │   ├── Projectile.ts         # 弹道
     │   └── FogLayer.ts           # 战场迷雾渲染
     ├── models/                  # 程序化棋子、城镇、旗帜与场景模型
@@ -80,5 +84,5 @@ dragon-eagle/
 A: pnpm 10+ 默认阻止依赖执行构建脚本（安全策略）。esbuild 的 postinstall 仅为自检，其二进制来自平台包，忽略脚本不影响使用。
 
 **Q: 数据保存在哪？**
-A: 编辑器的棋子参数保存在浏览器 localStorage（key: `long-eagle-editor-v2`），刷新不丢失。
+A: 编辑器的棋子参数保存在浏览器 localStorage（key: `long-eagle-editor-v6`），刷新不丢失。旧表可自动载入并保留自定义数值。
 

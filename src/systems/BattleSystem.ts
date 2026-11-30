@@ -1,9 +1,9 @@
 // ============ 战斗系统 ============
-// 管理单位、旗帜、弹道、共享视野和胜负判定。
+// 管理单位、据点、弹道、共享视野和胜负判定。
 
 import * as THREE from 'three';
 import {
-  ArenaMap, Team, MatchResult, UnitStats, OCCUPY, BATTLE, ELIXIR, MAP_SCALE, getUnitDef,
+  ArenaMap, Team, MatchResult, UnitStats, OCCUPY, BATTLE, ELIXIR, MAIN_BASE_HP, MAP_SCALE, getUnitDef,
 } from '../config';
 import { pieceDB } from '../data/PieceDatabase';
 import { clampToArena, Footprint, GroundPoint, groundDistanceSquared, inArena, overlaps } from '../core/Arena';
@@ -26,7 +26,7 @@ interface DeploymentOrder {
 }
 
 function siteLayout({ width, depth, townRows, townColumns }: ArenaMap) {
-  const layout = [{ x: 0, z: -depth / 2 + 1.5 * MAP_SCALE, king: true }];
+  const layout = [{ x: 0, z: -depth / 2 + 1.5 * MAP_SCALE, isMainBase: true }];
   const outerColumn = width / 2 - (3 * MAP_SCALE + width * 0.055);
   const horizontalLimit = outerColumn + MAP_SCALE;
   const frontRow = 4.1 * MAP_SCALE + depth * 0.025;
@@ -40,7 +40,7 @@ function siteLayout({ width, depth, townRows, townColumns }: ArenaMap) {
       const maxX = Math.min(horizontalLimit, columnX + horizontalJitter);
       const x = minX + Math.random() * (maxX - minX);
       const z = -frontRow - row * rowGap + (Math.random() - 0.5) * 2 * MAP_SCALE;
-      layout.push({ x, z, king: false });
+      layout.push({ x, z, isMainBase: false });
     }
   }
   return layout;
@@ -74,13 +74,12 @@ export class BattleSystem {
   private buildArena(): void {
     const layout = siteLayout(this.arena);
     for (const team of ['ally', 'enemy'] as const) {
-      for (const [index, { x, z, king }] of layout.entries()) {
-        const mesh = king ? new MainCampModel(team) : new TownModel(team);
+      for (const [index, { x, z, isMainBase }] of layout.entries()) {
+        const mesh = isMainBase ? new MainCampModel(team) : new TownModel(team);
         mesh.faceViewer(this.playerTeam);
-        const flagDef = pieceDB.get('building', king ? 'flag-king' : 'flag-small');
-        const hp = (flagDef?.hp as number) ?? (king ? 1400 : 900);
+        const hp = isMainBase ? MAIN_BASE_HP : (pieceDB.get('building', 'flag-small')?.hp ?? 900);
         const pos = new THREE.Vector3(x, 0, team === 'ally' ? z : -z);
-        const tower = new Tower(`${team}-${king ? 'king' : 'tower'}-${index}`, team, pos, mesh, hp, 0, 0, 1, king);
+        const tower = new Tower(`${team}-${isMainBase ? 'base' : 'town'}-${index}`, team, pos, mesh, hp, isMainBase);
         this.towers.push(tower);
         mesh.position.copy(pos);
         mesh.wave(this.environmentTime);
@@ -142,7 +141,7 @@ export class BattleSystem {
     this.environmentTime += dt;
     this.fog.animate(dt);
     for (const tower of this.towers) tower.mesh.wave(this.environmentTime);
-    this.updateProjectiles(dt);
+    if (this.finished) this.updateProjectiles(dt, this.projectiles.length, false);
   }
 
   // ---------- 更新 ----------
@@ -150,19 +149,20 @@ export class BattleSystem {
     if (this.finished) return;
     // 统一推进保护计时，保证被攻击时的结果与单位更新顺序无关。
     for (const unit of this.units) unit.advanceSpawnProtection(dt);
-    this.updateTowers(dt);
     this.updateVisibility();
     this.updateTargets();
+    const inFlightCount = this.projectiles.length;
     const fightingSites = this.updateUnits(dt);
-    if (this.updateOccupations(dt, fightingSites)) this.updateVisibility();
-    if (this.finished) return;
+    this.updateProjectiles(dt, inFlightCount);
+    const ownerChanged = !this.finished && this.updateOccupations(dt, fightingSites);
     this.cleanupDead();
+    if (ownerChanged || this.finished) this.updateVisibility();
     if (!this.finished) this.enterQueuedUnits();
   }
 
   /**
    * 视野/迷雾：
-   * - 每一方共享己方棋子和旗帜的圆形视野
+   * - 每一方共享己方棋子和据点的圆形视野
    * - 对手单位在玩家视野外时隐藏
    * - 迷雾层渲染玩家方视野
    */
@@ -177,7 +177,7 @@ export class BattleSystem {
     };
     for (const t of this.towers) {
       if (!t.alive() || !t.team) continue;
-      addVision(t.team, t.pos, t.isMainFlag ? BATTLE.mainFlagVision : this.arena.townVision);
+      addVision(t.team, t.pos, this.arena.siteVision);
     }
     for (const u of this.units) {
       if (!u.alive()) continue;
@@ -192,18 +192,13 @@ export class BattleSystem {
       if (visible) this.visibleEnemies[observer].add(u.id);
       u.mesh.visible = u.team === this.playerTeam || visible;
     }
-    // 旗帜始终隐约可见（透过半透明迷雾），仅记录是否在视野内（用于血条）
-    for (const t of this.towers) {
-      t.mesh.visible = true;
-      t.inVision = t.team === this.playerTeam || this.inVision(this.playerTeam, t.pos);
-    }
   }
 
   /** 交火或争夺会清空当前阶段的计时，已经完成的归属转换保留。 */
   private updateOccupations(dt: number, fightingSites: ReadonlySet<Tower>): boolean {
     let ownerChanged = false;
     for (const tower of this.towers) {
-      if (!tower.alive()) continue;
+      if (tower.isMainBase || !tower.alive()) continue;
       if (fightingSites.has(tower)) {
         tower.resetOccupation();
         continue;
@@ -225,25 +220,16 @@ export class BattleSystem {
         continue;
       }
 
-      this.events.emit('flag-captured', tower);
-      if (tower.isMainFlag) {
-        this.finishMatch({ winner: attacker.team, reason: 'main-flag-captured' });
-        break;
-      }
-      this.checkFlagVictory();
-      if (this.finished) break;
+      this.events.emit('town-captured', tower);
     }
     return ownerChanged;
   }
 
-  /** 一方失去所有旗帜时结束对局。 */
-  private checkFlagVictory(): void {
-    const allyFlags = this.getTowerCount('ally');
-    const enemyFlags = this.getTowerCount('enemy');
-    if (allyFlags === 0 && enemyFlags > 0) {
-      this.finishMatch({ winner: 'enemy', reason: 'flags-lost' });
-    } else if (enemyFlags === 0 && allyFlags > 0) {
-      this.finishMatch({ winner: 'ally', reason: 'flags-lost' });
+  private damageMainBase(base: Tower, damage: number, defender: Team): void {
+    if (this.finished || !base.alive()) return;
+    base.hp = Math.max(0, base.hp - damage);
+    if (base.hp === 0) {
+      this.finishMatch({ winner: defender === 'ally' ? 'enemy' : 'ally', reason: 'main-base-destroyed' });
     }
   }
 
@@ -253,14 +239,7 @@ export class BattleSystem {
     this.events.emit('game-over', result);
   }
 
-  private updateTowers(dt: number): void {
-    for (const tower of this.towers) {
-      if (!tower.alive()) continue;
-      tower.update(dt);
-    }
-  }
-
-  /** 敌军必须比最近的可占领据点更近，方向偏好只用于选择推进的据点。 */
+  /** 与最近可见敌军比较时，城镇按实际距离选择。 */
   private updateTargets(): void {
     for (const u of this.units) {
       if (!u.alive() || u.isDeploying) continue;
@@ -271,7 +250,7 @@ export class BattleSystem {
       for (const o of this.units) {
         if (o.team === u.team || !o.alive() || !visible.has(o.id)) continue;
         const d = groundDistanceSquared(u.pos, o.pos);
-        if (d <= BATTLE.maxChase ** 2 && d < bestEnemyD) {
+        if (d < bestEnemyD) {
           bestEnemyD = d;
           bestEnemy = o;
         }
@@ -279,53 +258,68 @@ export class BattleSystem {
 
       let rescue: Tower | null = null;
       let rescueD = Infinity;
-      let nearestFlag: Tower | null = null;
-      let nearestFlagD = Infinity;
-      let sideFlag: Tower | null = null;
-      let sideFlagD = Infinity;
+      let nearestTown: Tower | null = null;
+      let nearestTownD = Infinity;
+      let nearestHostileTown: Tower | null = null;
+      let nearestHostileTownD = Infinity;
+      let sideTown: Tower | null = null;
+      let sideTownD = Infinity;
+      let enemyBase: Tower | null = null;
       let townInRange: Tower | null = null;
       let townInRangeD = Infinity;
       let engagementTown: Tower | null = null;
       const wantSide = u.stats.moveDir;
       for (const t of this.towers) {
         if (!t.alive()) continue;
+        if (t.isMainBase) {
+          if (t.team !== u.team) enemyBase = t;
+          continue;
+        }
         const d = groundDistanceSquared(u.pos, t.pos);
+        const threatened = t.occupyTeam !== null && t.occupyTeam !== u.team;
+        if ((t.team !== u.team || threatened) && d < nearestTownD) {
+          nearestTownD = d;
+          nearestTown = t;
+        }
         if (t.team === u.team) {
-          if (t.occupyTeam && t.occupyTeam !== u.team && d < rescueD) {
+          if (threatened && d < rescueD) {
             rescueD = d;
             rescue = t;
           }
           continue;
         }
         if (t.id === u.townEngagementId) engagementTown = t;
-        if (!t.isMainFlag && d <= t.occupyRadius ** 2 && d < townInRangeD) {
+        if (d <= t.occupyRadius ** 2 && d < townInRangeD) {
           townInRange = t;
           townInRangeD = d;
         }
-        if (d < nearestFlagD) {
-          nearestFlagD = d;
-          nearestFlag = t;
+        if (d < nearestHostileTownD) {
+          nearestHostileTownD = d;
+          nearestHostileTown = t;
         }
         const onPreferredSide = (wantSide === 0 && t.pos.x < 0) || (wantSide === 1 && t.pos.x > 0);
-        if (onPreferredSide && d < sideFlagD) {
-          sideFlagD = d;
-          sideFlag = t;
+        if (onPreferredSide && d < sideTownD) {
+          sideTownD = d;
+          sideTown = t;
         }
       }
 
-      const closerEnemy = bestEnemyD < nearestFlagD ? bestEnemy : null;
+      const closerTown = bestEnemy && nearestTownD <= bestEnemyD ? nearestTown : null;
+      const chaseableEnemy = bestEnemyD <= BATTLE.maxChase ** 2 ? bestEnemy : null;
+      const closerEnemy = !closerTown && bestEnemyD < nearestHostileTownD ? chaseableEnemy : null;
       const contestedTown = townInRange ?? engagementTown;
+      let goal: Unit | Tower | null;
       if (contestedTown) {
         const nearbyEnemy = bestEnemyD < OCCUPY.townEngageDistance ** 2 ? closerEnemy : null;
+        const town = townInRange ?? closerTown ?? contestedTown;
         // 短程接敌可能跨出占领范围，保留原城镇以免在范围边缘反复切换目标。
-        u.townEngagementId = nearbyEnemy || !townInRange ? contestedTown.id : null;
-        u.target = this.toTarget(nearbyEnemy ?? contestedTown);
-        continue;
+        u.townEngagementId = nearbyEnemy || (!townInRange && town === contestedTown) ? contestedTown.id : null;
+        goal = nearbyEnemy ?? town;
+      } else {
+        u.townEngagementId = null;
+        const town = sideTown ?? nearestHostileTown;
+        goal = closerTown ?? closerEnemy ?? (chaseableEnemy ? town : (rescue ?? town)) ?? enemyBase;
       }
-      u.townEngagementId = null;
-
-      const flag = sideFlag ?? nearestFlag;
-      const goal = closerEnemy ?? (bestEnemy ? flag : (rescue ?? flag));
       u.target = goal ? this.toTarget(goal) : null;
     }
   }
@@ -333,27 +327,27 @@ export class BattleSystem {
   private toTarget(o: Unit): AttackTarget;
   private toTarget(o: Unit | Tower): UnitTarget;
   private toTarget(o: Unit | Tower): UnitTarget {
+    const target = { id: o.id, pos: o.pos, radius: o.radius, alive: () => o.alive() };
     if (o instanceof Unit) {
       return {
-        id: o.id, kind: 'unit', team: o.team,
+        ...target, kind: 'unit', team: o.team,
         armor: o.stats.armor,
         takeDamage: (damage) => o.takeDamage(damage),
-        pos: o.pos, radius: o.radius,
         getHitPosition: () => o.mesh.localToWorld(new THREE.Vector3(0, 0.50, 0)),
-        alive: () => o.alive(),
       };
     }
-    return {
-      id: o.id, kind: 'building', team: o.team,
-      armor: 0, // 旗帜无装甲
-      takeDamage: (damage) => { o.hp -= damage; },
-      pos: o.pos, radius: o.radius, occupyRadius: o.occupyRadius, isMainFlag: o.isMainFlag,
-      getHitPosition: () => o.mesh.localToWorld(new THREE.Vector3(0, 0.50, 0)),
-      alive: () => o.alive(),
-    };
+    const team = o.team;
+    if (o.isMainBase && team) {
+      return {
+        ...target, kind: 'base', team, armor: 0,
+        takeDamage: (damage) => this.damageMainBase(o, damage, team),
+        getHitPosition: () => o.mesh.localToWorld(new THREE.Vector3(0, 0.45, 0)),
+      };
+    }
+    return { ...target, kind: 'town', team, occupyRadius: o.occupyRadius };
   }
 
-  private readonly findAttackTarget = (shooter: Unit, allowOutsideRange: boolean): AttackTarget | null => {
+  private readonly findAttackTarget = (shooter: Unit): AttackTarget | null => {
     const priority = shooter.stats.attackPriority;
     const visible = this.visibleEnemies[shooter.team];
     const rangeSquared = shooter.stats.range ** 2;
@@ -364,24 +358,29 @@ export class BattleSystem {
     for (const unit of this.units) {
       if (unit.team === shooter.team || !unit.alive() || !visible.has(unit.id)) continue;
       const distance = groundDistanceSquared(shooter.pos, unit.pos);
-      const inRange = distance <= rangeSquared;
-      if (!inRange && !allowOutsideRange) continue;
       if (distance < nearestDistance) {
         nearest = unit;
         nearestDistance = distance;
       }
-      if (inRange && priority && unit.stats.pieceType === priority && distance < preferredDistance) {
+      if (priority && unit.stats.pieceType === priority && distance <= rangeSquared && distance < preferredDistance) {
         preferred = unit;
         preferredDistance = distance;
       }
     }
     const aim = preferred ?? nearest;
+    if (aim && nearestDistance <= rangeSquared) return this.toTarget(aim);
+
+    // 主基地是固定目标，只有射程内没有可见敌方棋子时才会攻击它。
+    const base = this.towers.find((site) => site.isMainBase && site.team !== shooter.team && site.alive());
+    const target = base && this.toTarget(base);
+    if (target?.kind === 'base' && shooter.inAttackRange(target)) return target;
     return aim && this.toTarget(aim);
   };
 
   private updateUnits(dt: number): ReadonlySet<Tower> {
     const sites = this.towers.filter((tower) => tower.alive());
     const obstacles: Footprint[] = [...this.units.filter((unit) => unit.alive()), ...sites];
+    const towns = sites.filter((site) => !site.isMainBase);
     const fightingSites = new Set<Tower>();
     for (const u of this.units) {
       if (!u.alive()) continue;
@@ -390,28 +389,26 @@ export class BattleSystem {
       if (u.flying) u.mesh.position.y = 0.5 + Math.sin(performance.now() / 300) * 0.08;
       if (!engagement) continue;
 
-      const { target, fired } = engagement;
+      const { target } = engagement;
       // 射程内持续交战也阻止占领计时，避免在两次开火之间积累进度。
-      for (const site of sites) {
+      for (const site of towns) {
         const radiusSquared = site.occupyRadius ** 2;
         if (groundDistanceSquared(u.pos, site.pos) <= radiusSquared ||
           groundDistanceSquared(target.pos, site.pos) <= radiusSquared) {
           fightingSites.add(site);
         }
       }
-      if (fired) this.showShot(u, target);
+      if (engagement.fired) this.launchShot(u, target, engagement.damage);
     }
     return fightingSites;
   }
 
-  private showShot(shooter: Unit, target: AttackTarget): void {
-    // 雾外单位不会通过枪口闪光或命中特效暴露位置。
-    if (!shooter.mesh.visible || (target.team !== this.playerTeam && !this.visibleEnemies[this.playerTeam].has(target.id))) return;
+  private launchShot(shooter: Unit, target: AttackTarget, damage: number): void {
     const muzzle = shooter.mesh.getObjectByName(MUZZLE_NAME);
-    if (!muzzle) return;
-
     const origin = shooter.mesh.position;
-    const from = muzzle.getWorldPosition(new THREE.Vector3());
+    const from = muzzle
+      ? muzzle.getWorldPosition(new THREE.Vector3())
+      : new THREE.Vector3(origin.x, origin.y + 0.5, origin.z);
     const to = target.getHitPosition();
     const aim = new THREE.Vector3(to.x - origin.x, 0, to.z - origin.z);
     const barrel = new THREE.Vector3(from.x - origin.x, 0, from.z - origin.z);
@@ -423,15 +420,20 @@ export class BattleSystem {
       from.z = origin.z + barrel.z * limit / reach;
     }
 
-    const shot = new Projectile(from, to, pieceFamily(shooter.stats.model));
+    // 雾外枪口隐藏，落在可见目标上的命中特效仍会显示。
+    const shot = new Projectile(from, target, pieceFamily(shooter.stats.model), damage, shooter.mesh.visible, this.isHitVisible(target));
     this.projectiles.push(shot);
     this.scene.add(shot.mesh);
   }
 
-  private updateProjectiles(dt: number): void {
+  private isHitVisible(target: AttackTarget): boolean {
+    return target.kind === 'base' || target.team === this.playerTeam || this.inVision(this.playerTeam, target.pos);
+  }
+
+  private updateProjectiles(dt: number, inFlightCount: number, applyDamage = true): void {
     if (this.projectiles.length === 0) return;
-    this.projectiles = this.projectiles.filter((shot) => {
-      if (!shot.update(dt)) return true;
+    this.projectiles = this.projectiles.filter((shot, index) => {
+      if (index >= inFlightCount || !shot.update(dt, this.isHitVisible(shot.target), applyDamage && !this.finished)) return true;
       this.removeProjectile(shot);
       return false;
     });
@@ -451,33 +453,32 @@ export class BattleSystem {
     }
     this.units = this.units.filter((u) => u.alive());
 
-    // 移除被摧毁的旗帜
     const deadTowers = this.towers.filter((t) => !t.alive());
     for (const t of deadTowers) {
-      if (!t.destroyed) {
-        t.destroy();
-        this.events.emit('tower-destroyed', t);
-      }
       this.scene.remove(t.mesh);
       t.mesh.dispose();
+      this.events.emit('tower-destroyed', t);
     }
     this.towers = this.towers.filter((t) => t.alive());
-    if (deadTowers.length > 0) this.checkFlagVictory();
   }
 
   getTowerCount(team: Team): number {
     return this.towers.filter((tower) => tower.team === team && tower.alive()).length;
   }
 
+  getMainBasePosition(team: Team): GroundPoint | undefined {
+    return this.towers.find((site) => site.isMainBase && site.team === team && site.alive())?.pos;
+  }
+
   getElixirBonus(team: Team): number {
     let towns = 0;
     for (const tower of this.towers) {
-      if (!tower.isMainFlag && tower.team === team && tower.alive()) towns++;
+      if (!tower.isMainBase && tower.team === team && tower.alive()) towns++;
     }
     return towns * ELIXIR.bonusPerTown;
   }
 
-  /** 重置对局：清空单位/弹道并重建旗帜 */
+  /** 重置对局：清空单位和弹道，重建据点。 */
   reset(arena = this.arena): void {
     this.finished = false;
     for (const u of this.units) this.scene.remove(u.mesh);

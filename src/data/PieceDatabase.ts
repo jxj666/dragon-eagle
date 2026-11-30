@@ -2,6 +2,8 @@
 // 以「类别 → 棋子列表」的多维数组组织，支持注册/查询/更新/删除，
 // 可随时新增兵种、旗帜、弹道等任意类型的棋子参数。
 
+import { MAIN_BASE_HP } from '../config';
+
 export interface PieceParams {
   id: string;
   name: string;
@@ -18,7 +20,7 @@ export interface PieceParams {
   flying?: boolean;
   scale?: number;
   color?: number;
-  king?: boolean; // 建筑：是否大旗
+  mainBase?: boolean;
   // 可扩展：任意附加字段（技能、标签、特效等）
   [key: string]: unknown;
 }
@@ -102,11 +104,11 @@ pieceDB.register('unit', '兵种', [
 
 pieceDB.register('building', '据点', [
   {
-    id: 'flag-king', name: '大旗', icon: 'flag', category: 'building', king: true,
-    hp: 1400, damage: 0, range: 0, attackCooldown: 0, scale: 1.0,
+    id: 'main-base', name: '主基地', icon: 'flag', category: 'building', mainBase: true,
+    hp: MAIN_BASE_HP, damage: 0, range: 0, attackCooldown: 0, scale: 1.0,
   },
   {
-    id: 'flag-small', name: '城镇', icon: 'town', category: 'building', king: false,
+    id: 'flag-small', name: '城镇', icon: 'town', category: 'building',
     hp: 900, damage: 0, range: 0, attackCooldown: 0, scale: 1.0,
   },
 ]);

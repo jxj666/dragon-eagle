@@ -79,7 +79,6 @@ function tentsFor(team: Team): THREE.Group {
   if (cached) return cached.clone();
 
   const plot = new THREE.Group();
-  plot.rotation.y = team === 'ally' ? Math.PI : 0;
   const tent = buildTent(team);
   for (const [index, size] of [1, 0.85, 0.9].entries()) {
     const [x, z] = SITE_PLOTS[index];
@@ -93,20 +92,10 @@ function tentsFor(team: Team): THREE.Group {
 }
 
 export class MainCampModel extends SiteModel {
-  private tents: THREE.Group;
-
-  constructor(private owner: Team) {
+  constructor(owner: Team) {
     super(owner, true, 3);
-    this.tents = tentsFor(owner);
-    this.add(this.tents);
-  }
-
-  override setCloth(team: Team, gray: boolean): void {
-    super.setCloth(team, gray);
-    if (team === this.owner) return;
-    this.remove(this.tents);
-    this.owner = team;
-    this.tents = tentsFor(team);
-    this.add(this.tents);
+    const tents = tentsFor(owner);
+    tents.rotation.y = owner === 'ally' ? Math.PI : 0;
+    this.add(tents);
   }
 }

@@ -4,6 +4,7 @@
 // 单元格兼容数字与文本；数据保存 localStorage，可导出 JSON。
 
 import { PieceDesign, pieceFamily, resolvePieceDesign } from '../models/PieceDesign';
+import defaultPieces from './default-pieces.json';
 
 export interface EditorTable {
   /** 列：兵种棋子名称 */
@@ -25,6 +26,7 @@ export interface UnitDef {
   armorPen: number; // 破甲（穿透）
   range: number; // 射程（世界单位）
   attackSpeed: number; // 攻速：每秒攻击次数
+  deploymentTime: number; // 战斗姿态和行进姿态之间的转换时间（秒）
   visionRange: number; // 视野（世界单位）
   pieceType: string;
   attackPriority: string;
@@ -35,9 +37,19 @@ export interface UnitDef {
   moveDir?: number; // 移动方向偏好：0 = 左，1 = 右（若存在「移动」行）
 }
 
-const STORAGE_KEY = 'long-eagle-editor-v2';
+const STORAGE_KEY = 'long-eagle-editor-v6';
+const V5_STORAGE_KEY = 'long-eagle-editor-v5';
+const V4_STORAGE_KEY = 'long-eagle-editor-v4';
+const V3_STORAGE_KEY = 'long-eagle-editor-v3';
+const V2_STORAGE_KEY = 'long-eagle-editor-v2';
+const V3_NEW_PIECES = ['PLZ-05自行榴弹炮', 'M109自行榴弹炮'];
+const V4_NEW_PIECES = ['ZBL-08式轮式步兵战车', 'LAV3装甲车'];
+const V5_NEW_PIECES = ['59式中型坦克', '15式轻型坦克', '96主战坦克', 'M10“布克”战车'];
+const V6_NEW_PIECES = ['PCL-181型车载加榴炮', 'M777榴弹炮'];
+const V6_RENAMED_PIECES = new Map([['列兵', '95式步枪列兵'], ['新兵', 'M4A1卡宾枪步兵']]);
 export const PIECE_TYPE_ROW = '类型';
 export const ATTACK_PRIORITY_ROW = '优先攻击';
+export const DEPLOYMENT_TIME_ROW = '部署时间';
 
 function attackDefaults(model: PieceDesign): { pieceType: string; attackPriority: string } {
   const family = pieceFamily(model);
@@ -58,27 +70,11 @@ export function isMoveRow(name: string): boolean {
   return MOVE_ROW_NAMES.includes(String(name).trim());
 }
 
-/** 默认单表（最新棋子数据：6 个兵种，含移动速度） */
 export function defaultEditorTable(): EditorTable {
-  return normalizeTable({
-    columns: ['列兵', '步兵', '99式主战坦克', 'M1主战坦克', '04A式履带步战车', 'M2步兵战车'],
-    rows: ['阵营', '生命', '攻击', '装甲', '射程', '攻速', '费用', '破甲', '视野', '移动速度'],
-    cells: [
-      [0, 1, 0, 1, 0, 1],
-      [10, 10, 50, 50, 30, 30],
-      [3, 3, 9, 9, 5, 5],
-      [0, 0, 10, 10, 5, 5],
-      [2, 2, 5, 5, 4, 4],
-      [1, 1, 0.5, 0.5, 1, 1],
-      [1, 1, 5, 5, 3, 3],
-      [0, 0, 11, 11, 6, 6],
-      [4, 4, 5, 5, 5, 5],
-      [1, 1, 2, 2, 2, 2],
-    ],
-  });
+  return structuredClone(defaultPieces);
 }
 
-/** 规范化单表：阵营行置顶，并为旧存档补齐选敌属性。 */
+/** 规范化单表：阵营行置顶，并为旧存档补齐选敌和部署属性。 */
 export function normalizeTable(t: EditorTable): EditorTable {
   const teamIdx = t.rows.findIndex(isTeamRow);
   if (teamIdx > 0) {
@@ -95,19 +91,30 @@ export function normalizeTable(t: EditorTable): EditorTable {
     t.rows.push(ATTACK_PRIORITY_ROW);
     t.cells.push(t.columns.map((name) => attackDefaults(resolvePieceDesign(name)).attackPriority));
   }
+  if (!t.rows.some((row) => row.trim() === DEPLOYMENT_TIME_ROW)) {
+    t.rows.push(DEPLOYMENT_TIME_ROW);
+    t.cells.push(t.columns.map(() => 0));
+  }
   return t;
 }
 
 /** 读取本地保存的单表；损坏时回退默认值 */
 export function loadEditorTable(): EditorTable {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
+  for (const key of [STORAGE_KEY, V5_STORAGE_KEY, V4_STORAGE_KEY, V3_STORAGE_KEY, V2_STORAGE_KEY]) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (!raw) continue;
       const parsed = JSON.parse(raw) as unknown;
-      if (isValidTable(parsed)) return normalizeTable(parsed);
+      if (isValidTable(parsed)) {
+        const table = normalizeTable(parsed);
+        if (key === V4_STORAGE_KEY) insertMissingPieces(table, V5_NEW_PIECES);
+        if (key === V3_STORAGE_KEY || key === V2_STORAGE_KEY) migrateLegacyTable(table, key === V2_STORAGE_KEY);
+        if (key !== STORAGE_KEY) migrateV6Table(table);
+        return table;
+      }
+    } catch {
+      /* 继续尝试更早的存档 */
     }
-  } catch {
-    /* 解析失败回退默认 */
   }
   return defaultEditorTable();
 }
@@ -139,6 +146,7 @@ const ROW_ALIASES: Record<string, keyof UnitDef> = {
   护甲: 'armor',
   射程: 'range',
   攻速: 'attackSpeed',
+  [DEPLOYMENT_TIME_ROW]: 'deploymentTime',
   费用: 'cost',
   点数: 'cost',
   行动点: 'cost',
@@ -148,6 +156,94 @@ const ROW_ALIASES: Record<string, keyof UnitDef> = {
   移动速度: 'speed',
   速度: 'speed',
 };
+
+function rowKey(name: string): string {
+  const label = name.trim();
+  return isTeamRow(label) ? 'team' : (ROW_ALIASES[label] ?? label);
+}
+
+const defaultRows = new Map(defaultPieces.rows.map((row, index) => [rowKey(row), index]));
+
+/** 按默认顺序补齐新增兵种，保留已保存的列和值。 */
+function insertMissingPieces(table: EditorTable, names: readonly string[]): void {
+  const fields = table.rows.map(rowKey);
+  for (const [sourceCol, name] of defaultPieces.columns.entries()) {
+    if (!names.includes(name) || table.columns.includes(name)) continue;
+    const nextName = defaultPieces.columns.slice(sourceCol + 1).find((next) => table.columns.includes(next));
+    const col = nextName === undefined ? table.columns.length : table.columns.indexOf(nextName);
+    table.columns.splice(col, 0, name);
+    for (const [rowIndex, row] of table.cells.entries()) {
+      const field = fields[rowIndex];
+      const sourceRow = defaultRows.get(field);
+      const empty = field === PIECE_TYPE_ROW || field === ATTACK_PRIORITY_ROW ? '' : 0;
+      while (row.length < col) row.push(empty);
+      row.splice(col, 0, sourceRow === undefined ? empty : defaultPieces.cells[sourceRow][sourceCol]);
+    }
+  }
+}
+
+/** 更新内置步兵名称、轻型坦克属性和新增炮兵。 */
+function migrateV6Table(table: EditorTable): void {
+  for (const [col, name] of table.columns.entries()) {
+    const updated = V6_RENAMED_PIECES.get(name);
+    if (updated && !table.columns.includes(updated)) table.columns[col] = updated;
+  }
+
+  const lightTankName = '15式轻型坦克';
+  const lightTank = table.columns.indexOf(lightTankName);
+  if (lightTank >= 0) {
+    const sourceCol = defaultPieces.columns.indexOf(lightTankName);
+    for (const field of [PIECE_TYPE_ROW, ATTACK_PRIORITY_ROW]) {
+      const row = table.rows.findIndex((name) => name.trim() === field);
+      const sourceRow = defaultRows.get(field);
+      if (row >= 0 && sourceRow !== undefined && table.cells[row][lightTank] === '') {
+        table.cells[row][lightTank] = defaultPieces.cells[sourceRow][sourceCol];
+      }
+    }
+  }
+
+  insertMissingPieces(table, V6_NEW_PIECES);
+  if (!table.rows.some((row) => row.trim() === '备注')) {
+    table.rows.push('备注');
+    table.cells.push(table.columns.map(() => 0));
+  }
+}
+
+/** 保留旧存档的自定义属性，为未改过的内置兵种应用新参数。 */
+function migrateLegacyTable(table: EditorTable, fromV2: boolean): void {
+  const legacyNames = ['列兵', fromV2 ? '步兵' : '新兵', '99式主战坦克', 'M1主战坦克', '04A式履带步战车', 'M2步兵战车'];
+  if (!fromV2) legacyNames.push(...V3_NEW_PIECES);
+  const legacyStats: Record<string, readonly number[]> = fromV2 ? {
+    hp: [10, 10, 50, 50, 30, 30],
+    damage: [3, 3, 9, 9, 5, 5],
+    armor: [0, 0, 10, 10, 5, 5],
+    armorPen: [0, 0, 11, 11, 6, 6],
+  } : {
+    armor: [0, 0, 10, 10, 5, 5, 3, 3],
+    armorPen: [0, 0, 10, 10, 5, 5, 5, 5],
+  };
+  const teamRow = table.rows.findIndex(isTeamRow);
+  const recruit = fromV2 ? table.columns.findIndex((name, col) => name === '步兵' && Number(table.cells[teamRow]?.[col]) === 1) : -1;
+
+  table.columns.forEach((name, col) => {
+    const legacyCol = legacyNames.indexOf(name);
+    const newName = col === recruit && !table.columns.includes('新兵') ? '新兵' : name;
+    const newCol = defaultPieces.columns.indexOf(V6_RENAMED_PIECES.get(newName) ?? newName);
+    if (legacyCol < 0 || newCol < 0) return;
+    table.columns[col] = newName;
+    table.rows.forEach((row, index) => {
+      const key = rowKey(row);
+      const newRow = defaultRows.get(key);
+      const unchangedValue = legacyStats[key]?.[legacyCol];
+      if (newRow !== undefined && unchangedValue !== undefined && String(table.cells[index][col]) === String(unchangedValue)) {
+        table.cells[index][col] = defaultPieces.cells[newRow][newCol];
+      }
+    });
+  });
+
+  const missing = fromV2 ? [...V3_NEW_PIECES, ...V4_NEW_PIECES, ...V5_NEW_PIECES] : [...V4_NEW_PIECES, ...V5_NEW_PIECES];
+  insertMissingPieces(table, missing);
+}
 
 /** 把单表解析为两阵营的兵种列表（按「阵营」行拆分） */
 export function unitDefsFromTable(t: EditorTable): { ally: UnitDef[]; enemy: UnitDef[] } {
@@ -194,6 +290,7 @@ function buildUnitDef(t: EditorTable, ci: number): UnitDef {
     armorPen: Math.max(0, v.armorPen ?? 0),
     range: Math.max(0.5, v.range ?? 1.5),
     attackSpeed: Math.max(0.1, v.attackSpeed ?? 1),
+    deploymentTime: Math.max(0, v.deploymentTime ?? 0),
     visionRange: Math.max(1, v.visionRange ?? 5),
     pieceType: typeRow < 0 ? defaults.pieceType : String(t.cells[typeRow]?.[ci] ?? '').trim(),
     attackPriority: priorityRow < 0 ? defaults.attackPriority : String(t.cells[priorityRow]?.[ci] ?? '').trim(),
