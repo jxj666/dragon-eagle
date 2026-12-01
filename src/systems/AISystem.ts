@@ -2,7 +2,7 @@
 // 按可见战况选择防守、争夺或出牌目标。
 // 行动点在部署成功后才扣除（由 Game 转发 ai-deploy-success 事件）。
 
-import { ArenaMap, BASE_PROGRESSION, Team, getCardDefs, regenerateElixir } from '../config';
+import { ArenaMap, BASE_PROGRESSION, DEFAULT_AI_DIFFICULTY, Team, getCardDefs, regenerateElixir } from '../config';
 import type { AIDifficulty, UnitStats } from '../config';
 import { isEffectCard, MISSILE_BLAST_DIAMETER, type CardDef, type EffectCardDef } from '../data/EffectCards';
 import { clampToArena, groundDistanceSquared, overlaps, type GroundPoint } from '../core/Arena';
@@ -28,7 +28,7 @@ function chooseFocus(state: BattleMapState, team: Team, arena: ArenaMap): Focus 
   const allies = state.units.filter((unit) => unit.team === team);
   const opponents = state.units.filter((unit) => unit.team !== team);
   const ownBase = state.sites.find((site) => site.isMainBase && site.team === team);
-  if (ownBase && opponents.some((unit) => !unit.airDefense && nearSite(unit, ownBase, Math.min(13, arena.siteVision)))) {
+  if (ownBase && opponents.some((unit) => !unit.airDefense && nearSite(unit, ownBase, Math.min(13, arena.baseVision)))) {
     return { site: ownBase, defending: true };
   }
 
@@ -120,8 +120,8 @@ function missilePlacement(
 export class AISystem {
   private events: EventBus;
   private aiElixir = 4;
-  private timer = profiles.normal.interval;
-  private difficulty: AIDifficulty = 'normal';
+  private difficulty: AIDifficulty = DEFAULT_AI_DIFFICULTY;
+  private timer = profiles[this.difficulty].interval;
   private baseLevel = BASE_PROGRESSION.startLevel;
   private hand: CardDef[] = [];
   private deploymentsSinceUpgrade = 0;

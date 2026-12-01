@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ArenaMap, BATTLE, Team, UnitStats } from '../config';
 import { clampToArena, Footprint, GroundPoint, groundDistanceSquared, moveOnArena } from '../core/Arena';
+import { isSniperInfantry, isStationaryUnit } from '../models/PieceDesign';
 import { AIR_DEFENSE_TURRET_NAME, ARTILLERY_BARREL_NAME, ARTILLERY_COMBAT_ANGLE, ARTILLERY_TRAVEL_ANGLE } from '../models/UnitModels';
 
 type Target = Footprint & {
@@ -13,6 +14,7 @@ export type AttackTarget = Target & {
   pos: THREE.Vector3;
   team: Team;
   armor: number;
+  pieceType?: string;
   ignoresHitReaction?: boolean;
   takeDamage: (damage: number) => void;
   getHitPosition: () => THREE.Vector3;
@@ -25,6 +27,7 @@ type Engagement = { target: AttackTarget } & ({ fired: false } | { fired: true; 
 export class Unit implements Footprint {
   hp: number;
   readonly flying: boolean;
+  readonly stationary: boolean;
   readonly pos: THREE.Vector3;
   target: UnitTarget | null = null;
   townEngagementId: string | null = null;
@@ -49,6 +52,7 @@ export class Unit implements Footprint {
   ) {
     this.hp = stats.hp;
     this.flying = stats.flightAltitude > 0;
+    this.stationary = isStationaryUnit(stats);
     this.pos = new THREE.Vector3(entry.x, stats.flightAltitude, entry.z);
     this.deploymentGoal = groundDistanceSquared(entry, destination) === 0 ? null : destination;
     this.artilleryBarrel = mesh.getObjectByName(ARTILLERY_BARREL_NAME);
@@ -60,7 +64,7 @@ export class Unit implements Footprint {
   }
 
   get isDeploying(): boolean {
-    return this.deploymentGoal !== null;
+    return this.deploymentGoal !== null || (this.stationary && this.combatProgress < this.stats.deploymentTime);
   }
 
   advanceSpawnProtection(dt: number): void {
@@ -69,8 +73,8 @@ export class Unit implements Footprint {
   }
 
   takeDamage(damage: number, attackerAltitude = 0): void {
-    // 防空棋子和无法还击空中攻击者的地面棋子继续向部署点行军。
-    if (!this.stats.airDefense && !this.ignoresAirAttack(attackerAltitude)) this.deploymentGoal = null;
+    // 驻留棋子和无法还击空中攻击者的地面棋子继续向部署点行军。
+    if (!this.stationary && !this.ignoresAirAttack(attackerAltitude)) this.deploymentGoal = null;
     if (this.spawnProtection === 0) this.hp -= damage;
   }
 
@@ -87,9 +91,14 @@ export class Unit implements Footprint {
       return;
     }
 
-    const aim = findAttackTarget(this);
     const duration = this.stats.deploymentTime;
-    if (duration > 0) {
+    if (this.stationary && this.combatProgress < duration) {
+      this.advanceCombatSetup(dt, duration);
+      if (this.combatProgress < duration) return;
+    }
+
+    const aim = findAttackTarget(this);
+    if (!this.stationary && duration > 0) {
       if (this.updateCombatPosture(aim, dt, duration)) {
         if (aim) this.face(aim.pos);
         if (this.combatProgress === duration) return this.attack(aim);
@@ -100,14 +109,13 @@ export class Unit implements Footprint {
       return this.attack(aim);
     }
 
-    if (!this.stats.airDefense && this.moveToTarget(dt, obstacles) && aim) this.face(aim.pos);
+    if (!this.stationary && this.moveToTarget(dt, obstacles) && aim) this.face(aim.pos);
   }
 
   /** 正在架设、射击或收起时暂停行进，直到转换完成。 */
   private updateCombatPosture(enemy: AttackTarget | null, dt: number, duration: number): boolean {
     if (enemy && (this.wasCombatReady || this.inAttackRange(enemy))) {
-      const next = this.combatProgress + dt;
-      this.setCombatProgress(next + 1e-9 >= duration ? duration : next, duration);
+      this.advanceCombatSetup(dt, duration);
       if (this.combatProgress === duration) this.wasCombatReady = true;
       return true;
     }
@@ -117,6 +125,11 @@ export class Unit implements Footprint {
     this.setCombatProgress(next <= 1e-9 ? 0 : next, duration);
     if (this.combatProgress === 0) this.wasCombatReady = false;
     return true;
+  }
+
+  private advanceCombatSetup(dt: number, duration: number): void {
+    const next = this.combatProgress + dt;
+    this.setCombatProgress(next + 1e-9 >= duration ? duration : next, duration);
   }
 
   private setCombatProgress(progress: number, duration: number): void {
@@ -169,7 +182,8 @@ export class Unit implements Footprint {
     if (this.attackTimer > 0) return { target: aim, fired: false };
 
     const multiplier = THREE.MathUtils.lerp(BATTLE.minPenetrationMultiplier, BATTLE.maxPenetrationMultiplier, Math.random());
-    const damage = this.stats.armorPen * multiplier >= aim.armor ? this.stats.damage : 1;
+    const sniperHit = isSniperInfantry(this.stats.model) && aim.pieceType === '兵';
+    const damage = sniperHit || this.stats.armorPen * multiplier >= aim.armor ? this.stats.damage : 1;
     this.attackTimer = 1 / Math.max(0.1, this.stats.attackSpeed);
     return { target: aim, fired: true, damage };
   }

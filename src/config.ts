@@ -11,6 +11,7 @@ import type { CardDef } from './data/EffectCards';
 
 export type Team = 'ally' | 'enemy';
 export type AIDifficulty = 'easy' | 'normal' | 'hard';
+export const DEFAULT_AI_DIFFICULTY: AIDifficulty = 'easy';
 
 export interface MatchResult {
   winner: Team | null;
@@ -27,13 +28,15 @@ export type { UnitDef };
 export type UnitStats = UnitDef;
 
 export const MAP_SCALE = 2;
+export const TOWN_VISION_RADIUS = 10;
+export const TOWN_MIN_SPACING = 10;
 const BASE_ARENA_WIDTH = 32;
 const BASE_ARENA_DEPTH = 36;
 
 export const ARENA_MAPS = {
-  small: { name: '小型', width: BASE_ARENA_WIDTH * MAP_SCALE, depth: BASE_ARENA_DEPTH * MAP_SCALE, townRows: 1, townColumns: 3, siteVision: 10, elixirCap: 10 },
-  medium: { name: '中型', width: 48 * MAP_SCALE, depth: 54 * MAP_SCALE, townRows: 2, townColumns: 3, siteVision: 15, elixirCap: 20 },
-  large: { name: '大型', width: 72 * MAP_SCALE, depth: 80 * MAP_SCALE, townRows: 3, townColumns: 4, siteVision: 20, elixirCap: 30 },
+  small: { name: '小型', width: BASE_ARENA_WIDTH * MAP_SCALE, depth: BASE_ARENA_DEPTH * MAP_SCALE, townRows: 1, townColumns: 3, baseVision: 10, elixirCap: 10 },
+  medium: { name: '中型', width: 48 * MAP_SCALE, depth: 54 * MAP_SCALE, townRows: 2, townColumns: 3, baseVision: 15, elixirCap: 20 },
+  large: { name: '大型', width: 72 * MAP_SCALE, depth: 80 * MAP_SCALE, townRows: 3, townColumns: 4, baseVision: 20, elixirCap: 30 },
 } as const;
 
 export type ArenaSize = keyof typeof ARENA_MAPS;

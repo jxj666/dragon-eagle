@@ -2,12 +2,17 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Team } from '../config';
 import { SITE_PLOTS, SiteModel } from './SiteModel';
+import { drawTeamEmblem, TEAM_EMBLEM_SIZE } from './TeamEmblem';
 
 const halfLength = 0.58;
 const halfDepth = 0.46;
 const eaveHeight = 0.16;
 const ridgeHeight = 0.99;
-const campColors: Record<Team, number> = { ally: 0xb93645, enemy: 0x316cba };
+const roofRise = ridgeHeight - eaveHeight;
+const roofPitch = Math.atan(halfDepth / roofRise);
+const tentScales = [1, 0.85, 0.9];
+const campColors: Record<Team, number> = { ally: 0x607c52, enemy: 0xc7a45a };
+const emblemColors: Record<Team, string> = { ally: '#a3342d', enemy: '#20557e' };
 const campTents = new Map<Team, THREE.Group>();
 
 function starGeometry(): THREE.ShapeGeometry {
@@ -22,6 +27,27 @@ function starGeometry(): THREE.ShapeGeometry {
   }
   shape.closePath();
   return new THREE.ShapeGeometry(shape);
+}
+
+function roofTilt(side: number): number {
+  return side > 0 ? -roofPitch : -Math.PI + roofPitch;
+}
+
+function projectToRoof(geometry: THREE.BufferGeometry, side: number): THREE.BufferGeometry {
+  return geometry.rotateZ(side < 0 ? Math.PI : 0).rotateX(roofTilt(side))
+    .translate(0, ridgeHeight - roofRise * 0.48 + 0.011, side * halfDepth * 0.48);
+}
+
+function tentEmblemMaterial(team: Team): THREE.MeshStandardMaterial {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = TEAM_EMBLEM_SIZE * 2;
+  const ctx = canvas.getContext('2d')!;
+  ctx.scale(2, 2);
+  drawTeamEmblem(ctx, team, emblemColors[team], '#f8e5b8');
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  return new THREE.MeshStandardMaterial({ map, roughness: 0.95, transparent: true, depthWrite: false });
 }
 
 function buildTent(team: Team, add: (geometry: THREE.BufferGeometry, color: number) => void): void {
@@ -46,13 +72,9 @@ function buildTent(team: Team, add: (geometry: THREE.BufferGeometry, color: numb
   door.lineTo(0.21, 0.01);
   door.lineTo(0, 0.71);
   door.closePath();
-  const rise = ridgeHeight - eaveHeight;
-  const angle = Math.atan(halfDepth / rise);
-  const slopeLength = Math.hypot(halfDepth, rise);
+  const slopeLength = Math.hypot(halfDepth, roofRise);
   for (const side of [-1, 1]) {
-    const tilt = side > 0 ? -angle : -Math.PI + angle;
-    const starZ = halfDepth * 0.48;
-    add(starGeometry().rotateX(tilt).translate(0, ridgeHeight - rise * 0.48 + 0.011, side * starZ), 0xffedc6);
+    const tilt = roofTilt(side);
     for (const x of [-0.47, 0.47]) {
       add(new THREE.PlaneGeometry(0.035, slopeLength - 0.06).rotateX(tilt)
         .translate(x, (ridgeHeight + eaveHeight) / 2 + 0.011, side * halfDepth / 2), seam);
@@ -82,16 +104,19 @@ function tentsFor(team: Team): THREE.Group {
   if (cached) return cached.clone();
 
   const parts = new Map<number, THREE.BufferGeometry[]>();
-  buildTent(team, (geometry, color) => {
+  const addPart = (geometry: THREE.BufferGeometry, color: number, firstTent = 0) => {
     const batch = parts.get(color) ?? [];
-    for (const [index, size] of [1, 0.85, 0.9].entries()) {
+    for (let index = firstTent; index < tentScales.length; index++) {
+      const size = tentScales[index];
       const [x, z] = SITE_PLOTS[index];
       const part = geometry.index ? geometry.toNonIndexed() : geometry.clone();
       batch.push(part.scale(size, size, size).translate(x, 0, z));
     }
     parts.set(color, batch);
     geometry.dispose();
-  });
+  };
+  buildTent(team, addPart);
+  for (const side of [-1, 1]) addPart(projectToRoof(starGeometry(), side), 0xffedc6, 1);
 
   const plot = new THREE.Group();
   for (const [color, batch] of parts) {
@@ -100,6 +125,15 @@ function tentsFor(team: Team): THREE.Group {
     mesh.receiveShadow = true;
     plot.add(mesh);
     for (const geometry of batch) geometry.dispose();
+  }
+  const [x, z] = SITE_PLOTS[0];
+  const material = tentEmblemMaterial(team);
+  for (const side of [-1, 1]) {
+    const geometry = projectToRoof(new THREE.PlaneGeometry(0.8, 0.8), side).translate(x, 0, z);
+    const emblem = new THREE.Mesh(geometry, material);
+    emblem.name = 'camp-emblem';
+    emblem.receiveShadow = true;
+    plot.add(emblem);
   }
   campTents.set(team, plot);
   return plot.clone();

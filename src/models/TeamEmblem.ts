@@ -1,0 +1,42 @@
+import type { Team } from '../config';
+
+export const TEAM_EMBLEM_SIZE = 128;
+
+export const TEAM_EMBLEM_PATH: Record<Team, string> = {
+  ally: `M25 57 C34 50 39 40 49 34 C59 28 68 20 74 10 C73 21 68 28 61 34
+    C75 32 92 25 106 12 C103 24 91 32 81 40 C98 40 113 49 119 65 C110 60 102 58 93 59
+    C111 66 122 85 115 101 C113 88 106 78 98 75 C109 91 101 116 77 120 C83 116 87 110 89 105
+    C67 122 36 116 24 94 C42 109 62 108 77 96 C68 99 58 97 53 92 C63 90 73 80 72 73
+    C71 65 65 61 60 61 C54 61 51 66 49 72 C47 80 40 85 32 82 C37 80 40 76 41 71
+    C33 74 25 72 21 65 C20 69 20 73 23 77 C15 75 10 69 11 62 L16 53 C17 58 21 59 25 57 Z
+    M32 58 C40 56 43 50 54 48 C49 53 47 59 38 61 Z M14 63 L17.5 60 L17 66 Z
+    M74 55 C83 53 91 55 98 60 C89 58 83 59 78 62 C87 68 92 80 91 89 C87 76 81 70 73 66 L79 59 Z
+    M38 77 C34 85 29 89 23 85 C23 91 34 93 40 86 C42 84 43 81 44 79 Z`,
+  enemy: `M28 13 C23 35 32 54 50 67 C56 72 60 75 64 81 C68 75 72 72 78 67 C96 54 105 35 100 13
+    C112 31 111 45 101 60 C112 53 117 43 121 34 C122 53 111 66 96 74 C112 70 119 62 124 55
+    C121 72 107 81 91 84 C106 84 114 80 120 76 C112 91 95 95 81 97 C75 99 69 103 64 108
+    C59 103 53 99 47 97 C33 95 16 91 8 76 C14 80 22 84 37 84 C21 81 7 72 4 55
+    C9 62 16 70 32 74 C17 66 6 53 7 34 C11 43 16 53 27 60 C17 45 16 31 28 13 Z
+    M53 88 C55 80 61 77 67 77 C75 77 79 81 80 86 L74 85 C79 87 83 89 85 93
+    C82 96 79 96 77 94 C72 93 69 96 66 100 L64 104 L58 96 L54 97 C52 94 53 91 56 88 Z
+    M36 37 C51 23 77 23 92 37 L89 42 C75 30 53 30 39 42 Z
+    M8 82 C17 104 38 118 64 118 C90 118 111 104 120 82 C114 109 92 125 64 125 C36 125 14 109 8 82 Z`,
+};
+
+const paths = new Map<Team, Path2D>();
+
+export function drawTeamEmblem(ctx: CanvasRenderingContext2D, team: Team, color: string, outline?: string): void {
+  let path = paths.get(team);
+  if (!path) {
+    path = new Path2D(TEAM_EMBLEM_PATH[team]);
+    paths.set(team, path);
+  }
+  if (outline) {
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 4;
+    ctx.lineJoin = 'round';
+    ctx.stroke(path);
+  }
+  ctx.fillStyle = color;
+  ctx.fill(path, 'evenodd');
+}

@@ -2,11 +2,11 @@
 // 手牌、点数、血条、阵营选择、暂停和编辑器入口。
 
 import * as THREE from 'three';
-import { ARENA_MAPS, ArenaMap, BASE_PROGRESSION, ELIXIR, HAND_REROLL_COST, getCardDefs, MatchResult, Team } from '../config';
+import { ARENA_MAPS, ArenaMap, BASE_PROGRESSION, DEFAULT_AI_DIFFICULTY, ELIXIR, HAND_REROLL_COST, getCardDefs, MatchResult, Team } from '../config';
 import type { AIDifficulty } from '../config';
 import { EventBus } from '../core/EventBus';
 import { drawHand } from '../core/Deck';
-import { isEffectCard, MISSILE_BLAST_DIAMETER } from '../data/EffectCards';
+import { CARD_TYPE_LABELS, getCardType, isEffectCard, MISSILE_BLAST_DIAMETER } from '../data/EffectCards';
 import type { CardDef } from '../data/EffectCards';
 import { Tower } from '../entities/Tower';
 import { Unit } from '../entities/Unit';
@@ -17,7 +17,7 @@ import { mountGameGuide } from './GameGuide';
 import { icon } from './Icons';
 import { Minimap } from './Minimap';
 import type { MinimapState } from './Minimap';
-import { pieceFamily } from '../models/PieceDesign';
+import { pieceFamily, unitDeploymentCount } from '../models/PieceDesign';
 import type { ElixirState } from '../systems/EconomySystem';
 import type { GameAudio } from '../audio/GameAudio';
 import './TacticalHUD.css';
@@ -33,11 +33,15 @@ interface WorldLabel {
   isMainBase: boolean;
   getPos: (out: THREE.Vector3) => THREE.Vector3;
   getHp: () => number;
-  getMax: () => number;
+  maxHp: number;
   getVisible: () => boolean;
   screenX: number;
   screenY: number;
-  ratio: number;
+  displayedHp: number;
+}
+
+function healthBarWidth(hp: number, isMainBase: boolean): string {
+  return `${isMainBase ? Math.sqrt(hp) : hp}px`;
 }
 
 const difficultyOptions: Record<AIDifficulty, string> = {
@@ -136,7 +140,7 @@ export class HUD {
     this.testBtn = document.createElement('button');
     this.testBtn.id = 'btn-test-mode';
     this.testBtn.type = 'button';
-    this.testBtn.className = 'icon-label';
+    this.testBtn.className = 'icon-label hidden';
     this.testBtn.setAttribute('aria-label', '测试模式');
     this.testBtn.innerHTML = `${icon('bolt')} <span>测试</span>`;
     this.testBtn.addEventListener('click', () => this.events.emit('toggle-test-mode', undefined));
@@ -152,7 +156,7 @@ export class HUD {
       <button class="icon-label" id="btn-pause" type="button"></button>
       <button class="icon-label" id="btn-fullscreen" type="button"></button>
       <button class="icon-label" id="btn-audio" type="button" aria-label="游戏音效"></button>
-      <button class="icon-label" id="btn-editor" type="button" title="棋子参数">${icon('settings')} <span>编辑</span></button>
+      <button class="icon-label hidden" id="btn-editor" type="button" title="棋子参数">${icon('settings')} <span>编辑</span></button>
       <button class="icon-label" id="btn-exit" type="button" title="退出">${icon('close')} <span>退出</span></button>
     `;
     this.pauseBtn = ctrl.querySelector<HTMLButtonElement>('#btn-pause')!;
@@ -280,8 +284,6 @@ export class HUD {
             <label class="map-option">
               <input type="radio" name="arena-size" value="${id}" ${id === 'small' ? 'checked' : ''}>
               <span class="map-option-name">${map.name}</span>
-              <small>每方 ${map.townRows * map.townColumns} 座城镇</small>
-              <small>${map.elixirCap} 行动点上限</small>
             </label>
           `).join('')}
         </fieldset>
@@ -289,7 +291,7 @@ export class HUD {
           <legend>对手难度</legend>
           ${Object.entries(difficultyOptions).map(([id, name]) => `
             <label class="map-option">
-              <input type="radio" name="opponent-difficulty" value="${id}" ${id === 'normal' ? 'checked' : ''}>
+              <input type="radio" name="opponent-difficulty" value="${id}" ${id === DEFAULT_AI_DIFFICULTY ? 'checked' : ''}>
               <span>${name}</span>
             </label>
           `).join('')}
@@ -362,11 +364,17 @@ export class HUD {
   private drawCard(def: CardDef): void {
     const card = document.createElement('button');
     const effect = isEffectCard(def);
+    const family = effect ? 'effect' : pieceFamily(def.model);
+    const type = getCardType(def);
+    const infantry = family === 'infantry';
+    const count = effect ? 1 : unitDeploymentCount(def.model);
     card.type = 'button';
-    card.className = `card card-${effect ? 'effect' : pieceFamily(def.model)}`;
-    const detail = effect ? ` · 效果牌 · 直径 ${MISSILE_BLAST_DIAMETER} · 地面友伤`
+    card.className = `card card-${family}`;
+    card.dataset.cardType = type;
+    const detail = effect ? ` · 直径 ${MISSILE_BLAST_DIAMETER} · 地面友伤`
       : def.deploymentTime > 0 ? ` · 部署 ${def.deploymentTime} 秒` : '';
-    card.title = `${def.name} · ${def.stars} 星 · ${def.cost} 行动点${detail}`;
+    const quantity = infantry ? ` · 部署 ${count} 名步兵` : '';
+    card.title = `${def.name} · ${CARD_TYPE_LABELS[type]} · ${def.stars} 星 · ${def.cost} 行动点${quantity}${detail}`;
     card.setAttribute('aria-label', card.title);
     const cost = document.createElement('span');
     cost.className = 'card-cost';
@@ -379,7 +387,7 @@ export class HUD {
     const name = document.createElement('span');
     name.className = 'card-name';
     name.setAttribute('aria-hidden', 'true');
-    name.textContent = def.name;
+    name.textContent = infantry ? `${def.name} ×${count}` : def.name;
     card.append(this.artwork.create(effect ? def.id : def.model, this.playerTeam), stars, cost, name);
     const entry = { def, el: card };
     card.addEventListener('click', () => this.selectCard(entry));
@@ -444,7 +452,7 @@ export class HUD {
       unit.id,
       (out) => out.set(unit.mesh.position.x, unit.mesh.position.y + y, unit.mesh.position.z),
       () => unit.hp,
-      () => unit.stats.hp,
+      unit.stats.hp,
       unit.team,
       () => unit.mesh.visible,
     );
@@ -456,7 +464,7 @@ export class HUD {
       base.id,
       (out) => out.set(base.pos.x, base.pos.y + 2.1, base.pos.z),
       () => base.hp,
-      () => base.maxHp,
+      base.maxHp,
       base.team,
       () => base.alive(),
       true,
@@ -467,25 +475,28 @@ export class HUD {
     id: string,
     getPos: (out: THREE.Vector3) => THREE.Vector3,
     getHp: () => number,
-    getMax: () => number,
+    maxHp: number,
     team: Team,
     getVisible: () => boolean,
     isMainBase = false,
   ): void {
     if (this.labels.has(id)) return;
+    const hp = THREE.MathUtils.clamp(getHp(), 0, maxHp);
     const el = document.createElement('div');
     el.className = `world-label ${team}`;
-    el.innerHTML = `<div class="hp-bar"><div class="hp-fill" style="width:100%"></div></div>`;
+    el.innerHTML = `<div class="hp-bar" style="width:${healthBarWidth(maxHp, isMainBase)}"><div class="hp-fill" style="width:${healthBarWidth(hp, isMainBase)}"></div></div>`;
     if (isMainBase) {
       el.classList.add('world-label--base');
       el.setAttribute('role', 'meter');
       el.setAttribute('aria-label', `${team === 'ally' ? '龙' : '鹰'}主基地生命`);
-      el.setAttribute('aria-valuenow', '100');
+      el.setAttribute('aria-valuemin', '0');
+      el.setAttribute('aria-valuemax', String(maxHp));
+      el.setAttribute('aria-valuenow', String(hp));
     }
     this.root.appendChild(el);
     this.labels.set(id, {
-      el, fill: el.querySelector('.hp-fill')!, isMainBase, getPos, getHp, getMax, getVisible,
-      screenX: NaN, screenY: NaN, ratio: 1,
+      el, fill: el.querySelector('.hp-fill')!, isMainBase, getPos, getHp, maxHp, getVisible,
+      screenX: NaN, screenY: NaN, displayedHp: hp,
     });
   }
 
@@ -512,12 +523,11 @@ export class HUD {
         label.screenY = sy;
         label.el.style.transform = `translate(${sx}px, ${sy}px) translate(-50%, -100%)`;
       }
-      const max = label.getMax();
-      const ratio = max > 0 ? THREE.MathUtils.clamp(label.getHp() / max, 0, 1) : 0;
-      if (label.ratio === ratio) continue;
-      label.ratio = ratio;
-      label.fill.style.width = `${ratio * 100}%`;
-      if (label.isMainBase) label.el.setAttribute('aria-valuenow', String(Math.round(ratio * 100)));
+      const hp = THREE.MathUtils.clamp(label.getHp(), 0, label.maxHp);
+      if (label.displayedHp === hp) continue;
+      label.displayedHp = hp;
+      label.fill.style.width = healthBarWidth(hp, label.isMainBase);
+      if (label.isMainBase) label.el.setAttribute('aria-valuenow', String(hp));
     }
   }
 
@@ -553,7 +563,7 @@ export class HUD {
       this.showToast(effect ? '导弹已发射' : '已下达部署指令');
     } else {
       this.showToast(effect ? '请选择战场内的导弹落点' : def.flightAltitude > 0 ? '请选择战场内的飞行落点'
-        : def.airDefense ? '请选择战场内、避开主基地的驻守点' : '请选择战场范围内、避开主基地和城镇的落点');
+        : getCardType(def) === 'stationary' ? '请选择战场内、避开主基地的驻守点' : '请选择战场范围内、避开主基地和城镇的落点');
     }
     return ok;
   }

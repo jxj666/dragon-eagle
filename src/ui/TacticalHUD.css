@@ -179,7 +179,7 @@
   position: static;
   display: block;
   width: 100%;
-  border: 1px solid var(--hud-keyline);
+  border: 1px solid color-mix(in srgb, var(--hud-keyline) 55%, transparent);
   border-radius: 1px;
   background: var(--tactical-ink);
 }
@@ -325,7 +325,7 @@
 }
 
 #hud.tactical-hud:not(.choosing-team) .card.card-tank { --card-trim: #89958c; }
-#hud.tactical-hud:not(.choosing-team) .card.card-ifv { --card-trim: #818a67; }
+#hud.tactical-hud:not(.choosing-team) .card:is(.card-ifv, .card-lightVehicle) { --card-trim: #818a67; }
 #hud.tactical-hud:not(.choosing-team) .card.card-helicopter { --card-trim: #8e9aa5; }
 #hud.tactical-hud:not(.choosing-team) .card.card-airDefense { --card-trim: #819d88; }
 #hud.tactical-hud:not(.choosing-team) .card.card-effect { --card-trim: #bba27d; }
@@ -378,7 +378,6 @@
 }
 
 #hud.tactical-hud:not(.choosing-team) .world-label .hp-bar {
-  border-color: #c7c7ac9e;
   border-radius: 1px;
   background: #151912;
   opacity: 0.7;

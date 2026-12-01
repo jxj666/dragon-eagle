@@ -20,7 +20,7 @@ const MOUSE_DRAG_SLOP = 4;
 const TOUCH_TAP_SLOP = 8;
 const TOUCH_TAP_DURATION = 500;
 const FIELD_OF_VIEW = 50;
-const TOUCH_ELEVATION = Math.PI / 4;
+const TOUCH_ELEVATION = THREE.MathUtils.degToRad(60);
 
 function hasModifier(event: PointerEvent): boolean {
   return event.shiftKey || event.ctrlKey || event.altKey || event.metaKey;

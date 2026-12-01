@@ -79,14 +79,17 @@ body {
   gap: 0.42em;
 }
 
-.ui-icon--dragon,
 .score-title .ui-icon,
 .gameover-box .ui-icon--trophy {
   color: #ffd28b;
 }
 
+.ui-icon--dragon {
+  color: var(--tactical-red);
+}
+
 .ui-icon--eagle {
-  color: #d4eaff;
+  color: var(--tactical-blue);
 }
 
 .gameover-box .ui-icon--defeat {
@@ -187,6 +190,16 @@ body {
 }
 
 /* 手牌 */
+[data-card-type='stationary'] {
+  --card-edge: 2px dashed;
+  --card-edge-color: #9ebca7;
+}
+
+[data-card-type='effect'] {
+  --card-edge: 3px double;
+  --card-edge-color: #dfb478;
+}
+
 #card-hand {
   position: absolute;
   bottom: 12px;
@@ -209,7 +222,7 @@ body {
   height: var(--card-height);
   border-radius: clamp(5px, 1vw, 11px);
   background: var(--card-dark);
-  border: 1px solid var(--card-trim);
+  border: var(--card-edge, 1px solid) var(--card-edge-color, var(--card-trim));
   box-shadow: 0 5px 10px #142323a0;
   padding: 0;
   cursor: pointer;
@@ -256,7 +269,7 @@ body {
   --card-trim: #9db9be;
 }
 
-.card.card-ifv {
+.card:is(.card-ifv, .card-lightVehicle) {
   --card-dark: #40382c;
   --card-trim: #bba475;
 }
@@ -512,7 +525,7 @@ body {
 .guide-card {
   min-width: 0;
   background: #26364e;
-  border: 1px solid #465976;
+  border: var(--card-edge, 1px solid) var(--card-edge-color, #465976);
   border-radius: 9px;
   padding: 8px 6px;
 }
@@ -924,23 +937,19 @@ body {
 }
 
 .world-label .hp-bar {
-  width: 52px;
-  height: 7px;
+  height: 3px;
   border-radius: 4px;
   background: rgba(20, 28, 44, 0.75);
-  border: 1px solid rgba(255, 255, 255, 0.55);
   opacity: 0.3;
   overflow: hidden;
 }
 
 .world-label--base .hp-bar {
-  width: 82px;
-  height: 10px;
+  height: 5px;
 }
 
 .world-label .hp-fill {
   height: 100%;
-  width: 100%;
   transition: width 0.12s linear;
 }
 

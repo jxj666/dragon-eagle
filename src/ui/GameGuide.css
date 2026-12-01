@@ -102,9 +102,32 @@ dialog.game-guide .guide-content h3 {
   color: #e1ceb0;
 }
 
+.guide-card-type-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-block: 9px;
+  list-style: none;
+  font-size: 12px;
+}
+
+.guide-card-type-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.card-edge-swatch {
+  width: 16px;
+  height: 20px;
+  border: var(--card-edge, 1px solid) var(--card-edge-color, #82906f);
+  border-radius: 2px;
+  background: var(--tactical-ink);
+}
+
 .guide-filters {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
   align-items: end;
   gap: 8px;
   max-width: 680px;
@@ -184,7 +207,7 @@ dialog.game-guide .guide-catalog h3 {
 
 .game-guide .guide-card {
   position: relative;
-  border-color: var(--tactical-line, #565847);
+  border-color: var(--card-edge-color, #82906f);
   border-radius: 3px;
   background: #2f3329;
   cursor: pointer;
@@ -203,6 +226,13 @@ dialog.game-guide .guide-catalog h3 {
 
 .game-guide .guide-card h4 {
   color: var(--tactical-text, #eee8d9);
+}
+
+.guide-card-type {
+  display: block;
+  color: var(--card-edge-color, var(--tactical-muted));
+  font-size: 11px;
+  line-height: 1.3;
 }
 
 .game-guide .guide-card dt {

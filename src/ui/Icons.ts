@@ -1,3 +1,5 @@
+import { TEAM_EMBLEM_PATH, TEAM_EMBLEM_SIZE } from '../models/TeamEmblem';
+
 type IconName =
   | 'dragon' | 'eagle' | 'battle' | 'refresh' | 'pause' | 'play' | 'settings'
   | 'close' | 'download' | 'plus' | 'home' | 'trophy' | 'defeat' | 'book' | 'fullscreen' | 'fullscreen-exit'
@@ -8,5 +10,10 @@ type IconName =
 const sprite = `${import.meta.env.BASE_URL}icons.svg`;
 
 export function icon(name: IconName): string {
-  return `<svg class="ui-icon ui-icon--${name}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="${sprite}#${name}"></use></svg>`;
+  const team = name === 'dragon' ? 'ally' : name === 'eagle' ? 'enemy' : null;
+  const size = team ? TEAM_EMBLEM_SIZE : 24;
+  const artwork = team
+    ? `<path d="${TEAM_EMBLEM_PATH[team]}" fill="currentColor" fill-rule="evenodd" stroke="none"/>`
+    : `<use href="${sprite}#${name}"></use>`;
+  return `<svg class="ui-icon ui-icon--${name}" viewBox="0 0 ${size} ${size}" aria-hidden="true" focusable="false">${artwork}</svg>`;
 }

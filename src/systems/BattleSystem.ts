@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import {
   ArenaMap, Team, MatchResult, UnitStats, OCCUPY, BATTLE, ELIXIR, MAIN_BASE_HP, MAP_SCALE, getUnitDef,
+  TOWN_MIN_SPACING, TOWN_VISION_RADIUS,
 } from '../config';
 import { EffectCardDef, getEffectCard, MISSILE_BLAST_DIAMETER } from '../data/EffectCards';
 import { pieceDB } from '../data/PieceDatabase';
@@ -17,7 +18,7 @@ import { MainCampModel } from '../models/MainCampModel';
 import { TownModel } from '../models/TownModel';
 import { buildUnitModel, MAIN_ROTOR_NAME, MUZZLE_NAME, TAIL_ROTOR_NAME } from '../models/UnitModels';
 import { InfantryMotion } from '../models/InfantryMotion';
-import { pieceFamily, pieceWeapon } from '../models/PieceDesign';
+import { INFANTRY_MODEL_SCALE, isStationaryUnit, pieceFamily, pieceWeapon, unitDeploymentCount } from '../models/PieceDesign';
 import { EventBus } from '../core/EventBus';
 import type { MinimapState } from '../ui/Minimap';
 
@@ -37,13 +38,25 @@ export interface BattleMapState extends MinimapState {
   }>;
 }
 
-export interface DeploymentOrder {
+interface DeploymentOrder {
   team: Team;
   stats: UnitStats;
   radius: number;
   entry: GroundPoint;
   destination: GroundPoint;
 }
+
+interface DeploymentPlan {
+  team: Team;
+  destination: GroundPoint;
+  orders: DeploymentOrder[];
+}
+
+// 优先在落点左右展开，靠近建筑时可向前后错开。
+const infantryOffsets = [
+  [-1, 0], [1, 0], [-2, 0], [2, 0],
+  [-1, -1], [1, -1], [-1, 1], [1, 1], [0, -1], [0, 1],
+];
 
 interface TownCombat {
   groundFight: boolean;
@@ -58,37 +71,31 @@ interface MissileStrikeOrder {
 
 function siteLayout({ width, depth, townRows, townColumns }: ArenaMap, team: Team): GroundPoint[] {
   const side = team === 'ally' ? -1 : 1;
-  const layout = [{ x: 0, z: side * (depth / 2 - 1.5 * MAP_SCALE) }];
-  const count = townRows * townColumns;
-  const sideMargin = 3 * MAP_SCALE;
-  const outerX = width / 2 - sideMargin;
-  const nearZ = 2.5 * MAP_SCALE;
-  const farZ = depth / 2 - sideMargin;
-  const requiredGap = OCCUPY.siteRadius * 2 + MAP_SCALE;
-  const preferredGap = Math.sqrt(2 * outerX * (farZ - nearZ) / count) * 0.48;
+  const base = { x: 0, z: side * (depth / 2 - 1.5 * MAP_SCALE) };
+  const layout = [base];
+  const cellWidth = width / townColumns;
+  const cellDepth = depth / 2 / townRows;
+  // 相邻分块各自内缩半个最小间距，对向半场也适用。
+  const inset = Math.max(TOWN_MIN_SPACING / 2, 3 * MAP_SCALE);
+  const baseGap = OCCUPY.siteRadius * 2 + MAP_SCALE;
 
-  while (layout.length <= count) {
-    let best = { x: 0, z: 0 };
-    let bestDistance = 0;
-    const consider = (x: number, z: number) => {
-      const candidate = { x, z: side * z };
-      const distance = Math.min(...layout.map((site) => groundDistanceSquared(site, candidate)));
-      if (distance > bestDistance) {
-        best = candidate;
-        bestDistance = distance;
+  for (let row = 0; row < townRows; row++) {
+    for (let col = 0; col < townColumns; col++) {
+      const left = -width / 2 + col * cellWidth;
+      const near = row * cellDepth;
+      // 分块中心远离主基地，在随机点反复落入基地范围时使用。
+      let town = { x: left + cellWidth / 2, z: side * (near + cellDepth / 2) };
+      for (let attempt = 0; attempt < 24; attempt++) {
+        const x = THREE.MathUtils.lerp(left + inset, left + cellWidth - inset, Math.random());
+        const z = side * THREE.MathUtils.lerp(near + inset, near + cellDepth - inset, Math.random());
+        const candidate = { x, z };
+        if (groundDistanceSquared(base, candidate) >= baseGap ** 2) {
+          town = candidate;
+          break;
+        }
       }
-    };
-    for (let i = 0; i < 24; i++) {
-      consider(THREE.MathUtils.lerp(-outerX, outerX, Math.random()), THREE.MathUtils.lerp(nearZ, farZ, Math.random()));
-      if (bestDistance >= preferredGap ** 2) break;
+      layout.push(town);
     }
-    // 即使随机样本扎堆，仍保留建筑、占领圈与主基地之间的空地。
-    if (bestDistance < requiredGap ** 2) {
-      for (let x = -outerX; x <= outerX; x += requiredGap) {
-        for (let z = nearZ; z <= farZ; z += requiredGap) consider(x, z);
-      }
-    }
-    layout.push(best);
   }
   return layout;
 }
@@ -140,36 +147,54 @@ export class BattleSystem {
   }
 
   // ---------- 出兵 ----------
-  planDeployment(unitId: string, team: Team, x: number, z: number): DeploymentOrder | null {
+  planDeployment(unitId: string, team: Team, x: number, z: number): DeploymentPlan | null {
     const stats = getUnitDef(team, unitId);
     if (this.finished || !stats || !inArena({ x, z }, this.arena)) return null;
-    const radius = stats.scale * (pieceFamily(stats.model) === 'infantry' ? 0.35 : 0.68);
+    const infantry = pieceFamily(stats.model) === 'infantry';
+    const radius = stats.scale * (infantry ? 0.35 : 0.68);
+    const blockingSiteAt = (point: GroundPoint) => stats.flightAltitude === 0
+      ? this.towers.find((tower) => tower.alive() && overlaps(point, radius, tower))
+      : undefined;
     let destination = clampToArena({ x, z }, radius, this.arena);
-    if (stats.flightAltitude === 0) {
-      const blockingSite = this.towers.find((tower) => tower.alive() && overlaps(destination, radius, tower));
-      if (blockingSite) {
-        const clearance = blockingSite.radius + radius;
-        if (!stats.airDefense || blockingSite.isMainBase || clearance >= blockingSite.occupyRadius) return null;
-        // 点击城镇时，防空棋子部署在建筑外、占领范围内。
-        const dx = destination.x - blockingSite.pos.x;
-        const dz = destination.z - blockingSite.pos.z;
-        const distance = Math.hypot(dx, dz);
-        const offset = (clearance + blockingSite.occupyRadius) / 2;
-        destination = clampToArena({
-          x: blockingSite.pos.x + (distance > 0 ? dx / distance : 0) * offset,
-          z: blockingSite.pos.z + (distance > 0 ? dz / distance : team === 'ally' ? -1 : 1) * offset,
-        }, radius, this.arena);
-        if (this.towers.some((tower) => tower.alive() && overlaps(destination, radius, tower))) return null;
-      }
+    const blockingSite = blockingSiteAt(destination);
+    if (blockingSite) {
+      const clearance = blockingSite.radius + radius;
+      if (!isStationaryUnit(stats) || blockingSite.isMainBase || clearance >= blockingSite.occupyRadius) return null;
+      // 点击城镇时，驻留棋子部署在建筑外、占领范围内。
+      const dx = destination.x - blockingSite.pos.x;
+      const dz = destination.z - blockingSite.pos.z;
+      const distance = Math.hypot(dx, dz);
+      const offset = (clearance + blockingSite.occupyRadius) / 2;
+      destination = clampToArena({
+        x: blockingSite.pos.x + (distance > 0 ? dx / distance : 0) * offset,
+        z: blockingSite.pos.z + (distance > 0 ? dz / distance : team === 'ally' ? -1 : 1) * offset,
+      }, radius, this.arena);
+      if (blockingSiteAt(destination)) return null;
     }
-    const entry = { x: destination.x, z: (team === 'ally' ? -1 : 1) * (this.arena.depth / 2 - radius) };
-    return { team, stats, radius, entry, destination };
+
+    const destinations = [destination];
+    const count = unitDeploymentCount(stats.model);
+    if (count > 1) {
+      const spacing = radius * 2.5;
+      for (const [dx, dz] of infantryOffsets) {
+        const candidate = clampToArena({ x: destination.x + dx * spacing, z: destination.z + dz * spacing }, radius, this.arena);
+        if (destinations.some((point) => groundDistanceSquared(point, candidate) < (radius * 2) ** 2)
+          || blockingSiteAt(candidate)) continue;
+        destinations.push(candidate);
+        if (destinations.length === count) break;
+      }
+      if (destinations.length !== count) return null;
+    }
+
+    const edgeZ = (team === 'ally' ? -1 : 1) * (this.arena.depth / 2 - radius);
+    const orders = destinations.map((target) => ({ team, stats, radius, entry: { x: target.x, z: edgeZ }, destination: target }));
+    return { team, destination, orders };
   }
 
   deployUnit(unitId: string, team: Team, x: number, z: number): boolean {
-    const order = this.planDeployment(unitId, team, x, z);
-    if (!order) return false;
-    this.pendingDeployments.push(order);
+    const plan = this.planDeployment(unitId, team, x, z);
+    if (!plan) return false;
+    this.pendingDeployments.push(...plan.orders);
     this.enterQueuedUnits();
     return true;
   }
@@ -208,14 +233,15 @@ export class BattleSystem {
   }
 
   private spawnUnit({ team, stats, radius, entry, destination }: DeploymentOrder): void {
+    const infantry = pieceFamily(stats.model) === 'infantry';
     const mesh = buildUnitModel(stats.model, team);
-    mesh.scale.setScalar(stats.scale);
+    mesh.scale.setScalar(stats.scale * (infantry ? INFANTRY_MODEL_SCALE : 1));
     const unit = new Unit(`u${this.nextId++}`, team, stats, radius, mesh, entry, destination, this.arena);
     mesh.position.copy(unit.pos);
     if (unit.flying) {
       this.fog.renderAboveFog(mesh);
       this.aircraftRotors.set(unit, { main: mesh.getObjectByName(MAIN_ROTOR_NAME), tail: mesh.getObjectByName(TAIL_ROTOR_NAME) });
-    } else if (pieceFamily(stats.model) === 'infantry') {
+    } else if (infantry) {
       this.infantryMotions.set(unit, new InfantryMotion(mesh));
     }
     this.scene.add(mesh);
@@ -290,7 +316,7 @@ export class BattleSystem {
     };
     for (const t of this.towers) {
       if (!t.alive() || !t.team) continue;
-      addVision(t.team, t.pos, this.arena.siteVision);
+      addVision(t.team, t.pos, t.isMainBase ? this.arena.baseVision : TOWN_VISION_RADIUS);
     }
     for (const u of this.units) {
       if (!u.alive()) continue;
@@ -373,7 +399,7 @@ export class BattleSystem {
   /** 与最近可见敌军比较时，城镇按实际距离选择。 */
   private updateTargets(): void {
     for (const u of this.units) {
-      if (!u.alive() || u.isDeploying || u.stats.airDefense) continue;
+      if (!u.alive() || u.isDeploying || u.stationary) continue;
       const visible = this.visibleEnemies[u.team];
 
       let bestEnemy: Unit | null = null;
@@ -463,6 +489,7 @@ export class BattleSystem {
       return {
         ...target, kind: 'unit', team: o.team,
         armor: o.stats.armor,
+        pieceType: o.stats.pieceType,
         ignoresHitReaction: o.ignoresAirAttack(attackerAltitude),
         takeDamage: (damage) => o.takeDamage(damage, attackerAltitude),
         getHitPosition: () => o.mesh.localToWorld(new THREE.Vector3(0, 0.50, 0)),

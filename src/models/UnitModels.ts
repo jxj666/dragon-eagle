@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TEAM_COLORS, Team } from '../config';
-import { PieceDesign, pieceFamily } from './PieceDesign';
+import { PieceDesign, isAirDefenseInfantry, isAntiTankInfantry, isSniperInfantry, pieceFamily } from './PieceDesign';
 import { INFANTRY_HIP_HEIGHT, INFANTRY_LEFT_LEG_NAME, INFANTRY_RIGHT_LEG_NAME, INFANTRY_UPPER_BODY_NAME } from './InfantryMotion';
 
 type Point = [number, number, number];
@@ -112,7 +112,7 @@ const surfaceFinishes = new Map<number, THREE.MeshStandardMaterialParameters>([
 ]);
 const infantryLegMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82 });
 
-function infantry(accent: number, eagle: boolean): THREE.Group {
+function infantry(accent: number, eagle: boolean, design: PieceDesign): THREE.Group {
   const p = new Parts();
   const model = new THREE.Group();
   const cloth = eagle ? 0x928762 : 0x698466;
@@ -182,6 +182,21 @@ function infantry(accent: number, eagle: boolean): THREE.Group {
   }
   p.sphere(skin, [0.042, 0.038, 0.039], [0, 0.752, 0.14]);
 
+  const airDefense = isAirDefenseInfantry(design);
+  const muzzle = airDefense || isAntiTankInfantry(design)
+    ? shoulderLauncher(p, cloth, vest, trim, eagle, airDefense)
+    : infantryRifle(p, cloth, vest, eagle, isSniperInfantry(design));
+  const body = p.build(muzzle);
+  const upperBody = new THREE.Group();
+  upperBody.name = INFANTRY_UPPER_BODY_NAME;
+  upperBody.position.y = INFANTRY_HIP_HEIGHT;
+  body.position.y = -INFANTRY_HIP_HEIGHT;
+  upperBody.add(body);
+  model.add(upperBody);
+  return model;
+}
+
+function infantryRifle(p: Parts, cloth: number, vest: number, eagle: boolean, sniper: boolean): Point {
   p.tube(cloth, 0.063, [0.22, 0.602, 0.02], [0.24, 0.47, 0.134]);
   p.tube(cloth, 0.055, [0.24, 0.47, 0.134], [0.135, 0.535, 0.239]);
   p.tube(cloth, 0.062, [-0.21, 0.60, 0.025], [-0.22, 0.479, 0.15]);
@@ -194,18 +209,39 @@ function infantry(accent: number, eagle: boolean): THREE.Group {
   p.box(rubber, [0.081, 0.063, eagle ? 0.18 : 0.12], [0.151, 0.584, 0.05]);
   p.box(eagle ? steel : vest, [0.073, 0.063, 0.136], [0.151, 0.579, 0.355]);
   p.box(rubber, [0.052, 0.109, 0.045], [0.151, 0.507, eagle ? 0.243 : 0.164], -0.18);
-  p.tube(steel, 0.020, [0.151, 0.585, 0.39], [0.151, 0.585, eagle ? 0.56 : 0.51]);
-  p.tube(rubber, 0.029, [0.151, 0.585, eagle ? 0.528 : 0.478], [0.151, 0.585, eagle ? 0.57 : 0.52]);
+  const muzzleZ = sniper ? (eagle ? 0.78 : 0.83) : (eagle ? 0.57 : 0.52);
+  p.tube(steel, 0.020, [0.151, 0.585, 0.39], [0.151, 0.585, muzzleZ - 0.01]);
+  p.tube(rubber, 0.029, [0.151, 0.585, muzzleZ - 0.042], [0.151, 0.585, muzzleZ]);
   p.box(rubber, [0.049, 0.034, 0.18], [0.151, 0.642, 0.212]);
-  p.box(eagle ? glass : steel, [0.047, 0.046, eagle ? 0.09 : 0.051], [0.151, 0.663, 0.238]);
-  const body = p.build([0.151, 0.585, eagle ? 0.57 : 0.52]);
-  const upperBody = new THREE.Group();
-  upperBody.name = INFANTRY_UPPER_BODY_NAME;
-  upperBody.position.y = INFANTRY_HIP_HEIGHT;
-  body.position.y = -INFANTRY_HIP_HEIGHT;
-  upperBody.add(body);
-  model.add(upperBody);
-  return model;
+  if (sniper) {
+    p.tube(steel, 0.032, [0.151, 0.681, 0.074], [0.151, 0.681, 0.354], 0.039);
+    p.tube(glass, 0.030, [0.151, 0.681, 0.354], [0.151, 0.681, 0.361]);
+  } else {
+    p.box(eagle ? glass : steel, [0.047, 0.046, eagle ? 0.09 : 0.051], [0.151, 0.663, 0.238]);
+  }
+  return [0.151, 0.585, muzzleZ];
+}
+
+function shoulderLauncher(p: Parts, cloth: number, vest: number, trim: number, eagle: boolean, airDefense: boolean): Point {
+  const x = 0.245;
+  const y = 0.78;
+  const front = airDefense ? (eagle ? 0.72 : 0.67) : (eagle ? 0.62 : 0.56);
+  const radius = airDefense ? 0.058 : 0.074;
+  p.tube(cloth, 0.064, [0.217, 0.61, 0.02], [0.29, 0.52, 0.14]);
+  p.tube(cloth, 0.054, [0.29, 0.52, 0.14], [x, 0.68, 0.20]);
+  p.tube(cloth, 0.064, [-0.215, 0.61, 0.02], [-0.18, 0.49, 0.16]);
+  p.tube(cloth, 0.053, [-0.18, 0.49, 0.16], [0.16, 0.66, 0.33]);
+  p.sphere(skin, [0.047, 0.050, 0.051], [x, 0.67, 0.20]);
+  p.sphere(skin, [0.044, 0.045, 0.053], [0.16, 0.67, 0.33]);
+
+  p.tube(vest, radius, [x, y, -0.30], [x, y, front]);
+  p.tube(trim, radius + 0.003, [x, y, 0.37], [x, y, 0.43]);
+  p.tube(rubber, radius + 0.018, [x, y, -0.32], [x, y, -0.24]);
+  p.tube(rubber, radius + 0.023, [x, y, front - 0.06], [x, y, front + 0.01]);
+  p.tube(steel, radius - 0.011, [x, y, front + 0.01], [x, y, front + 0.012]);
+  p.box(steel, [0.13, 0.108, 0.20], [x - 0.025, 0.697, 0.26]);
+  p.box(trim, [0.027, 0.077, 0.105], [x + 0.053, 0.701, 0.219]);
+  return [x, y, front + 0.016];
 }
 
 function grabHandle(p: Parts, x: number, y: number, z: number, width: number): void {
@@ -696,6 +732,57 @@ function truckWheel(p: Parts, x: number, z: number, side: number, radius: number
   p.tube(rubber, radius, [x - side * 0.07, radius, z], [x + side * 0.07, radius, z]);
   p.tube(steel, radius * 0.68, [x + side * 0.065, radius, z], [x + side * 0.077, radius, z]);
   p.tube(hub, radius * 0.38, [x + side * 0.076, radius, z], [x + side * 0.085, radius, z]);
+}
+
+function lightVehicle(accent: number, humvee: boolean): THREE.Group {
+  const p = new Parts();
+  const hull = humvee ? 0x9d906d : 0x5d7563;
+  const trim = humvee ? 0xbab08e : 0x829786;
+  const panel = humvee ? 0x6f6551 : 0x41574c;
+  const width = humvee ? 0.74 : 0.68;
+  const roof = humvee ? 0.61 : 0.74;
+  const roofRear = humvee ? -0.28 : -0.56;
+  const roofFront = humvee ? 0.19 : 0.25;
+  const hood = humvee ? 0.43 : 0.48;
+
+  p.box(steel, [width * 0.84, 0.10, 1.46], [0, 0.224, 0]);
+  p.armor(panel, [width * 0.83, -0.72, 0.71], [width, -0.74, 0.73], 0.24, 0.36);
+  p.armor(hull, [width, 0.24, 0.75], [width * 0.86, 0.26, 0.67], 0.36, hood);
+  p.armor(hull, [width, -0.71, 0.39], [width * 0.85, roofRear, roofFront], 0.36, roof);
+  p.box(trim, [width * 0.87, 0.033, roofFront - roofRear], [0, roof, (roofFront + roofRear) / 2]);
+  p.box(steel, [width * 0.93, 0.061, 0.07], [0, 0.28, 0.758]);
+  p.box(steel, [width * 0.90, 0.056, 0.061], [0, 0.28, -0.738]);
+  p.box(rubber, [0.29, 0.084, 0.022], [0, 0.395, 0.733]);
+  for (const x of [-0.10, -0.05, 0, 0.05, 0.10]) {
+    p.box(panel, [0.015, 0.066, 0.016], [x, 0.395, 0.749]);
+  }
+
+  const windshieldTilt = Math.atan2(roofFront - 0.39, roof - 0.36);
+  const panelY = (roof + 0.36) / 2 + 0.03;
+  const panelZ = (roofFront + 0.39) / 2 + 0.002;
+  for (const side of [-1, 1]) {
+    const outer = side * width / 2;
+    for (const z of [-0.52, 0.52]) {
+      truckWheel(p, outer, z, side, humvee ? 0.165 : 0.173, trim);
+      p.box(panel, [0.16, 0.050, 0.36], [outer * 0.98, 0.368, z]);
+    }
+    p.box(glass, [width * 0.31, (roof - 0.36) * 0.47, 0.032], [side * width * 0.177, panelY, panelZ], windshieldTilt);
+    p.box(glass, [0.024, (roof - 0.36) * 0.33, humvee ? 0.24 : 0.29], [outer * 0.91, panelY, -0.01]);
+    p.box(accent, [0.022, 0.063, 0.128], [outer * 0.96, 0.444, -0.11]);
+    p.box(0x94483d, [0.08, 0.035, 0.02], [outer * 0.76, 0.356, -0.749]);
+    if (humvee) p.tube(lamps, 0.036, [outer * 0.70, 0.393, 0.723], [outer * 0.70, 0.393, 0.754]);
+    else p.box(lamps, [0.098, 0.043, 0.026], [outer * 0.72, 0.407, 0.733]);
+  }
+
+  const mountZ = -0.08;
+  const gunY = roof + 0.143;
+  const muzzleZ = 0.42;
+  p.tube(panel, 0.106, [0, roof, mountZ], [0, roof + 0.058, mountZ]);
+  p.box(steel, [0.080, 0.059, 0.229], [0, gunY, 0.018]);
+  p.box(panel, [0.067, 0.083, 0.108], [-0.062, gunY - 0.015, 0.033]);
+  p.tube(steel, 0.019, [0, gunY, 0.125], [0, gunY, muzzleZ], 0.014);
+  antenna(p, width * 0.32, roof, roofRear + 0.04);
+  return p.build([0, gunY, muzzleZ]);
 }
 
 function artilleryTruck(p: Parts, accent: number, x: number, front: number, tow: boolean): void {
@@ -1196,6 +1283,7 @@ export function buildUnitModel(design: PieceDesign, team: Team): THREE.Group {
     const family = pieceFamily(design);
     if (design === 'type59' || design === 'type15' || design === 'type96' || design === 'booker') template = variantTank(accent, design);
     else if (family === 'tank') template = tank(accent, design === 'abrams' || (design === 'tank' && team === 'enemy'));
+    else if (family === 'lightVehicle') template = lightVehicle(accent, design === 'humvee');
     else if (design === 'zbl08' || design === 'lav3') template = wheeledVehicle(accent, design === 'lav3');
     else if (design === 'stryker') template = stryker(accent);
     else if (family === 'ifv') template = fightingVehicle(accent, design === 'bradley' || (design === 'ifv' && team === 'enemy'));
@@ -1207,7 +1295,7 @@ export function buildUnitModel(design: PieceDesign, team: Team): THREE.Group {
     else if (design === 'type625' || design === 'mshorad') template = combinedAirDefense(accent, design === 'mshorad');
     else if (design === 'hq17' || design === 'pgz09' || design === 'm163') template = trackedAirDefense(accent, design);
     else if (design === 'avenger') template = avenger(accent);
-    else template = infantry(accent, design === 'infantry');
+    else template = infantry(accent, design === 'infantry' || design === 'javelin' || design === 'mk22' || design === 'stinger', design);
     templates.set(key, template);
   }
   return template.clone();

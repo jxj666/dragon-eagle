@@ -62,10 +62,10 @@ export class Minimap {
     context.fillStyle = '#424e3b';
     context.fillRect(left, CENTER, width, depth / 2);
     this.drawFog(context, state.vision, axis, [left, top, width, depth]);
-    context.strokeStyle = '#857e60';
+    context.strokeStyle = '#857e6080';
     context.lineWidth = 1;
     context.strokeRect(left, top, width, depth);
-    context.fillStyle = '#77725b';
+    context.fillStyle = '#77725b66';
     context.fillRect(left, CENTER, width, 1);
 
     for (const site of state.sites) {

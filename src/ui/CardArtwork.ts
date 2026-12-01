@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Team } from '../config';
 import { isMissileVariant, type CardModel } from '../data/EffectCards';
 import { buildMissileModel } from '../models/MissileModel';
-import { pieceFamily } from '../models/PieceDesign';
+import { INFANTRY_MODEL_SCALE, pieceFamily } from '../models/PieceDesign';
 import { buildUnitModel } from '../models/UnitModels';
 
 const WIDTH = 256;
@@ -137,6 +137,7 @@ export class CardArtwork {
     camera.right = center.x + height * ASPECT / 2;
     camera.top = center.y + height * 0.45;
     camera.bottom = camera.top - height;
+    camera.zoom = infantry ? INFANTRY_MODEL_SCALE : 1;
     camera.updateProjectionMatrix();
   }
 

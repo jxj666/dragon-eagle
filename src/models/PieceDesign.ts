@@ -1,6 +1,14 @@
 const families = {
   rifleman: 'infantry',
   infantry: 'infantry',
+  hj12: 'infantry',
+  javelin: 'infantry',
+  qbu203: 'infantry',
+  mk22: 'infantry',
+  qw12: 'infantry',
+  stinger: 'infantry',
+  mengshi3: 'lightVehicle',
+  humvee: 'lightVehicle',
   type59: 'tank',
   type15: 'tank',
   type96: 'tank',
@@ -35,29 +43,65 @@ const families = {
 
 export type PieceDesign = keyof typeof families;
 
+export const INFANTRY_MODEL_SCALE = 0.8;
+export const INFANTRY_DEPLOYMENT_COUNT = 3;
+
 export function pieceFamily(design: PieceDesign) {
   return families[design];
+}
+
+export function isAntiTankInfantry(design: PieceDesign): boolean {
+  return design === 'hj12' || design === 'javelin';
+}
+
+export function isSniperInfantry(design: PieceDesign): boolean {
+  return design === 'qbu203' || design === 'mk22';
+}
+
+export function isAirDefenseInfantry(design: PieceDesign): boolean {
+  return design === 'qw12' || design === 'stinger';
+}
+
+export function isAirDefenseDesign(design: PieceDesign): boolean {
+  return pieceFamily(design) === 'airDefense' || isAirDefenseInfantry(design);
+}
+
+export function isStationaryUnit({ model, airDefense }: { model: PieceDesign; airDefense: boolean }): boolean {
+  return airDefense || model === 'm777';
+}
+
+export function unitDeploymentCount(design: PieceDesign): number {
+  return design === 'rifleman' || design === 'infantry' ? INFANTRY_DEPLOYMENT_COUNT : 1;
 }
 
 export type WeaponKind = 'rifle' | 'machineGun' | 'autocannon' | 'cannon' | 'artillery' | 'rocket';
 
 export function pieceWeapon(design: PieceDesign): WeaponKind {
   const family = pieceFamily(design);
-  if (family === 'helicopter' || design === 'hq17' || design === 'avenger') return 'rocket';
+  if (family === 'helicopter' || isAntiTankInfantry(design) || isAirDefenseInfantry(design)
+      || design === 'hq17' || design === 'avenger') return 'rocket';
   if (family === 'tank') return 'cannon';
   if (family === 'artillery') return 'artillery';
   if (family === 'infantry') return 'rifle';
-  if (design === 'zbl08' || design === 'stryker') return 'machineGun';
+  if (family === 'lightVehicle' || design === 'zbl08' || design === 'stryker') return 'machineGun';
   return 'autocannon';
 }
 
 export function resolvePieceDesign(name: string): PieceDesign {
   const key = name.normalize('NFKC').toLowerCase().replace(/[\s_-]+/g, '');
+  if (/(?:hj|红箭)12(?!\d)/.test(key)) return 'hj12';
+  if (/fgm148(?!\d)|标枪|javelin/.test(key)) return 'javelin';
+  if (/qbu203(?!\d)/.test(key)) return 'qbu203';
+  if (/mk22(?!\d)/.test(key)) return 'mk22';
+  if (/(?:qw|前卫)12(?!\d)/.test(key)) return 'qw12';
   if (/^(?:plb|type)?625e?(?!\d)/.test(key)) return 'type625';
   if (/^(?:hq|红旗)17(?!\d)/.test(key)) return 'hq17';
   if (/^(?:pgz|gz)0?9(?!\d)/.test(key)) return 'pgz09';
   if (/mshorad|sgt\.?stout|斯托特/.test(key)) return 'mshorad';
   if (/^(?:an\/?twq1(?!\d)|复仇者)|avenger/.test(key)) return 'avenger';
+  if (/fim92(?!\d)|毒刺|stinger/.test(key)) return 'stinger';
+  if (/猛士(?:三代|3代)|mengshi3/.test(key)) return 'mengshi3';
+  if (/悍马|humvee|hmmwv/.test(key)) return 'humvee';
   if (/^m163(?!\d)/.test(key)) return 'm163';
   if (/^(?:z|wz|直|武直)9w(?!\d)/.test(key)) return 'z9w';
   if (/^(?:z|wz|直|武直)10(?!\d)/.test(key)) return 'z10';

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Team } from '../config';
 import { isMissileVariant, type CardModel } from '../data/EffectCards';
 import { buildMissileModel } from '../models/MissileModel';
+import { INFANTRY_MODEL_SCALE, pieceFamily } from '../models/PieceDesign';
 import { buildUnitModel } from '../models/UnitModels';
 
 const DEFAULT_YAW = Math.PI / 4;
@@ -75,10 +76,12 @@ export class UnitModelPreview {
     }
     if (!this.renderer) return;
 
-    const model = isMissileVariant(design) ? buildMissileModel(design) : buildUnitModel(design, team);
+    const missile = isMissileVariant(design);
+    const model = missile ? buildMissileModel(design) : buildUnitModel(design, team);
     const bounds = new THREE.Box3().setFromObject(model);
     bounds.getCenter(this.target);
     this.diameter = bounds.getSize(new THREE.Vector3()).length() * 1.12;
+    this.camera.zoom = !missile && pieceFamily(design) === 'infantry' ? INFANTRY_MODEL_SCALE : 1;
     this.model = model;
     this.scene.add(model);
     this.resetAngle();

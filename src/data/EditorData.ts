@@ -3,7 +3,7 @@
 // 「阵营」行区分归属：0 = 龙方(ally)，1 = 鹰方(enemy)。
 // 单元格兼容数字与文本；数据保存 localStorage，可导出 JSON。
 
-import { PieceDesign, pieceFamily, resolvePieceDesign } from '../models/PieceDesign';
+import { PieceDesign, isAirDefenseDesign, isAntiTankInfantry, pieceFamily, resolvePieceDesign } from '../models/PieceDesign';
 import defaultPieces from './default-pieces.json';
 
 export interface EditorTable {
@@ -41,7 +41,12 @@ export interface UnitDef {
   moveDir?: number; // 移动方向偏好：0 = 左，1 = 右（若存在「移动」行）
 }
 
-const STORAGE_KEY = 'long-eagle-editor-v12';
+const STORAGE_KEY = 'long-eagle-editor-v17';
+const V16_STORAGE_KEY = 'long-eagle-editor-v16';
+const V15_STORAGE_KEY = 'long-eagle-editor-v15';
+const V14_STORAGE_KEY = 'long-eagle-editor-v14';
+const V13_STORAGE_KEY = 'long-eagle-editor-v13';
+const V12_STORAGE_KEY = 'long-eagle-editor-v12';
 const V11_STORAGE_KEY = 'long-eagle-editor-v11';
 const V10_STORAGE_KEY = 'long-eagle-editor-v10';
 const V9_STORAGE_KEY = 'long-eagle-editor-v9';
@@ -54,6 +59,13 @@ const V3_STORAGE_KEY = 'long-eagle-editor-v3';
 const V2_STORAGE_KEY = 'long-eagle-editor-v2';
 const STRYKER_NAME = '“斯特赖克”装甲车';
 const PGZ_09_NAME = 'PGZ-09式双管35mm自行高炮';
+const V15_AIR_DEFENSE_INFANTRY = ['前卫-12（QW-12）便携式防空导弹', 'FIM-92“毒刺”（Stinger）便携式防空导弹'];
+const V15_NEW_PIECES = [
+  'QBU-203型7.62毫米高精度狙击步枪', 'MK22先进狙击步枪（ASR）',
+  ...V15_AIR_DEFENSE_INFANTRY,
+];
+const V14_NEW_PIECES = ['红箭-12（HJ-12）', 'FGM-148“标枪”'];
+const V13_NEW_PIECES = ['猛士三代', '悍马'];
 const V3_NEW_PIECES = ['PLZ-05自行榴弹炮', 'M109自行榴弹炮'];
 const V4_NEW_PIECES = ['ZBL-08式轮式步兵战车', STRYKER_NAME];
 const V5_NEW_PIECES = ['59式中型坦克', '15式轻型坦克', '96主战坦克', 'M10“布克”战车'];
@@ -116,6 +128,8 @@ const V11_WEAPON_STATS = {
 const V6_RENAMED_PIECES = new Map([['列兵', '95式步枪列兵'], ['新兵', 'M4A1卡宾枪步兵']]);
 export const MAX_UNIT_COST = 5;
 export const MAX_UNIT_STARS = 5;
+export const MIN_HELICOPTER_STARS = 2;
+export const AIR_DEFENSE_DEPLOYMENT_TIME = { min: 1, max: 3 };
 export const STAR_LEVEL_ROW = '星级';
 export const FLIGHT_ALTITUDE_ROW = '飞行高度';
 export const MAX_TARGET_ALTITUDE_ROW = '射高';
@@ -127,8 +141,12 @@ export const DEPLOYMENT_TIME_ROW = '部署时间';
 function attackDefaults(model: PieceDesign): { pieceType: string; attackPriority: string } {
   const family = pieceFamily(model);
   if (family === 'helicopter') return { pieceType: '空', attackPriority: '空' };
-  if (family === 'airDefense') return { pieceType: '甲', attackPriority: '空' };
-  return { pieceType: family === 'infantry' ? '兵' : '甲', attackPriority: family === 'tank' ? '甲' : '兵' };
+  const pieceType = family === 'infantry' ? '兵' : '甲';
+  if (isAirDefenseDesign(model)) return { pieceType, attackPriority: '空' };
+  return {
+    pieceType,
+    attackPriority: family === 'tank' || isAntiTankInfantry(model) ? '甲' : '兵',
+  };
 }
 
 function defaultAltitude(model: PieceDesign): number {
@@ -139,8 +157,19 @@ export function clampUnitCost(value: number): number {
   return Number.isFinite(value) ? Math.max(0, Math.min(MAX_UNIT_COST, value)) : 0;
 }
 
-export function clampUnitStars(value: number): number {
-  return Number.isFinite(value) ? Math.max(1, Math.min(MAX_UNIT_STARS, Math.trunc(value))) : 1;
+export function minimumUnitStars(model: PieceDesign): number {
+  return pieceFamily(model) === 'helicopter' ? MIN_HELICOPTER_STARS : 1;
+}
+
+export function clampUnitStars(value: number, model: PieceDesign): number {
+  const minimum = minimumUnitStars(model);
+  return Number.isFinite(value) ? Math.max(minimum, Math.min(MAX_UNIT_STARS, Math.trunc(value))) : minimum;
+}
+
+export function clampDeploymentTime(value: number, airDefense: boolean): number {
+  const time = Number.isFinite(value) ? value : 0;
+  const { min, max } = AIR_DEFENSE_DEPLOYMENT_TIME;
+  return airDefense ? Math.max(min, Math.min(max, time)) : Math.max(0, time);
 }
 
 export function isCostRow(name: string): boolean {
@@ -193,7 +222,8 @@ export function normalizeTable(t: EditorTable): EditorTable {
   const starsIndex = t.rows.findIndex((row) => rowKey(row) === 'stars');
   const stars = t.columns.map((name, col) => {
     const value = t.cells[starsIndex]?.[col];
-    return value === undefined || value === '' ? defaultUnitStars(resolvePieceDesign(name)) : clampUnitStars(Number(value));
+    const model = resolvePieceDesign(name);
+    return value === undefined || value === '' ? defaultUnitStars(model) : clampUnitStars(Number(value), model);
   });
   if (starsIndex < 0) {
     t.rows.splice(teamIdx >= 0 ? 1 : 0, 0, STAR_LEVEL_ROW);
@@ -204,7 +234,7 @@ export function normalizeTable(t: EditorTable): EditorTable {
   const defenseIndex = t.rows.findIndex((row) => rowKey(row) === 'airDefense');
   const defense = t.columns.map((name, col) => {
     const value = t.cells[defenseIndex]?.[col];
-    return value === undefined || value === '' ? Number(pieceFamily(resolvePieceDesign(name)) === 'airDefense') : Number(Number(value) === 1);
+    return value === undefined || value === '' ? Number(isAirDefenseDesign(resolvePieceDesign(name))) : Number(Number(value) === 1);
   });
   if (defenseIndex < 0) {
     t.rows.push(AIR_DEFENSE_ROW);
@@ -225,28 +255,24 @@ export function normalizeTable(t: EditorTable): EditorTable {
 
 /** 读取本地保存的单表；损坏时回退默认值 */
 export function loadEditorTable(): EditorTable {
-  for (const key of [STORAGE_KEY, V11_STORAGE_KEY, V10_STORAGE_KEY, V9_STORAGE_KEY, V8_STORAGE_KEY, V7_STORAGE_KEY, V6_STORAGE_KEY, V5_STORAGE_KEY, V4_STORAGE_KEY, V3_STORAGE_KEY, V2_STORAGE_KEY]) {
+  for (const key of [STORAGE_KEY, V16_STORAGE_KEY, V15_STORAGE_KEY, V14_STORAGE_KEY, V13_STORAGE_KEY, V12_STORAGE_KEY, V11_STORAGE_KEY, V10_STORAGE_KEY, V9_STORAGE_KEY, V8_STORAGE_KEY, V7_STORAGE_KEY, V6_STORAGE_KEY, V5_STORAGE_KEY, V4_STORAGE_KEY, V3_STORAGE_KEY, V2_STORAGE_KEY]) {
     try {
       const raw = localStorage.getItem(key);
       if (!raw) continue;
       const parsed = JSON.parse(raw) as unknown;
       if (isValidTable(parsed)) {
         const table = normalizeTable(parsed);
-        if (key === STORAGE_KEY) return table;
-        if (key !== V11_STORAGE_KEY) {
-          if (key === V9_STORAGE_KEY || key === V8_STORAGE_KEY) {
-            migrateAirDefenseBalance(table, key === V8_STORAGE_KEY);
-          } else if (key !== V10_STORAGE_KEY) {
-            restoreMissingStatsForNewPieces(table);
-            if (key === V4_STORAGE_KEY) insertMissingPieces(table, V5_NEW_PIECES);
-            if (key === V3_STORAGE_KEY || key === V2_STORAGE_KEY) migrateLegacyTable(table, key === V2_STORAGE_KEY);
-            if (key !== V7_STORAGE_KEY && key !== V6_STORAGE_KEY) migrateV6Table(table);
-            if (key !== V7_STORAGE_KEY) insertMissingPieces(table, V7_NEW_PIECES);
-            insertMissingPieces(table, V8_NEW_PIECES);
+        if (key !== STORAGE_KEY) migrateEditorTable(table, key);
+        const deployment = table.cells[table.rows.findIndex((row) => rowKey(row) === 'deploymentTime')];
+        const defenses = table.cells[table.rows.findIndex((row) => rowKey(row) === 'airDefense')];
+        for (const [col, name] of table.columns.entries()) {
+          if (Number(defenses[col]) !== 1) continue;
+          if (key !== STORAGE_KEY) {
+            if (V8_NEW_PIECES.includes(name)) applyDefaultBalance(table, name, { deploymentTime: 0 });
+            else if (V15_AIR_DEFENSE_INFANTRY.includes(name)) applyDefaultBalance(table, name, { deploymentTime: 0.5 });
           }
-          for (const [name, previous] of Object.entries(V10_BALANCE_STATS)) applyDefaultBalance(table, name, previous);
+          deployment[col] = clampDeploymentTime(Number(deployment[col]), true);
         }
-        migrateWeaponBalance(table);
         return table;
       }
     } catch {
@@ -305,6 +331,38 @@ function rowKey(name: string): string {
 
 const defaultRows = new Map(defaultPieces.rows.map((row, index) => [rowKey(row), index]));
 
+function migrateEditorTable(table: EditorTable, key: string): void {
+  if (key !== V16_STORAGE_KEY) {
+    if (key !== V15_STORAGE_KEY) {
+      const preV14 = key !== V14_STORAGE_KEY;
+      const preV13 = preV14 && key !== V13_STORAGE_KEY;
+      if (preV13 && key !== V12_STORAGE_KEY) migrateToV12(table, key);
+      restoreMissingStatsForNewPieces(table);
+      if (preV13) insertMissingPieces(table, V13_NEW_PIECES);
+      if (preV14) insertMissingPieces(table, V14_NEW_PIECES);
+      insertMissingPieces(table, V15_NEW_PIECES);
+    }
+    for (const name of ['95式步枪列兵', 'M4A1卡宾枪步兵']) applyDefaultBalance(table, name, { hp: 20 });
+  }
+}
+
+function migrateToV12(table: EditorTable, key: string): void {
+  if (key !== V11_STORAGE_KEY) {
+    if (key === V9_STORAGE_KEY || key === V8_STORAGE_KEY) {
+      migrateAirDefenseBalance(table, key === V8_STORAGE_KEY);
+    } else if (key !== V10_STORAGE_KEY) {
+      restoreMissingStatsForNewPieces(table);
+      if (key === V4_STORAGE_KEY) insertMissingPieces(table, V5_NEW_PIECES);
+      if (key === V3_STORAGE_KEY || key === V2_STORAGE_KEY) migrateLegacyTable(table, key === V2_STORAGE_KEY);
+      if (key !== V7_STORAGE_KEY && key !== V6_STORAGE_KEY) migrateV6Table(table);
+      if (key !== V7_STORAGE_KEY) insertMissingPieces(table, V7_NEW_PIECES);
+      insertMissingPieces(table, V8_NEW_PIECES);
+    }
+    for (const [name, previous] of Object.entries(V10_BALANCE_STATS)) applyDefaultBalance(table, name, previous);
+  }
+  migrateWeaponBalance(table);
+}
+
 /** 应用旧版防空平衡改动。 */
 function migrateAirDefenseBalance(table: EditorTable, fromV8: boolean): void {
   for (const [name, statsV8] of Object.entries(V8_AIR_DEFENSE_STATS)) {
@@ -338,7 +396,7 @@ const defaultStars = defaultPieces.cells[defaultRows.get('stars')!];
 const defaultStarsByModel = new Map(defaultPieces.columns.map((name, index) => [resolvePieceDesign(name), Number(defaultStars[index])]));
 
 function defaultUnitStars(model: PieceDesign): number {
-  return defaultStarsByModel.get(model) ?? 1;
+  return clampUnitStars(defaultStarsByModel.get(model) ?? 1, model);
 }
 
 /** 保留删过属性的旧棋子在战场上的实际值，让新增棋子依然读到完整的默认参数。 */
@@ -478,7 +536,7 @@ function buildUnitDef(t: EditorTable, ci: number): UnitDef {
   const isArmored = pieceFamily(model) !== 'infantry';
   const altitude = defaultAltitude(model);
   const flightAltitude = Math.max(0, v.flightAltitude ?? altitude);
-  const airDefense = v.airDefense === undefined ? pieceFamily(model) === 'airDefense' : v.airDefense === 1;
+  const airDefense = v.airDefense === undefined ? isAirDefenseDesign(model) : v.airDefense === 1;
   const defaults = attackDefaults(model);
   const typeRow = t.rows.findIndex((name) => name.trim() === PIECE_TYPE_ROW);
   const priorityRow = t.rows.findIndex((name) => name.trim() === ATTACK_PRIORITY_ROW);
@@ -487,7 +545,7 @@ function buildUnitDef(t: EditorTable, ci: number): UnitDef {
     id: colName,
     name: colName,
     cost: clampUnitCost(v.cost ?? 1),
-    stars: v.stars === undefined ? defaultUnitStars(model) : clampUnitStars(v.stars),
+    stars: v.stars === undefined ? defaultUnitStars(model) : clampUnitStars(v.stars, model),
     hp: Math.max(1, v.hp ?? 10),
     damage: Math.max(0, v.damage ?? 1),
     armor: Math.max(0, v.armor ?? 0),
@@ -497,7 +555,7 @@ function buildUnitDef(t: EditorTable, ci: number): UnitDef {
     maxTargetAltitude: Math.max(0, v.maxTargetAltitude ?? (airDefense ? 10 : altitude)),
     airDefense,
     attackSpeed: Math.max(0.1, v.attackSpeed ?? 1),
-    deploymentTime: Math.max(0, v.deploymentTime ?? 0),
+    deploymentTime: clampDeploymentTime(v.deploymentTime ?? 0, airDefense),
     visionRange: Math.max(1, v.visionRange ?? 5),
     pieceType: typeRow < 0 ? defaults.pieceType : String(t.cells[typeRow]?.[ci] ?? '').trim(),
     attackPriority: priorityRow < 0 ? defaults.attackPriority : String(t.cells[priorityRow]?.[ci] ?? '').trim(),
