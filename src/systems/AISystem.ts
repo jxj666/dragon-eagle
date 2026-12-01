@@ -2,13 +2,13 @@
 // 按可见战况选择防守、争夺或出牌目标。
 // 行动点在部署成功后才扣除（由 Game 转发 ai-deploy-success 事件）。
 
-import { ArenaMap, BASE_PROGRESSION, BATTLE, DEFAULT_AI_DIFFICULTY, HAND_REROLL_COST, Team, getCardDefs, regenerateElixir } from '../config';
+import { ArenaMap, BASE_PROGRESSION, BATTLE, DEFAULT_AI_DIFFICULTY, HAND_REROLL_COST, Team, getBaseUpgradeCost, getCardDefs, regenerateElixir } from '../config';
 import type { AIDifficulty, UnitStats } from '../config';
 import { isEffectCard, MISSILE_BLAST_DIAMETER, type CardDef, type EffectCardDef } from '../data/EffectCards';
 import { clampToArena, groundDistanceSquared, type GroundPoint } from '../core/Arena';
 import { drawHand } from '../core/Deck';
 import { EventBus } from '../core/EventBus';
-import { canTargetAltitude, FIGHTER_PATROL_RADIUS, isFighterDesign, isSniperInfantry, isStationaryUnit, targetsOnlyAir, unitDeploymentCount } from '../models/PieceDesign';
+import { AIRCRAFT_PATROL_RADIUS, canTargetAltitude, isFighterDesign, isGroundAttackFighter, isPatrolAircraft, isReconDesign, isSniperInfantry, isStationaryUnit, targetsOnlyAir, unitDeploymentCount } from '../models/PieceDesign';
 import type { BattleMapState } from './BattleSystem';
 
 const profiles = {
@@ -80,7 +80,7 @@ function chooseFocus(sites: readonly Site[], allies: readonly ObservedUnit[], op
     } else {
       const assigned = allies.filter((unit) => {
         const radius = isStationaryUnit(unit.stats) ? site.occupyRadius : 5;
-        return !targetsOnlyAir(unit.stats) && groundDistanceSquared(unit.destination ?? unit.pos, site.pos) <= radius ** 2;
+        return !unit.flying && unit.stats.damage > 0 && !targetsOnlyAir(unit.stats) && groundDistanceSquared(unit.destination ?? unit.pos, site.pos) <= radius ** 2;
       }).length;
       const resistance = uncoveredThreats(threats, allies).length;
       score = (site.team === null ? 7 : 5) - Math.min(4, resistance) * 1.6;
@@ -102,6 +102,9 @@ function unitPlacement(
   card: UnitStats, team: Team, arena: ArenaMap, focus: Focus, allies: readonly ObservedUnit[],
   opponents: readonly ObservedUnit[], planDeployment: PlanDeployment,
 ): Placement | undefined {
+  const recon = isReconDesign(card.model);
+  const groundAttack = isGroundAttackFighter(card.model);
+  if (recon && (focus.defending || allies.some((unit) => isReconDesign(unit.stats.model)))) return;
   const count = unitDeploymentCount(card.model);
   const speed = Math.max(0.2, card.speed ?? 2.2);
   const stationary = isStationaryUnit(card);
@@ -119,20 +122,22 @@ function unitPlacement(
       matchup = score;
     }
   }
-  if (!aim && (targetsOnlyAir(card) || focus.defending)) return;
+  if (!recon && !aim && (targetsOnlyAir(card) || focus.defending || (groundAttack && !focus.site.isMainBase))) return;
 
   const { site } = focus;
-  const patrol = isFighterDesign(card.model);
+  const patrol = isPatrolAircraft(card.model);
   const side = team === 'ally' ? -1 : 1;
   const anchor = aim?.pos ?? site.pos;
-  const reach = aim ? Math.min(card.range, card.visionRange) : card.range + site.radius;
-  const standOff = !!aim || site.isMainBase;
+  const reach = recon ? Math.max(1, card.visionRange - AIRCRAFT_PATROL_RADIUS)
+    : aim ? Math.min(card.range, card.visionRange) : card.range + site.radius;
+  const standOff = recon || !!aim || site.isMainBase;
   const spacing = standOff ? Math.max(0.75, reach * (stationary ? 0.72 : 0.5)) : site.occupyRadius - 0.12;
   const airDefenses = card.flightAltitude > 0 ? opponents.filter((unit) =>
-    unit.stats.airDefense && unit.stats.maxTargetAltitude >= card.flightAltitude) : [];
+    (unit.stats.airDefense || ((recon || groundAttack) && isFighterDesign(unit.stats.model))) &&
+    canTargetAltitude(unit.stats, card.flightAltitude, card.model)) : [];
   const strength = Math.min(75, card.hp * count) * 0.06 + Math.min(5, speed) * 0.3 +
     Math.min(14, card.range) * 0.12 + (count - 1) * 0.5;
-  const value = strength + matchup - card.cost * 0.65 - (stationary && !aim ? 2 : 0);
+  const value = (recon ? 3.25 : strength + matchup - (stationary && !aim ? 2 : 0)) - card.cost * 0.65;
 
   let best: Placement | undefined;
   for (const dz of [spacing, spacing * 0.65, -spacing]) {
@@ -144,7 +149,7 @@ function unitPlacement(
       if (stationary && distance > (standOff ? reach : site.occupyRadius)) continue;
       // 部署航线沿落点的 X 坐标入场，避开已发现的防空火力。
       if (airDefenses.some(({ pos, stats }) => {
-        if (patrol && Math.abs(Math.sqrt(groundDistanceSquared(pos, destination)) - FIGHTER_PATROL_RADIUS) <= stats.range) return true;
+        if (patrol && Math.abs(Math.sqrt(groundDistanceSquared(pos, destination)) - AIRCRAFT_PATROL_RADIUS) <= stats.range) return true;
         const entryZ = side * arena.depth / 2;
         const closestZ = Math.max(Math.min(entryZ, destination.z), Math.min(Math.max(entryZ, destination.z), pos.z));
         return groundDistanceSquared(pos, { x: destination.x, z: closestZ }) <= stats.range ** 2;
@@ -253,19 +258,20 @@ export class AISystem {
     const state = getState();
     const allies = state.units.filter((unit) => unit.team === team);
     const opponents = state.units.filter((unit) => unit.team !== team);
-    const focus = chooseFocus(state.sites, allies, opponents, team, arena);
+    const focus = chooseFocus(state.sites, allies, opponents.filter((unit) => unit.stats.damage > 0), team, arena);
     if (!focus || (!actNormally && !(focus.defending && focus.site.isMainBase))) return;
-    const { maxLevel, upgradeCost } = BASE_PROGRESSION;
+    const upgradeCost = getBaseUpgradeCost(this.baseLevel);
     const saveForUpgrade = !focus.defending && (this.deploymentsSinceUpgrade >= profile.upgradeAfter || !this.hand.length);
     const airRaid = focus.defending && focus.threats.every((threat) => threat.flying);
     const canCounterAir = (card: CardDef) => !isEffectCard(card) && focus.threats.some((threat) => canHit(card, threat));
     const unlockAirDefense = airRaid && !deck.some((card) => card.stars <= this.baseLevel && canCounterAir(card)) && deck.some(canCounterAir);
-    if (this.baseLevel < maxLevel && (saveForUpgrade || unlockAirDefense)) {
+    if (upgradeCost !== undefined && (saveForUpgrade || unlockAirDefense)) {
       if (this.aiElixir < upgradeCost) return;
       this.aiElixir -= upgradeCost;
       this.baseLevel++;
       this.deploymentsSinceUpgrade = 0;
       this.hand = drawHand(deck, this.baseLevel);
+      this.events.emit('ai-base-upgraded', this.baseLevel);
       return;
     }
     let best: (Placement & { card: CardDef }) | undefined;
@@ -283,7 +289,7 @@ export class AISystem {
       this.events.emit('ai-deploy', { card: best.card, ...best.destination });
     } else if (!hasPlan && this.aiElixir >= HAND_REROLL_COST) {
       const canRefresh = deck.some((card) => card.stars <= this.baseLevel &&
-        (airRaid ? canCounterAir(card) : !isEffectCard(card) && !targetsOnlyAir(card)));
+        (airRaid ? canCounterAir(card) : !isEffectCard(card) && card.damage > 0 && !targetsOnlyAir(card)));
       if (canRefresh) {
         this.aiElixir -= HAND_REROLL_COST;
         this.hand = drawHand(deck, this.baseLevel);

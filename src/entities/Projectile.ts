@@ -1,15 +1,16 @@
 import * as THREE from 'three';
 import type { AttackTarget } from './Unit';
-import type { WeaponKind } from '../models/PieceDesign';
+import { BATTLE_MODEL_SCALE, type WeaponKind } from '../models/PieceDesign';
+import { createEffectSprite, WeaponImpact } from './WeaponEffects';
 
 const styles = {
-  rifle: { color: 0xffd792, speed: 20, trail: 0.38, radius: 0.040, arc: 0, flash: 0.30, impact: 0.31, impactTime: 0.11 },
-  machineGun: { color: 0xffc67b, speed: 20, trail: 0.60, radius: 0.049, arc: 0, flash: 0.41, impact: 0.43, impactTime: 0.14 },
-  autocannon: { color: 0xffb364, speed: 18, trail: 0.65, radius: 0.069, arc: 0.12, flash: 0.52, impact: 0.55, impactTime: 0.18 },
-  cannon: { color: 0xff955b, speed: 10, trail: 0.74, radius: 0.090, arc: 0.27, flash: 0.74, impact: 0.85, impactTime: 0.24 },
-  artillery: { color: 0xffa96c, speed: 14, trail: 1.0, radius: 0.095, arc: 1.5, flash: 0.8, impact: 0.9, impactTime: 0.27 },
-  rocket: { color: 0xffac71, speed: 24, trail: 1.30, radius: 0.075, arc: 0.20, flash: 0.51, impact: 0.68, impactTime: 0.22 },
-  airMissile: { color: 0xffdeac, speed: 34, trail: 2.2, radius: 0.075, arc: 0.38, flash: 0.45, impact: 0.78, impactTime: 0.24 },
+  rifle: { color: 0xffd792, speed: 20, trail: 0.38, radius: 0.040, arc: 0, flash: 0.30, impact: 0.31, impactTime: 0.11, sparks: 4, smoke: 0, wave: 0 },
+  machineGun: { color: 0xffc67b, speed: 20, trail: 0.60, radius: 0.049, arc: 0, flash: 0.41, impact: 0.43, impactTime: 0.14, sparks: 5, smoke: 0, wave: 0 },
+  autocannon: { color: 0xffb364, speed: 18, trail: 0.65, radius: 0.069, arc: 0.12, flash: 0.52, impact: 0.55, impactTime: 0.18, sparks: 6, smoke: 0.44, wave: 0 },
+  cannon: { color: 0xff955b, speed: 10, trail: 0.74, radius: 0.090, arc: 0.27, flash: 0.74, impact: 0.85, impactTime: 0.24, sparks: 8, smoke: 0.90, wave: 0.78 },
+  artillery: { color: 0xffa96c, speed: 14, trail: 1.0, radius: 0.095, arc: 1.5, flash: 0.8, impact: 0.9, impactTime: 0.27, sparks: 10, smoke: 1.2, wave: 1.1 },
+  rocket: { color: 0xffac71, speed: 24, trail: 1.30, radius: 0.075, arc: 0.20, flash: 0.51, impact: 0.68, impactTime: 0.22, sparks: 7, smoke: 0.64, wave: 0.62 },
+  airMissile: { color: 0xffdeac, speed: 34, trail: 2.2, radius: 0.075, arc: 0.38, flash: 0.45, impact: 0.78, impactTime: 0.24, sparks: 9, smoke: 0.68, wave: 0 },
 };
 
 const tracerGeometry = new THREE.SphereGeometry(1, 10, 6);
@@ -19,24 +20,6 @@ const rocketGeometry = new THREE.LatheGeometry([
 ], 8);
 const up = new THREE.Vector3(0, 1, 0);
 
-function glowTexture(): THREE.DataTexture {
-  const size = 32;
-  const pixels = new Uint8Array(size * size * 4).fill(255);
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const radius = Math.hypot(x + 0.5 - size / 2, y + 0.5 - size / 2) / (size / 2);
-      pixels[(y * size + x) * 4 + 3] = Math.round(255 * Math.max(0, 1 - radius) ** 1.6);
-    }
-  }
-  const texture = new THREE.DataTexture(pixels, size, size);
-  texture.minFilter = THREE.LinearFilter;
-  texture.magFilter = THREE.LinearFilter;
-  texture.needsUpdate = true;
-  return texture;
-}
-
-const glow = glowTexture();
-
 /** 弹体跟随目标的位置，在进入命中特效的同一帧结算伤害。 */
 export class Projectile {
   readonly mesh = new THREE.Group();
@@ -44,7 +27,9 @@ export class Projectile {
   private readonly usesMissileModel: boolean;
   private readonly tracer: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   private readonly tip: THREE.Sprite;
-  private readonly burst: THREE.Sprite;
+  private readonly muzzle: THREE.Sprite;
+  private readonly exhaustSmoke?: THREE.Sprite;
+  private readonly impact: WeaponImpact;
   private readonly flightTime: number;
   private readonly path = new THREE.Vector3();
   private readonly head = new THREE.Vector3();
@@ -73,9 +58,14 @@ export class Projectile {
       depthWrite: false,
       toneMapped: false,
     }));
-    this.tip = this.createGlow();
-    this.burst = this.createGlow();
-    this.mesh.add(this.tracer, this.tip, this.burst);
+    this.tip = createEffectSprite(this.style.color);
+    this.muzzle = createEffectSprite(0xffe5ac, 'flash');
+    this.impact = new WeaponImpact(this.style);
+    this.mesh.add(this.tracer, this.tip, this.muzzle, this.impact);
+    if (this.usesMissileModel) {
+      this.exhaustSmoke = createEffectSprite(0xa3a39a, 'smoke');
+      this.mesh.add(this.exhaustSmoke);
+    }
     this.update(0, targetVisible);
   }
 
@@ -91,7 +81,10 @@ export class Projectile {
     const traveling = progress < 1;
     this.tracer.visible = traveling && this.showLaunch && targetVisible;
     this.tip.visible = this.tracer.visible;
-    this.burst.visible = targetVisible && (!traveling || this.showLaunch);
+    const muzzleProgress = this.elapsed / 0.095;
+    this.muzzle.visible = traveling && this.showLaunch && targetVisible && muzzleProgress < 1;
+    this.impact.visible = !traveling && targetVisible;
+    if (this.exhaustSmoke) this.exhaustSmoke.visible = this.tracer.visible;
     if (traveling) {
       const tailShift = this.style.trail / Math.max(this.style.trail, this.path.length());
       this.pointAt(progress, this.head);
@@ -102,18 +95,25 @@ export class Projectile {
       const { radius } = this.style;
       if (this.usesMissileModel) {
         this.tracer.position.copy(this.head);
-        this.tracer.scale.set(radius, radius * 3, radius);
+        this.tracer.scale.set(radius, radius * 3, radius).multiplyScalar(BATTLE_MODEL_SCALE);
         this.tip.position.copy(this.head).lerp(this.tail, 0.35);
-        this.tip.scale.setScalar(radius * 11);
+        this.tip.scale.setScalar(radius * 8);
+        if (this.exhaustSmoke) {
+          this.exhaustSmoke.position.copy(this.head).lerp(this.tail, 0.85);
+          this.exhaustSmoke.scale.setScalar(radius * (4.5 + progress * 2.5));
+          this.exhaustSmoke.material.opacity = 0.30;
+        }
       } else {
         this.tracer.position.copy(this.head).lerp(this.tail, 0.5);
         this.tracer.scale.set(radius, Math.max(radius, length / 2), radius);
         this.tip.position.copy(this.head);
         this.tip.scale.setScalar(radius * 5.5);
       }
-      this.burst.position.copy(this.from);
-      this.burst.scale.setScalar(this.style.flash);
-      this.burst.material.opacity = Math.max(0, 1 - this.elapsed / 0.095);
+      if (this.muzzle.visible) {
+        this.muzzle.position.copy(this.from);
+        this.muzzle.scale.setScalar(this.style.flash * (0.63 + muzzleProgress * 0.77));
+        this.muzzle.material.opacity = (1 - muzzleProgress) ** 1.45;
+      }
     } else {
       if (wasTraveling && targetAlive && applyDamage) {
         this.target.takeDamage(this.damage);
@@ -121,9 +121,7 @@ export class Projectile {
       }
       const fade = (this.elapsed - this.flightTime) / this.style.impactTime;
       if (fade >= 1) return true;
-      this.burst.position.copy(this.to);
-      this.burst.scale.setScalar(this.style.impact * (0.62 + fade * 0.65));
-      this.burst.material.opacity = 1 - fade;
+      if (this.impact.visible) this.impact.update(this.to, fade, this.target.pos.y === 0);
     }
     return false;
   }
@@ -131,21 +129,13 @@ export class Projectile {
   dispose(): void {
     this.tracer.material.dispose();
     this.tip.material.dispose();
-    this.burst.material.dispose();
+    this.muzzle.material.dispose();
+    this.exhaustSmoke?.material.dispose();
+    this.impact.dispose();
   }
 
   private pointAt(progress: number, result: THREE.Vector3): void {
     result.copy(this.from).addScaledVector(this.path, progress);
     result.y += Math.sin(progress * Math.PI) * this.style.arc;
-  }
-
-  private createGlow(): THREE.Sprite {
-    return new THREE.Sprite(new THREE.SpriteMaterial({
-      map: glow,
-      color: this.style.color,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      toneMapped: false,
-    }));
   }
 }

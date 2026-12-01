@@ -19,7 +19,7 @@ import { TownModel } from '../models/TownModel';
 import { townLandmarks } from '../models/TownLandmarks';
 import { buildUnitModel, MAIN_ROTOR_NAME, MUZZLE_NAME, TAIL_ROTOR_NAME } from '../models/UnitModels';
 import { InfantryMotion } from '../models/InfantryMotion';
-import { FIGHTER_PATROL_RADIUS, INFANTRY_MODEL_SCALE, isFighterDesign, isStationaryUnit, pieceFamily, pieceWeapon, unitDeploymentCount } from '../models/PieceDesign';
+import { AIRCRAFT_PATROL_RADIUS, BATTLE_MODEL_SCALE, detectionMultiplier, INFANTRY_MODEL_SCALE, isPatrolAircraft, pieceFamily, pieceWeapon, unitDeploymentCount } from '../models/PieceDesign';
 import { EventBus } from '../core/EventBus';
 import type { MinimapState } from '../ui/Minimap';
 
@@ -45,6 +45,7 @@ interface DeploymentOrder {
   radius: number;
   entry: GroundPoint;
   destination: GroundPoint;
+  arrivalArea?: Footprint;
 }
 
 interface DeploymentPlan {
@@ -132,16 +133,24 @@ export class BattleSystem {
 
   // ---------- 场景搭建 ----------
   private buildArena(): void {
+    const { largeTownsPerSide } = this.arena;
     for (const team of ['ally', 'enemy'] as const) {
       const sites = siteLayout(this.arena, team);
       const landmarks = townLandmarks(team, sites.length - 1);
+      const largeTowns = new Set<number>();
+      const townIndices = sites.slice(1).map((_, index) => index + 1);
+      for (let i = 0; i < largeTownsPerSide; i++) {
+        const [index] = townIndices.splice(Math.floor(Math.random() * townIndices.length), 1);
+        largeTowns.add(index);
+      }
       for (const [index, { x, z }] of sites.entries()) {
         const isMainBase = index === 0;
-        const mesh = isMainBase ? new MainCampModel(team) : new TownModel(team, landmarks[index - 1]);
+        const isLargeTown = largeTowns.has(index);
+        const mesh = isMainBase ? new MainCampModel(team) : new TownModel(team, landmarks[index - 1], isLargeTown);
         mesh.faceViewer(this.playerTeam);
         const hp = isMainBase ? MAIN_BASE_HP : (pieceDB.get('building', 'flag-small')?.hp ?? 900);
         const pos = new THREE.Vector3(x, 0, z);
-        const tower = new Tower(`${team}-${isMainBase ? 'base' : 'town'}-${index}`, isMainBase ? team : null, pos, mesh, hp, isMainBase);
+        const tower = new Tower(`${team}-${isMainBase ? 'base' : 'town'}-${index}`, isMainBase ? team : null, pos, mesh, hp, isMainBase, isLargeTown);
         this.towers.push(tower);
         mesh.position.copy(pos);
         mesh.wave(this.environmentTime);
@@ -156,7 +165,7 @@ export class BattleSystem {
     if (this.finished || !stats || !inArena({ x, z }, this.arena)) return null;
     const infantry = pieceFamily(stats.model) === 'infantry';
     const radius = stats.scale * (infantry ? 0.35 : 0.68);
-    const patrolRadius = isFighterDesign(stats.model) ? FIGHTER_PATROL_RADIUS : undefined;
+    const patrolRadius = isPatrolAircraft(stats.model) ? AIRCRAFT_PATROL_RADIUS : undefined;
     if (patrolRadius !== undefined &&
       (Math.abs(x) > this.arena.width / 2 - patrolRadius - radius || Math.abs(z) > this.arena.depth / 2 - patrolRadius - radius)) return null;
     const blockingSiteAt = (point: GroundPoint) => stats.flightAltitude === 0
@@ -165,16 +174,15 @@ export class BattleSystem {
     let destination = clampToArena({ x, z }, radius, this.arena);
     const blockingSite = blockingSiteAt(destination);
     if (blockingSite) {
-      const clearance = blockingSite.radius + radius;
-      if ((!isStationaryUnit(stats) && !stats.airDefense) || blockingSite.isMainBase || clearance >= blockingSite.occupyRadius) return null;
-      // M777 和防空棋子可直接点选城镇，落点设在建筑外、占领范围内。
+      // 点在城镇或主基地内时，沿点击方向移到建筑外侧。
       const dx = destination.x - blockingSite.pos.x;
       const dz = destination.z - blockingSite.pos.z;
       const distance = Math.hypot(dx, dz);
-      const offset = (clearance + blockingSite.occupyRadius) / 2;
+      const hasDirection = distance > 1e-6;
+      const offset = blockingSite.radius + radius + 0.01;
       destination = clampToArena({
-        x: blockingSite.pos.x + (distance > 0 ? dx / distance : 0) * offset,
-        z: blockingSite.pos.z + (distance > 0 ? dz / distance : team === 'ally' ? -1 : 1) * offset,
+        x: blockingSite.pos.x + (hasDirection ? dx / distance : 0) * offset,
+        z: blockingSite.pos.z + (hasDirection ? dz / distance : team === 'ally' ? -1 : 1) * offset,
       }, radius, this.arena);
       if (blockingSiteAt(destination)) return null;
     }
@@ -194,7 +202,11 @@ export class BattleSystem {
     }
 
     const edgeZ = (team === 'ally' ? -1 : 1) * (this.arena.depth / 2 - radius);
-    const orders = destinations.map((target) => ({ team, stats, radius, entry: { x: target.x, z: edgeZ }, destination: target }));
+    const arrivalArea = blockingSite && {
+      pos: blockingSite.pos,
+      radius: blockingSite.isMainBase ? blockingSite.radius + radius + 0.65 : blockingSite.occupyRadius,
+    };
+    const orders = destinations.map((target) => ({ team, stats, radius, entry: { x: target.x, z: edgeZ }, destination: target, arrivalArea }));
     return { team, destination, orders, patrolRadius };
   }
 
@@ -242,11 +254,11 @@ export class BattleSystem {
     }
   }
 
-  private spawnUnit({ team, stats, radius, entry, destination }: DeploymentOrder): void {
+  private spawnUnit({ team, stats, radius, entry, destination, arrivalArea }: DeploymentOrder): void {
     const infantry = pieceFamily(stats.model) === 'infantry';
     const mesh = buildUnitModel(stats.model, team);
-    mesh.scale.setScalar(stats.scale * (infantry ? INFANTRY_MODEL_SCALE : 1));
-    const unit = new Unit(`u${this.nextId++}`, team, stats, radius, mesh, entry, destination, this.arena);
+    mesh.scale.setScalar(stats.scale * BATTLE_MODEL_SCALE * (infantry ? INFANTRY_MODEL_SCALE : 1));
+    const unit = new Unit(`u${this.nextId++}`, team, stats, radius, mesh, entry, destination, this.arena, arrivalArea);
     mesh.position.copy(unit.pos);
     if (unit.flying) {
       this.fog.renderAboveFog(mesh);
@@ -256,8 +268,7 @@ export class BattleSystem {
     }
     this.scene.add(mesh);
     this.units.push(unit);
-    // 敌方单位在迷雾外暂不显示（下一帧视野更新会处理，这里先按视野隐藏）
-    mesh.visible = team === this.playerTeam || this.inVision(this.playerTeam, entry);
+    mesh.visible = team === this.playerTeam || this.inVision(this.playerTeam, entry, detectionMultiplier(stats.model));
     this.events.emit('unit-spawned', unit);
   }
 
@@ -267,8 +278,8 @@ export class BattleSystem {
     this.updateVisibility();
   }
 
-  private inVision(team: Team, point: GroundPoint): boolean {
-    return this.vision[team].some((circle) => groundDistanceSquared(circle, point) <= circle.radius ** 2);
+  private inVision(team: Team, point: GroundPoint, multiplier = 1): boolean {
+    return this.vision[team].some((circle) => groundDistanceSquared(circle, point) <= (circle.radius * multiplier) ** 2);
   }
 
   animateEnvironment(dt: number): void {
@@ -331,16 +342,17 @@ export class BattleSystem {
     const towns = this.towers.filter((site) => !site.isMainBase && site.alive());
     for (const u of this.units) {
       if (!u.alive()) continue;
-      const atTown = u.stats.visionRange < OCCUPY.townEngageDistance &&
-        towns.some((town) => groundDistanceSquared(u.pos, town.pos) <= town.occupyRadius ** 2);
-      addVision(u.team, u.pos, atTown ? OCCUPY.townEngageDistance : u.stats.visionRange);
+      const town = u.stats.visionRange < OCCUPY.largeTownEngageDistance
+        ? towns.find((site) => groundDistanceSquared(u.pos, site.pos) <= site.occupyRadius ** 2)
+        : undefined;
+      addVision(u.team, u.pos, Math.max(u.stats.visionRange, town?.townEngageDistance ?? 0));
     }
     // 迷雾渲染（玩家方视野）
     this.fog.update(this.vision[this.playerTeam], dt);
-    // 敌方棋子在玩家视野外隐藏（迷雾中不可见）
+    // 隐身只缩小敌机的探测范围，战场迷雾仍使用完整视野。
     for (const u of this.units) {
       const observer = u.team === 'ally' ? 'enemy' : 'ally';
-      const visible = this.inVision(observer, u.pos);
+      const visible = u.alive() && this.inVision(observer, u.pos, detectionMultiplier(u.stats.model));
       if (visible) this.visibleEnemies[observer].add(u);
       u.mesh.visible = u.team === this.playerTeam || visible;
     }
@@ -352,26 +364,19 @@ export class BattleSystem {
     for (const tower of this.towers) {
       if (tower.isMainBase || !tower.alive()) continue;
       const adjacentUnits = this.units.filter(
-        (u) => u.alive() && !u.patrolCenter && groundDistanceSquared(u.pos, tower.pos) <= tower.occupyRadius ** 2,
+        (u) => u.alive() && !u.flying && groundDistanceSquared(u.pos, tower.pos) <= tower.occupyRadius ** 2,
       );
       const candidates = adjacentUnits.filter((u) => !u.isDeploying && u.team !== tower.team);
-      const groundUnits = candidates.filter((u) => !u.flying && !u.stats.airDefense);
-      // 地面部队优先接管城镇，不受无法攻击的过境飞机影响。
-      const groundOccupiers = groundUnits.length ? groundUnits : candidates.filter((u) => !u.flying);
-      const attacker = groundOccupiers[0] ?? candidates[0];
-      if (!attacker || adjacentUnits.some((u) => u.team !== attacker.team && (
-        !u.flying || attacker.flying || groundOccupiers.some((occupier) =>
-          occupier.team === attacker.team && occupier.canReachAltitude(u.pos.y),
-        )
-      ))) {
+      const nonAirDefense = candidates.filter((u) => !u.stats.airDefense);
+      const occupiers = nonAirDefense.length ? nonAirDefense : candidates;
+      const attacker = occupiers[0];
+      if (!attacker || adjacentUnits.some((u) => u.team !== attacker.team)) {
         tower.resetOccupation();
         continue;
       }
 
       const combat = fightingSites.get(tower);
-      if (combat && (!groundUnits.length || combat.groundFight || groundUnits.some((u) =>
-        u.team === attacker.team && combat.nearbyParticipants.has(u.id),
-      ))) {
+      if (combat && (combat.groundFight || occupiers.some((u) => combat.nearbyParticipants.has(u.id)))) {
         tower.resetOccupation();
         continue;
       }
@@ -426,6 +431,13 @@ export class BattleSystem {
         }
       }
 
+      const chaseableEnemy = bestEnemyD <= BATTLE.maxChase ** 2 ? bestEnemy : null;
+      if (u.flying) {
+        const goal = chaseableEnemy ?? this.findMainBase(u.team === 'ally' ? 'enemy' : 'ally');
+        u.target = goal ? this.toTarget(goal) : null;
+        continue;
+      }
+
       let rescue: Tower | null = null;
       let rescueD = Infinity;
       let nearestTown: Tower | null = null;
@@ -476,13 +488,12 @@ export class BattleSystem {
       }
 
       const closerTown = bestEnemy && nearestTownD <= bestEnemyD ? nearestTown : null;
-      const chaseableEnemy = bestEnemyD <= BATTLE.maxChase ** 2 ? bestEnemy : null;
       const closerEnemy = !closerTown && bestEnemyD < nearestHostileTownD ? chaseableEnemy : null;
       const contestedTown = townInRange ?? engagementTown;
       let goal: Unit | Tower | null;
       if (contestedTown) {
         // 同一城镇的敌军可能隔着建筑，优先接敌以打破双方各自停在占领圈的僵持。
-        const nearbyEnemy = bestEnemyD <= OCCUPY.townEngageDistance ** 2 ? chaseableEnemy : null;
+        const nearbyEnemy = bestEnemyD <= contestedTown.townEngageDistance ** 2 ? chaseableEnemy : null;
         const town = contestedTown.team !== u.team || (contestedTown.occupyTeam && contestedTown.occupyTeam !== u.team)
           ? contestedTown : null;
         // 短程接敌可能跨出占领范围，保留原城镇以免在范围边缘反复切换目标。
@@ -534,6 +545,8 @@ export class BattleSystem {
     let preferredDistance = Infinity;
     for (const unit of visible) {
       if (!unit.alive() || !shooter.canReachAltitude(unit.pos.y, unit.stats.model)) continue;
+      const multiplier = detectionMultiplier(unit.stats.model);
+      if (multiplier < 1 && !this.inVision(shooter.team, unit.pos, multiplier)) continue;
       const distance = groundDistanceSquared(shooter.pos, unit.pos);
       if (distance < nearestDistance) {
         nearest = unit;
@@ -550,15 +563,11 @@ export class BattleSystem {
     if (!shooter.canReachAltitude(0)) return null;
 
     // 主基地是固定目标，只有射程内没有可见敌方棋子时才会攻击它。
-    const base = this.enemyBase(shooter.team);
+    const base = this.findMainBase(shooter.team === 'ally' ? 'enemy' : 'ally');
     const target = base && this.toTarget(base);
     if (target?.kind === 'base' && shooter.inAttackRange(target)) return target;
     return aim && this.toTarget(aim, shooter.pos.y);
   };
-
-  private enemyBase(team: Team): Tower | undefined {
-    return this.towers.find((site) => site.isMainBase && site.team !== team && site.alive());
-  }
 
   private updateUnits(dt: number): ReadonlyMap<Tower, TownCombat> {
     const sites = this.towers.filter((tower) => tower.alive());
@@ -607,7 +616,7 @@ export class BattleSystem {
     const origin = shooter.mesh.position;
     const from = muzzle
       ? muzzle.getWorldPosition(new THREE.Vector3())
-      : new THREE.Vector3(origin.x, origin.y + 0.5, origin.z);
+      : new THREE.Vector3(origin.x, origin.y + 0.5 * BATTLE_MODEL_SCALE, origin.z);
     const to = target.getHitPosition();
     const aim = new THREE.Vector3(to.x - origin.x, 0, to.z - origin.z);
     const barrel = new THREE.Vector3(from.x - origin.x, 0, from.z - origin.z);
@@ -629,7 +638,8 @@ export class BattleSystem {
   }
 
   private isHitVisible(target: AttackTarget): boolean {
-    return target.kind === 'base' || target.team === this.playerTeam || this.inVision(this.playerTeam, target.pos);
+    return target.kind === 'base' || target.team === this.playerTeam ||
+      this.inVision(this.playerTeam, target.pos, detectionMultiplier(target.model));
   }
 
   private updateProjectiles(dt: number, inFlightCount: number, applyDamage = true): void {
@@ -722,6 +732,7 @@ export class BattleSystem {
       occupyRadius: site.occupyRadius,
       occupyTeam: site.occupyTeam,
       isMainBase: site.isMainBase,
+      isLargeTown: site.isLargeTown,
       hp: site.hp,
     }));
     const units = this.units.filter((unit) => unit.alive() && (unit.team === team || visible.has(unit))).map((unit) => ({
@@ -737,15 +748,26 @@ export class BattleSystem {
   }
 
   getMainBasePosition(team: Team): GroundPoint | undefined {
-    return this.towers.find((site) => site.isMainBase && site.team === team && site.alive())?.pos;
+    return this.findMainBase(team)?.pos;
+  }
+
+  setMainBaseLevel(team: Team, level: number): void {
+    const mesh = this.findMainBase(team)?.mesh;
+    if (mesh instanceof MainCampModel) mesh.setLevel(level);
+  }
+
+  private findMainBase(team: Team): Tower | undefined {
+    return this.towers.find((site) => site.isMainBase && site.team === team && site.alive());
   }
 
   getElixirBonus(team: Team): number {
-    let towns = 0;
+    let bonus = 0;
     for (const tower of this.towers) {
-      if (!tower.isMainBase && tower.team === team && tower.alive()) towns++;
+      if (!tower.isMainBase && tower.team === team && tower.alive()) {
+        bonus += tower.isLargeTown ? ELIXIR.bonusPerLargeTown : ELIXIR.bonusPerTown;
+      }
     }
-    return towns * ELIXIR.bonusPerTown;
+    return bonus;
   }
 
   /** 重置对局：清空单位和弹道，重建据点。 */

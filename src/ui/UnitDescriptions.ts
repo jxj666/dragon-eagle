@@ -1,122 +1,91 @@
 import { isEffectCard } from '../data/EffectCards';
 import type { CardDef, MissileVariant } from '../data/EffectCards';
-import { pieceFamily, type PieceDesign } from '../models/PieceDesign';
+import { pieceFamily } from '../models/PieceDesign';
+import { getLanguage, type Language, type Translation } from './Language';
 
-const descriptions = new Map([
-  ['95式步枪列兵', '95式自动步枪是中国研制的无托式步枪。它的枪身轮廓紧凑，弹匣位于握把后方，早期型上方有醒目的提把。1997年，驻港部队进驻香港时携带的95式步枪进入公众视野。它也是中国从传统有托步枪转向无托设计的一代代表。'],
-  ['M4A1卡宾枪步兵', 'M4A1是美国M4卡宾枪系列的改进型。该系列源自M16步枪家族，保留了相近的整体轮廓，枪身则更短。M4于1994年开始服役，美军于2011年启动向M4A1的改进计划。紧凑枪身和伸缩枪托是这一枪族常见的外观特征。'],
-  ['红箭-12（HJ-12）', '红箭-12是便携式反坦克导弹，属于中国北方工业的红箭系列。游戏中由单兵携行，优先攻击地面装甲单位。'],
-  ['FGM-148“标枪”', 'FGM-148「标枪」是美军的便携式反坦克导弹。游戏中每张卡派出一名反坦克步兵，优先攻击装甲单位。'],
-  ['QBU-203型7.62毫米高精度狙击步枪', '本卡采用 QBU-203 型 7.62 毫米狙击步枪的设定。游戏中狙击兵优先攻击步兵，对步兵使用面板伤害。'],
-  ['MK22先进狙击步枪（ASR）', 'MK22 ASR 是美军采用的模块化栓动狙击步枪。游戏中狙击兵优先攻击步兵，对步兵使用面板伤害。'],
-  ['前卫-12（QW-12）便携式防空导弹', '前卫-12是中国研制的便携式防空导弹。游戏中由防空步兵携带，遇到射程内的直升机时停下架设。'],
-  ['FIM-92“毒刺”（Stinger）便携式防空导弹', 'FIM-92「毒刺」是美军的便携式防空导弹。游戏中由防空步兵携带，架设后对直升机开火。'],
-  ['猛士三代', '猛士三代是军用越野车平台。卡牌采用轻装甲和车顶机枪配置，游戏中适合快速推进。'],
-  ['悍马', 'HMMWV「悍马」是多用途军用越野车平台。卡牌采用车顶机枪配置，游戏中适合快速推进。'],
-  ['59式中型坦克', '59式是新中国早期能够成批制造的中型坦克，正式名称为1959年式中型坦克。同年国庆阅兵上，国产59式坦克首次公开亮相。低矮的履带车体与圆钝的铸造炮塔构成了它最容易辨认的外形，此后多款国产坦克沿用了相近的轮廓。'],
-  ['15式轻型坦克', '15式是中国研制的履带式轻型坦克。2018年国防部确认该型坦克已列装，次年它在国庆七十周年阅兵的轻型装甲方队中亮相。同为履带坦克，15式在车身尺寸和整体重量上走的是轻型路线，外观以紧凑车身和棱角分明的炮塔为特征。'],
-  ['96主战坦克', '96式是中国研制的履带式主战坦克，曾与99式和88B式坦克一同参加1999年国庆五十周年阅兵。宽履带和低矮车体是这一系列的外形特征。它的改进型96A后来也为公众所熟悉，曾参加2015年国际军事比赛的坦克两项。'],
-  ['99式主战坦克', '99式是中国研制的履带式主战坦克，与96式在1999年国庆五十周年阅兵中同场亮相。低矮的宽车身、棱角明显的炮塔和侧边的履带构成了这一系列的外形。后续的99A经过进一步改进，曾参加2015年胜利日阅兵。'],
-  ['M10“布克”战车', 'M10“布克”是美国研制的履带式装甲战车。它原属机动防护火力项目，2023年获名布克，用以纪念两位同姓的美国陆军军人罗伯特与斯蒂文。美国陆军于2024年举行首车交付仪式，次年宣布结束原计划中的采购。'],
-  ['M1主战坦克', 'M1“艾布拉姆斯”是美国研制的履带式主战坦克，名称纪念曾任美国陆军参谋长的克雷顿·艾布拉姆斯将军。该车于1980年进入部队，后来发展出M1A1、M1A2等改型。低矮宽大的车身和向后延伸的方形炮塔是这一家族的典型轮廓。'],
-  ['04A式履带步战车', '04A式是中国研制的履带式步兵战车。车内设有步兵乘员舱，车顶装有炮塔，方正的车身和明显的后舱轮廓便于从外观上辨认。它在2015年胜利日阅兵中亮相，之后又与08式轮式步兵战车一同参加了2017年建军九十周年阅兵。'],
-  ['M2步兵战车', 'M2“布雷德利”是美国履带式步兵战车，以美国陆军将领奥马尔·布雷德利命名，于1981年投入生产。高大的履带车体内设有装甲乘员舱，车顶有一座小炮塔。布雷德利系列还包括与它外形相近的M3骑兵战车，两者拥有共同的车体基础。'],
-  ['PCL-181型车载加榴炮', 'PCL-181是中国研制的轮式车载加榴炮。它把火炮与卡车结合在同一辆车上，前端是封闭的驾驶室，后部敞开。长炮管与轮式卡车车身构成了它醒目的轮廓。中国军网于2020年报道了该型装备向东部战区陆军交付的消息。'],
-  ['PLZ-05自行榴弹炮', 'PLZ-05是中国研制的履带式自行加榴炮，通常称05式自行加榴炮。它把火炮、自行底盘和装甲舱室结合在一起，方正而高大的炮塔与长炮管形成醒目的外形。该型火炮曾在2015年胜利日阅兵和2017年建军九十周年阅兵的装备方队中出现。'],
-  ['M777榴弹炮', 'M777是英国BAE系统公司发展的轻型牵引榴弹炮，早期面向美国陆军和海军陆战队研制，后来也获加拿大、澳大利亚等国采用。它采用独立的轮式炮架，长炮身和开敞的炮架勾勒出鲜明的轮廓，整门炮作为一项独立装备交付。'],
-  ['M109自行榴弹炮', 'M109是美国研制的履带式自行榴弹炮，1963年开始交付部队，后来发展成延续数十年的火炮家族。它由履带车身与安装火炮的装甲炮塔组成，外形常见高大的方形上装。后续的M109A6被命名为“帕拉丁”，也是这个系列广为人知的改型。'],
-  ['ZBL-08式轮式步兵战车', 'ZBL-08是中国08式轮式装甲车族中的步兵战车。它的八轮底盘、长车体和车顶炮塔容易辨认，家族内还有装甲输送等其他车型。08式轮式步兵战车在2017年建军九十周年阅兵中与04A式履带步兵战车一起组成受阅方队。'],
-  ['“斯特赖克”装甲车', '斯特赖克是美国陆军的八轮装甲车系列，首批车辆于2002年抵达华盛顿州刘易斯堡。车名纪念两位姓斯特赖克的荣誉勋章获得者。车体两侧各有四个车轮，底盘衍生出步兵输送、侦察和指挥等多种型号，各型车辆的上部外观也有所不同。'],
-  ['直-9W', '直-9W是从中国直-9通用直升机发展而来的武装型，曾在1999年国庆五十周年阅兵中亮相。它保留宽阔的前舱玻璃、圆润的机身和涵道尾桨。与同属直-9家族的其他型号相比，直-9W的侧面轮廓多了短翼，机鼻仍带有原有的圆弧线条。'],
-  ['直-19', '直-19是中国研制的轻型武装侦察直升机，2015年曾与直-10同场参加胜利日阅兵。它采用前后排列的座舱，机鼻细长，尾桨藏在尾部的圆形涵道中。远看时，尾部的圆孔和前部狭窄的座舱玻璃是辨认直-19的两个明显特征。'],
-  ['直-10', '直-10是中国研制的中型专用武装直升机，参加过2015年胜利日阅兵。机体较窄，前后排列的两个座舱形成阶梯状轮廓，机身侧面伸出短翼。与带圆形涵道尾桨的直-19相比，直-10的外露式尾桨和粗一些的机身更容易从侧面辨认。'],
-  ['AH-6 小鸟', 'AH-6“小鸟”是“小鸟”直升机家族的轻型武装成员，与多用途的MH-6有相近的外形。机鼻的圆弧形玻璃和短机身相连，细尾梁向后延伸，底部是两条滑橇。它在这个家族中以结构紧凑著称，外观与采用细长串列座舱的阿帕奇区别明显。'],
-  ['AH-1Z 蝰蛇', 'AH-1Z“蝰蛇”是美国海军陆战队采用的武装直升机，属于贝尔公司的AH-1家族。前后座舱沿细长的机身排列，机首较低，后座舱略高，底部使用滑橇。它延续了眼镜蛇系列狭窄的机身轮廓，机顶和尾部的旋翼外观则与较早的型号有所不同。'],
-  ['AH-64 阿帕奇', 'AH-64“阿帕奇”是美国研制的双发武装直升机，后来发展出AH-64D和AH-64E等型号。阶梯状的前后座舱、机身两侧的发动机舱和轮式起落架构成了它的典型轮廓。一些改型在主旋翼上方带有圆形雷达罩，外观上尤其容易辨认。'],
-  ['625型弹炮结合近程防空系统', '625型是中国研制的车载近程防空装备，公开报道中的625E属于弹炮结合系统。轮式装甲车上方有醒目的炮塔，从侧面可以同时辨认转管火炮和外置导弹装具。它与外形较方正的履带式防空导弹车代表了不同的车载防空平台。'],
-  ['红旗-17防空导弹', '红旗-17是中国陆军装备的履带式机动近程防空导弹系统。宽大的履带和方正的车身构成低矮的底部轮廓，上方是包含雷达与防空导弹装置的上装。红旗-17家族的装备曾在航展公开展出，其中包括面向外贸的HQ-17AE。'],
-  ['PGZ-09式双管35mm自行高炮', 'PGZ-09是中国的履带式自行高炮。方正的宽炮塔两侧各有一根35毫米炮管，炮塔顶部设有雷达。较低的车头衬托出上方宽大的炮塔，从侧面可以看到履带和整排负重轮。分列两侧的炮管与高出炮塔的雷达，是辨认它时最醒目的外形特征。'],
-  ['M-SHORAD 近程防空系统', 'M-SHORAD是美国陆军以斯特赖克轮式装甲车为底盘研制的机动近程防空装备。车顶装置结合火炮、导弹和传感器，外形高于常见的斯特赖克步兵输送车。美国陆军于2024年以米切尔·斯托特中士为这款装备正式命名。'],
-  ['AN/TWQ-1 复仇者', 'AN/TWQ-1“复仇者”是美国陆军采用的车载近程防空系统。四轮悍马车身保留前部驾驶室，后方是架高的近程防空装置，左右两侧的方形导弹箱最容易辨认。这个系列在20世纪80年代发展，后来部分车辆经过翻修并再次交付。'],
-  ['M163 火神防空车', 'M163“火神”是美国陆军曾装备的履带式自行高射炮，车体来自M113装甲输送车。方正的车身和车顶较小的炮座形成高低分明的轮廓，转管火炮是它最明显的识别特征。在美军装备史上，它早于“复仇者”和后来的弹炮结合车辆。'],
-  ['歼-10', '歼-10是中国研制的战斗机，系列中有单座和双座型号。游戏中以选定位置为圆心盘旋，以空对空导弹攻击敌机。'],
-  ['F-16', 'F-16「战隼」是轻型多用途战斗机，气泡式座舱盖是外形特征。游戏中以选定位置为圆心盘旋，以空对空导弹攻击敌机。'],
-  ['红旗-16F（HQ-16F）中远程防空反导导弹', '红旗-16F属于红旗-16系列地空导弹装备。同系列的 HQ-16FE 是外贸型号。游戏中作为中程驻留防空单位，架设后攻击飞机和直升机。'],
-  ['MIM-104“爱国者”（Patriot）防空导弹', 'MIM-104「爱国者」是美军的陆基地空导弹系统，陆续发展出多个系列版本。游戏中作为中程驻留防空单位。'],
-  ['红旗-9（HQ-9）', '红旗-9是中国研制的地空导弹装备，系列中包括后续改进型号。游戏中作为远程驻留防空单位，可利用共享视野攻击空中目标。'],
-  ['“台风”中程打击系统-标准6', '「台风」是美陆军的中程能力系统（MRC），标准-6 是该系统采用的弹种之一。游戏中将这一组合设为远程驻留防空单位。'],
+const descriptions = new Map<string, Translation>([
+  ['95式步枪列兵', ['95式自动步枪是中国研制的制式步枪。1997 年，驻港部队进驻香港时公开携行该枪。它主要供步兵单兵使用。', "The Type 95 is a Chinese service rifle for infantry. It was publicly carried by the Hong Kong Garrison when it entered Hong Kong in 1997."]],
+  ['M4A1卡宾枪步兵', ['M4A1 由美国 M4 卡宾枪改进而来，属于从 M16 发展出的枪族，主要作为美军的单兵武器使用。', "The M4A1 is a U.S. service carbine developed from the M4, part of the M16 family of rifles."]],
+  ['红箭-12（HJ-12）', ['红箭-12 由中国北方工业研制，属于红箭反坦克导弹系列，供步兵对付坦克等装甲目标。', "Developed by China's Norinco, the HJ-12 is part of the Red Arrow anti-tank missile family. It gives infantry a weapon against tanks and other armored vehicles."]],
+  ['FGM-148“标枪”', ['FGM-148「标枪」是美国研制的便携式反坦克导弹。美陆军首支部队于 1996 年列装，主要用于步兵反装甲作战。', "The FGM-148 Javelin is a U.S. portable anti-tank missile for infantry. The first U.S. Army unit received it in 1996."]],
+  ['QBU-203型7.62毫米高精度狙击步枪', ['QBU-203 是中国研制的高精度狙击步枪，用于单兵精确射击任务。', "The QBU-203 is a Chinese sniper rifle intended for precision shooting."]],
+  ['MK22先进狙击步枪（ASR）', ['MK22 源于美国先进狙击步枪项目。美国海军陆战队将其用于狙击手的远距离精确射击任务。', "The MK22 grew out of the U.S. Advanced Sniper Rifle program. The U.S. Marine Corps uses it for long-range precision shooting."]],
+  ['前卫-12（QW-12）便携式防空导弹', ['前卫-12 属于中国研制的前卫防空导弹系列，为步兵提供近程防空能力。', "The QW-12 belongs to China's Vanguard family of missiles. It provides infantry with short-range air defense."]],
+  ['FIM-92“毒刺”（Stinger）便携式防空导弹', ['FIM-92「毒刺」是美国在冷战时期研制的便携式防空导弹，用于拦截低空目标。', "The FIM-92 Stinger is a U.S. portable air defense missile developed during the Cold War to intercept low-flying aircraft."]],
+  ['猛士三代', ['猛士三代由东风在早期猛士系列基础上发展，是用于人员运输、巡逻及多种专用任务的军用车辆平台。', "Dongfeng developed the third-generation Mengshi from earlier models in the series. It serves in transport, patrol and other specialized roles."]],
+  ['悍马', ['HMMWV「悍马」是美国研制的多用途军车，1980 年代进入美军服役，用于人员运输、勤务和巡逻等任务。', "The U.S. military introduced the multipurpose HMMWV in the 1980s for personnel transport, patrol and support duties."]],
+  ['59式中型坦克', ['59 式是新中国早期批量生产的中型坦克，1959 年公开亮相，长期用于陆军装甲部队。', "The Type 59 was one of China's early mass-produced medium tanks. It appeared in public in 1959 and served with the army's armored units for many years."]],
+  ['15式轻型坦克', ['15 式是中国研制的轻型坦克，2018 年由国防部确认已列装，面向山地、高原等环境的装甲作战任务。', "China confirmed the Type 15 was in service in 2018. It is a light tank intended for armored operations in mountainous and high-altitude terrain."]],
+  ['96主战坦克', ['96 式是中国研制的主战坦克，1999 年曾参加国庆阅兵。该系列用于陆军装甲部队，后来发展出 96A 改型。', "The Chinese Type 96 main battle tank appeared in the 1999 National Day parade. The series serves in armored units and later produced the Type 96A."]],
+  ['99式主战坦克', ['99 式源于中国第三代主战坦克研制项目，用于陆军装甲突击，后续发展出 99A 改型。', "The Type 99 came out of China's third-generation main battle tank program. It is intended for armored assaults and was later developed into the Type 99A."]],
+  ['M10“布克”战车', ['M10「布克」源于美国陆军的机动防护火力项目，原计划为步兵旅提供直接火力支援。名称纪念两位姓布克的美国军人。', "The M10 Booker came from the U.S. Army's Mobile Protected Firepower program, which sought direct fire support for infantry brigades. It honors two U.S. service members named Booker."]],
+  ['M1主战坦克', ['M1「艾布拉姆斯」于 1980 年进入美国陆军，用于装甲部队的地面作战。该系列后来发展出 M1A1、M1A2 等改型。', "The M1 Abrams entered U.S. Army service in 1980 as a main battle tank for armored ground operations. Later variants include the M1A1 and M1A2."]],
+  ['04A式履带步战车', ['04A 式是中国研制的步兵战车，曾在 2015 年胜利日阅兵中亮相，用于运送机械化步兵并提供伴随火力支援。', "The Chinese ZBD-04A infantry fighting vehicle appeared in the 2015 Victory Day parade. It carries mechanized infantry and provides fire support."]],
+  ['M2步兵战车', ['M2「布雷德利」是美国研制的步兵战车，名称纪念陆军将领奥马尔·布雷德利。其任务包括运送机械化步兵和提供火力支援。', "The M2 Bradley is named after U.S. Army General Omar Bradley. Its roles include transporting mechanized infantry and providing fire support."]],
+  ['PCL-181型车载加榴炮', ['PCL-181 是中国研制的车载加榴炮。中国军网曾于 2020 年报道该型号交付部队，主要用于炮兵的间接火力支援。', "The PCL-181 is a Chinese truck-mounted howitzer. China Military Online reported deliveries in 2020. Its main purpose is indirect fire support."]],
+  ['PLZ-05自行榴弹炮', ['PLZ-05 是中国研制的自行加榴炮，曾在 2015 年胜利日阅兵中亮相，用于机动炮兵的间接火力支援。', "The Chinese PLZ-05 self-propelled howitzer appeared in the 2015 Victory Day parade. It provides indirect fire support for mobile artillery units."]],
+  ['M777榴弹炮', ['M777 是英国 BAE 系统公司为美国陆军和海军陆战队研制的轻型榴弹炮，用于为地面部队提供间接火力支援。', "BAE Systems developed the lightweight M777 howitzer for the U.S. Army and Marine Corps. It provides indirect fire support to ground forces."]],
+  ['M109自行榴弹炮', ['M109 系列于 1960 年代开始交付美国陆军，用于随地面部队机动并提供炮兵支援。后续改型包括 M109A6「帕拉丁」。', "The U.S. Army began receiving the M109 in the 1960s. It provides artillery support for mobile ground forces. Later models include the M109A6 Paladin."]],
+  ['ZBL-08式轮式步兵战车', ['ZBL-08 是中国 08 式装甲车族中的步兵战车型号。该型号曾参加 2017 年建军九十周年阅兵，用于运送步兵并提供伴随火力。', "The ZBL-08 is the infantry fighting vehicle of China's Type 08 family. It appeared in the army's 90th anniversary parade in 2017 and carries and supports infantry."]],
+  ['“斯特赖克”装甲车', ['「斯特赖克」是美国陆军在 21 世纪初引入的装甲车辆系列，衍生型号涵盖步兵运输、侦察和指挥等任务。', "The U.S. Army introduced the Stryker family in the early 2000s. Variants serve in infantry transport, reconnaissance and command roles."]],
+  ['直-9W', ['直-9W 由中国直-9 通用直升机发展而来，曾于 1999 年国庆阅兵亮相，用于对地火力支援。', "The Z-9W is an armed derivative of China's Z-9 utility helicopter. It appeared in the 1999 National Day parade and provides air-to-ground support."]],
+  ['直-19', ['直-19 是中国研制的轻型武装侦察直升机，曾参加 2015 年胜利日阅兵，主要承担武装侦察任务。', "The Z-19 is a Chinese light armed reconnaissance helicopter. It appeared in the 2015 Victory Day parade and is primarily used for armed reconnaissance."]],
+  ['直-10', ['直-10 是中国研制的专用武装直升机，曾参加 2015 年胜利日阅兵，主要用于反装甲和火力支援。', "The Z-10 is a Chinese attack helicopter that appeared in the 2015 Victory Day parade. Its primary roles are anti-armor operations and fire support."]],
+  ['AH-6 小鸟', ['AH-6「小鸟」是美国「小鸟」系列的轻型武装直升机，用于为特种作战部队提供空中火力支援。', "The AH-6 is the armed member of the U.S. Little Bird helicopter family. It provides air support to special operations forces."]],
+  ['AH-1Z 蝰蛇', ['AH-1Z「蝰蛇」由贝尔 AH-1 系列发展而来，供美国海军陆战队执行护航和对地火力支援任务。', "The AH-1Z Viper was developed from Bell's AH-1 family for U.S. Marine Corps escort and air-to-ground support missions."]],
+  ['AH-64 阿帕奇', ['AH-64「阿帕奇」由美国研制，后续发展出 AH-64D 和 AH-64E 等型号，主要承担反装甲与近距离火力支援任务。', "The U.S. AH-64 Apache performs anti-armor and close support missions. Later variants include the AH-64D and AH-64E."]],
+  ['625型弹炮结合近程防空系统', ['625 型由中国研制，同系列的 625E 曾公开亮相，主要用于为机动部队提供近程防空。', "The Chinese Type 625 family, which includes the publicly exhibited 625E, provides short-range air defense for maneuvering forces."]],
+  ['红旗-17防空导弹', ['红旗-17 是中国陆军采用的机动防空导弹系统，主要承担近程防空。同系列还包括外贸型号 HQ-17AE。', "The Chinese army uses the mobile HQ-17 for short-range air defense. The family includes the HQ-17AE export variant."]],
+  ['PGZ-09式双管35mm自行高炮', ['PGZ-09 是中国研制的自行高炮，用于为地面部队提供机动近程防空。', "The PGZ-09 is a Chinese self-propelled gun developed to provide short-range air defense for moving ground forces."]],
+  ['M-SHORAD 近程防空系统', ['M-SHORAD 是美国陆军在斯特赖克系列基础上发展的机动防空系统，用于保护机动部队免受近距离空中威胁。', "The U.S. Army developed M-SHORAD from the Stryker family to protect maneuvering forces against nearby air threats."]],
+  ['AN/TWQ-1 复仇者', ['AN/TWQ-1「复仇者」由美国在 20 世纪 80 年代发展，用于为地面部队提供机动近程防空。', "The United States developed the AN/TWQ-1 Avenger in the 1980s to give ground forces mobile short-range air defense."]],
+  ['M163 火神防空车', ['M163「火神」是美国陆军在 20 世纪 60 年代引入的自行高炮，主要用于保护地面部队免受低空威胁。', "The U.S. Army introduced the M163 Vulcan in the 1960s to defend ground forces from low-altitude air threats."]],
+  ['歼-10', ['歼-10 是中国自主研制的多用途战斗机，后续发展出多个改型，用于制空和对地作战。', "The J-10 is a Chinese multirole fighter. Variants evolved to carry out air superiority and strike missions."]],
+  ['F-16', ['F-16「战隼」从美国的轻型战斗机项目发展而来，早期作战型于 1979 年交付美国空军。该系列用于空战和对地任务。', "The F-16 Fighting Falcon grew out of the U.S. lightweight fighter program. The first operational version was delivered to the U.S. Air Force in 1979. It serves in air combat and strike roles."]],
+  ['歼轰-7A 飞豹', ['歼轰-7A 是中国「飞豹」歼轰-7 系列的改型，承担对地和对海打击任务，曾在中国航展公开展出。', 'The JH-7A is a variant of the Chinese JH-7 Flying Leopard. It serves in ground and maritime strike roles and has been displayed at Airshow China.']],
+  ['F-117A 夜鹰', ['F-117A「夜鹰」由洛克希德研制，是首型投入使用的隐身飞机，主要执行对地打击任务。', 'Lockheed developed the F-117A Nighthawk as the first operational stealth aircraft. Its primary role was ground attack.']],
+  ['歼-20', ['歼-20是中国自主研制的重型隐身战斗机，2016 年在中国航展首次公开飞行展示，主要担负制空任务。', "China developed the J-20 as a heavy stealth fighter focused on air superiority. It made its first public flying display at Airshow China in 2016."]],
+  ['F-22', ['F-22「猛禽」源自美国先进战术战斗机项目，以制空为主要任务，也可承担对地作战。', "The F-22 Raptor grew out of the U.S. Advanced Tactical Fighter program. Air superiority is its primary role, with ground attack as a secondary role."]],
+  ['歼-35A', ['歼-35A是中国自主研制的中型隐身多用途战斗机，2024 年首次亮相中国航展，可执行制空及对地、对海任务。', "The J-35A is a Chinese medium-weight multirole stealth fighter. It debuted at Airshow China in 2024 and is intended for air superiority and strike roles."]],
+  ['F-35A', ['F-35A「闪电 II」源自联合攻击战斗机项目，是面向常规起降机场的隐身多用途战斗机。', "The F-35A Lightning II grew out of the Joint Strike Fighter program. It is the conventional takeoff and landing version of the multirole stealth aircraft."]],
+  ['F-15', ['F-15「鹰」是美国为争夺和维持制空权研制的战斗机。家族后续还发展出承担对地作战的多用途版本。', "The F-15 Eagle was developed for U.S. air superiority. Later versions in the family added ground attack and other roles."]],
+  ['歼-11', ['歼-11源于中国引进苏-27SK后建立的生产项目，主要承担制空任务，后续发展出歼-11B等改型。', "The J-11 grew out of China's licensed Su-27SK production program. It is an air superiority fighter, with later variants including the J-11B."]],
+  ['F-14', ['F-14「雄猫」是格鲁曼为美国海军研制的舰载战斗机，最初承担舰队防空，2006 年退出美军服役。', "Grumman developed the F-14 Tomcat for U.S. Navy fleet defense. It retired from U.S. Navy service in 2006."]],
+  ['歼-8', ['歼-8源自中国自主研制的高空高速截击机项目，1969 年首飞，早期主要承担要地防空。', "The J-8 first flew in 1969 as a Chinese high-altitude interceptor. Early models were intended to defend important sites against air threats."]],
+  ['歼-7', ['歼-7是中国基于米格-21发展出的轻型战斗机，1966 年首飞，主要用于国土防空。', "China developed the light J-7 fighter from the MiG-21. It first flew in 1966 and primarily served in air defense."]],
+  // 机型资料见 https://odin.t2com.army.mil/WEG/Asset/0d5368a7d3ed9c0d12a2f1a45eb4900c
+  ['歼侦-8F 侦察机', ['歼侦-8F 是中国在歼-8F 基础上发展的侦察型号，用于航空影像侦察。', "China developed the JZ-8F from the J-8F as an aircraft for aerial imaging and reconnaissance."]],
+  // 机型资料见 https://www.af.mil/About-Us/Fact-Sheets/Display/Article/104560/u-2stu-2s/
+  ['U-2 高空侦察机', ['U-2 由洛克希德在冷战时期研制，原型机于 1955 年首飞，主要用于高空影像与情报侦察。', "Lockheed developed the U-2 during the Cold War. The prototype first flew in 1955. Its primary role is high-altitude imagery and intelligence collection."]],
+  ['红旗-16F（HQ-16F）中远程防空反导导弹', ['红旗-16F 是中国红旗-16 系列的发展型号，用于区域防空。同系列还包括外贸型号 HQ-16FE。', "The Chinese HQ-16F is a development of the HQ-16 family for area air defense. The family includes the HQ-16FE export variant."]],
+  ['MIM-104“爱国者”（Patriot）防空导弹', ['MIM-104「爱国者」是美国研制的陆基地空导弹系统，早期用于防空，后续型号扩展了反导用途。', "The U.S. developed the MIM-104 Patriot for land-based air defense. Later versions added and expanded missile defense capabilities."]],
+  ['红旗-9（HQ-9）', ['红旗-9 是中国研制的地空导弹系统，曾于 2009 年国庆阅兵亮相，主要用于远程区域防空。', "The Chinese HQ-9 appeared in the 2009 National Day parade. It is intended for long-range area air defense."]],
+  ['“台风”中程打击系统-标准6', ['「台风」源于美国陆军的中程能力项目，用于扩展陆军的中程打击能力。标准-6 是该系统可用的导弹之一。', "Typhon grew out of the U.S. Army's Mid-Range Capability program. It gives the army a medium-range strike option and can use the SM-6 missile."]],
 ]);
 
-const customDescriptions: Record<ReturnType<typeof pieceFamily>, string> = {
-  fighter: '战斗机牌指定一个盘旋区域，飞行中可用导弹攻击射程内的空中单位。',
-  infantry: '步枪和卡宾枪都属于单兵肩射武器。卡宾枪通常有较紧凑的轮廓。有托式枪械的枪托位于机匣后方，无托式枪械把机匣布置在握把和枪托之间。这些基本类别可以从握把、枪托和机匣在枪身上的相对位置辨认。',
-  lightVehicle: '机枪越野车移动较快，车身防护较薄，优先攻击地面步兵。',
-  tank: '坦克通常以履带底盘、装甲车体和炮塔为主要特征，常见分类包括轻型坦克、中型坦克与主战坦克。早期坦克常见圆钝的铸造炮塔，现代坦克也常见由多个平面构成的棱角炮塔，车身和炮塔的轮廓因型号而异。',
-  ifv: '步兵战车和装甲输送车都设有受装甲保护的步兵乘员舱，常见底盘分为轮式和履带式。步兵战车通常还带有醒目的车载炮塔。同一车族往往衍生出步兵、指挥或工程等不同车型，各车型可按车顶和车身的布置辨认。',
-  artillery: '榴弹炮是一类炮身安装在炮架或车辆上的火炮。牵引榴弹炮使用独立炮架，由其他车辆拖行。自行榴弹炮则自带行走底盘，有采用履带车辆的型号，也有采用轮式卡车的型号，后者常能从车头的驾驶室辨认。',
-  helicopter: '武装直升机通过主旋翼产生升力，常见的外形特征包括机顶旋翼、尾梁与尾桨。座舱可以并列或前后排列，起落架也分为滑橇与机轮等样式。有些型号的尾桨外露，有些则置于尾部圆形涵道内，构成不同的侧面轮廓。',
-  airDefense: '自行防空装备常采用轮式或履带式车辆。以高炮为主的型号通常能从外露炮管辨认，以导弹为主的型号则常有方形发射箱或外置装具。弹炮结合装备同时具备两类外观特征，车顶的雷达或其他传感器也会改变车辆轮廓。',
+const customDescriptions: Record<ReturnType<typeof pieceFamily>, Translation> = {
+  fighter: ['战斗机主要用于夺取和维持制空权。多用途战斗机还承担对地作战任务。', "Fighters contest and maintain control of the air. Multirole aircraft can also carry out ground attack missions."],
+  recon: ['侦察机主要承担航空侦察和情报获取任务，也可用于灾害调查等非军事任务。', "Reconnaissance aircraft gather imagery and intelligence. Some also support civilian missions such as disaster surveys."],
+  infantry: ['步枪和卡宾枪主要是步兵的单兵武器，其中的精确射击型号用于狙击等任务。', "Rifles and carbines are individual infantry weapons. Precision models serve in sniping and similar roles."],
+  lightVehicle: ['军用越野车主要用于人员运输、巡逻和联络，部分型号承担侦察或勤务任务。', "Military utility vehicles carry people and supplies and serve in patrol and liaison roles."],
+  tank: ['坦克主要承担装甲突击和地面火力支援。主战坦克是在早期多种坦克分类的发展过程中形成的通用类别。', "Tanks support armored assaults and ground forces. Main battle tanks grew out of earlier classes of tanks."],
+  ifv: ['步兵战车用于将步兵送至作战地域，并在步兵下车后提供火力支援。部分车族还发展出侦察或指挥车型。', "Infantry fighting vehicles transport infantry and support them after they dismount. Related variants may serve in reconnaissance or command roles."],
+  artillery: ['榴弹炮主要为地面部队提供间接火力支援，长期用于野战炮兵。自行榴弹炮的发展满足了炮兵机动的需要。', "Howitzers have long provided indirect fire for ground forces. Self-propelled variants were developed to support mobile artillery units."],
+  helicopter: ['武装直升机用于护航、对地火力支援和反装甲作战。专用侦察型号还承担战场侦察任务。', "Armed helicopters perform escort, ground support and anti-armor missions. Reconnaissance variants also scout the battlefield."],
+  airDefense: ['机动防空装备用于保护地面部队和要地，按任务分为伴随防空、近程防护和区域防空等类别。', "Mobile air defense protects ground forces and key sites. Its roles include escorting moving units and defending a local area."],
 };
 
-const missileDescriptions: Record<MissileVariant, string> = {
-  df11: '东风-11是中国研制的短程弹道导弹，属于东风系列。细长的圆柱形弹身与逐渐收尖的头部构成它的基本轮廓。中国军网于2016年发布的火箭军装备图集中收录了这一型号。公开照片中，导弹往往与轮式运载车辆一同出现。',
-  tomahawk: '战斧是美国研制的巡航导弹系列。细长的圆柱形弹体、圆钝的头部和横向展开的短翼，是它醒目的外形特征。史密森学会国家航空航天博物馆收藏了一枚20世纪70年代的舰载型试验弹，记录了该系列早期研发的样貌。',
+const missileDescriptions: Record<MissileVariant, Translation> = {
+  df11: ['东风-11 是中国东风系列中的短程弹道导弹，用于对地打击。中国军网曾在火箭军装备图集中公开介绍这一型号。', "The Chinese DF-11 is a short-range ballistic missile in the Dongfeng series, intended for strikes against ground targets. It has appeared in China Military Online's Rocket Force equipment coverage."],
+  tomahawk: ['「战斧」源于美国海军在冷战时期发展的巡航导弹项目。其对陆型号用于从水面舰艇和潜艇对地面目标实施远程打击。', "The Tomahawk grew out of a U.S. Navy cruise missile program during the Cold War. The land-attack version is used for long-range strikes from surface ships and submarines."],
 };
 
-export function getWeaponDescription(card: CardDef): string {
-  if (isEffectCard(card)) return missileDescriptions[card.id];
-  return descriptions.get(card.name.trim()) ?? customDescriptions[pieceFamily(card.model)];
-}
-
-export type EquipmentRecord = readonly [milestone: string, source?: string];
-
-const equipmentRecords: Partial<Record<PieceDesign | MissileVariant, EquipmentRecord>> = {
-  rifleman: ['1997 年驻港部队公开携行。', 'https://www.81.cn/2018zt/2018-11/02/content_9330274.htm'],
-  infantry: ['M4 系列于 1994 年开始服役。'],
-  hj12: ['2017 年在中国兵器「装甲与反装甲日」公开展出。', 'https://www.sastind.gov.cn/n10086200/n10086344/c10190381/content.html'],
-  javelin: ['1996 年美陆军首支部队列装。', 'https://history.redstone.army.mil/miss-javelin.html'],
-  mk22: ['2024 年美海军陆战队宣布该项目达到完全作战能力。', 'https://www.marcorsyscom.marines.mil/News/News-Article-Display/Article/3973236/mk22-program-reaches-foc-a-full-year-ahead-of-schedule/'],
-  qw12: ['2018 年中国航展已有公开报道。', 'https://www.mod.gov.cn/gfbw/qwfb/yw_214049/4828896.html'],
-  stinger: ['基本型于 1981 年达到初始作战能力。', 'https://history.redstone.army.mil/miss-stingeravenger.html'],
-  mengshi3: ['东风于 2016 年启动第三代猛士平台研发。', 'https://www.dfmc.com.cn/news/company/news_20221012_1727.html'],
-  humvee: ['1985 年美陆军开始接收。', 'https://www.army.mil/article/101572/out_on_a_limb'],
-  type59: ['1959 年国庆阅兵公开亮相。', 'https://photo.81.cn/touch/2019-09/06/content_9613655.htm'],
-  type15: ['2018 年中国国防部确认已列装。', 'https://www.mod.gov.cn/gfbw/xwfyr/lhzb/lxjzhzb/2018njzh_213664/2018n12y_213665/4833031.html'],
-  type96: ['1999 年国庆阅兵公开亮相。', 'https://www.mod.gov.cn/gfbw/tp_214132/jskj/4827567_4.html'],
-  type99: ['1999 年国庆阅兵公开亮相。', 'https://www.mod.gov.cn/gfbw/tp_214132/jskj/4827567_4.html'],
-  booker: ['2024 年美陆军举行首车交付仪式。', 'https://www.amc.army.mil/Portals/9/Documents/AMC%20Publications/Eye%20on%20AMC/Eye-on-AMC-24Apr24.pdf#page=1'],
-  abrams: ['M1 基本型于 1980 年开始列装美陆军。', 'https://home.army.mil/knox/about/history'],
-  zbd04a: ['2017 年建军九十周年阅兵公开亮相。', 'https://www.81.cn/gfbmap/content/21/2018-12/11/04/2018121104_pdf.pdf#page=1'],
-  bradley: ['M2 于 1981 年交付首辆量产车，1983 年进入部队服役。', 'https://history.army.mil/portals/143/Images/Publications/catalog/70-87-1.pdf#page=204'],
-  pcl181: ['2020 年中国军网报道已交付东部战区陆军。', 'https://www.81.cn/ChinaMilitary/rdxw_208665/9804758.html'],
-  plz05: ['2015 年胜利日阅兵公开亮相。'],
-  m777: ['制造商 2005 年报已记录向美、加部队交付。', 'https://www.baesystems.com/investors/dam/jcr%3Adea92b65-d5d4-4dea-b502-d9cdd5951e05/BAE-Systems-Annual-Report-2005.2025-02-28-16-18-39.pdf#page=21'],
-  m109: ['1963 年开始交付部队。'],
-  zbl08: ['2017 年建军九十周年阅兵公开亮相。', 'https://www.81.cn/gfbmap/content/21/2018-12/11/04/2018121104_pdf.pdf#page=1'],
-  stryker: ['2002 年首批车辆交付美陆军。', 'https://www.armyupress.army.mil/Journals/Military-Review/English-Edition-Archives/November-December-2017/Strykers-on-the-Mechanized-Battlefield/1000/'],
-  z9w: ['1999 年国庆阅兵公开亮相。'],
-  littleBird: ['2017 年已见于美陆军训练资料。', 'https://rdl.train.army.mil/catalog-ws/view/100.ATSC/9132D7F5-95A6-4723-A29E-B1D4B6F8E3CE-1456490341914/tc3_01x80.pdf#page=152'],
-  z19: ['2015 年胜利日阅兵公开亮相。'],
-  viper: ['2011 年达到初始作战能力。', 'https://www.aviation.marines.mil/Portals/11/2015%20Marine%20Aviation%20Plan%20Final_%2010%20Oct%202014_1110%20EDT.pdf#page=74'],
-  z10: ['2015 年胜利日阅兵公开亮相。'],
-  apache: ['首架量产型 AH-64A 于 1984 年由美陆军验收。', 'https://www.army.mil/article/86839/amc_developed_weapons_remain_vital_to_army'],
-  j10: ['2006 年正式列装中国空军航空兵。', 'https://www.mod.gov.cn/gfbw/gfjy_index/4861902.html'],
-  f16: ['1979 年首架作战型 F-16A 交付美国空军。', 'https://www.af.mil/About-Us/Fact-Sheets/Display/Article/104505/f-16-fighting-falcon/'],
-  m163: ['1968 年开始向美陆军交付。', 'https://media.defense.gov/2017/Mar/31/2001725225/-1/-1/0/B_0028_WERRELL_ARCHIE_TO_SAM.PDF#page=96'],
-  hq17: ['同系列外贸型 HQ-17AE 于 2021 年在中国航展公开展出。', 'https://www.sastind.gov.cn/history/n152/n6760282/n6760283/c6812660/content.html'],
-  avenger: ['1989 年美陆军首支部队列装。', 'https://history.redstone.army.mil/miss-stingeravenger.html'],
-  type625: ['同系列 625E 已见于 2025 年央视公开报道。', 'https://v.cctv.com/2025/01/26/VIDEjnrt4ZlMj2uKTGcq47Le250126.shtml'],
-  mshorad: ['2021 年美陆军公布首支接装部队。', 'https://www.army.mil/article/245530/m_shorad_system_bolsters_armys_air_defense_capabilities'],
-  hq16f: ['同系列外贸型 HQ-16FE 于 2022 年中国航展展出。', 'https://www.sastind.gov.cn/history/n152/n6760440/n6760441/c6841484/content.html'],
-  patriot: ['首枚「爱国者」导弹于 1981 年交付。', 'https://history.redstone.army.mil/miss-patriot.html'],
-  hq9: ['2009 年国庆阅兵公开亮相。', 'https://wcm1.cnr.cn/preview/en_US/js2014/ycdj/20191113/t20191113_524856735.html'],
-  typhon: ['美陆军于 2022 年接收首套 MRC 原型系统。', 'https://www.army.mil/article/262499/army_accepts_delivery_of_first_prototype_mrc_battery'],
-  df11: ['2016 年已见于中国军网火箭军装备图集。', 'https://photo.81.cn/tsjs/2016-01/07/content_6847119_9.htm'],
-  tomahawk: ['Block II TLAM-A 于 1984 年达到初始作战能力。', 'https://www.navy.mil/Resources/Fact-Files/Display-FactFiles/Article/2169229/tomahawk-cruise-missile/linkId/tomahawk-cruise-missile/'],
-};
-
-export function getEquipmentRecord(card: CardDef): EquipmentRecord {
-  const record = isEffectCard(card) ? equipmentRecords[card.id]
-    : descriptions.has(card.name.trim()) ? equipmentRecords[card.model] : undefined;
-  return record ?? ['未收录可核实的装备时间。'];
+export function getWeaponDescription(card: CardDef, language: Language = getLanguage()): string {
+  let copy: Translation;
+  if (isEffectCard(card)) copy = missileDescriptions[card.id];
+  else {
+    const name = card.model === 'j10Ground' ? '歼-10' : card.model === 'f16Ground' ? 'F-16' : card.name.trim();
+    copy = descriptions.get(name) ?? customDescriptions[pieceFamily(card.model)];
+  }
+  return copy[language === 'zh' ? 0 : 1];
 }

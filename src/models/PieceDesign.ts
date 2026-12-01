@@ -32,6 +32,21 @@ const families = {
   littleBird: 'helicopter',
   j10: 'fighter',
   f16: 'fighter',
+  j10Ground: 'fighter',
+  f16Ground: 'fighter',
+  jh7: 'fighter',
+  f117: 'fighter',
+  j20: 'fighter',
+  f22: 'fighter',
+  j35: 'fighter',
+  f35: 'fighter',
+  f15: 'fighter',
+  j11: 'fighter',
+  f14: 'fighter',
+  j8: 'fighter',
+  j7: 'fighter',
+  jz8f: 'recon',
+  u2: 'recon',
   type625: 'airDefense',
   hq17: 'airDefense',
   pgz09: 'airDefense',
@@ -50,10 +65,13 @@ const families = {
 export type PieceDesign = keyof typeof families;
 export type StationaryAirDefenseDesign = 'hq16f' | 'patriot' | 'hq9' | 'typhon';
 
+export const BATTLE_MODEL_SCALE = 0.7;
 export const INFANTRY_MODEL_SCALE = 0.8;
 export const INFANTRY_DEPLOYMENT_COUNT = 3;
-export const FIGHTER_PATROL_RADIUS = 5;
+export const AIRCRAFT_PATROL_RADIUS = 5;
 export const FIGHTER_ALTITUDE = 16;
+export const GROUND_ATTACK_ALTITUDE_OFFSET = 1;
+export const RECON_ALTITUDES = { jz8f: 18, u2: 22 } as const;
 
 export function pieceFamily(design: PieceDesign) {
   return families[design];
@@ -83,24 +101,52 @@ export function isFighterDesign(design: PieceDesign): boolean {
   return pieceFamily(design) === 'fighter';
 }
 
+export function isGroundAttackFighter(design: PieceDesign): boolean {
+  return design === 'j10Ground' || design === 'f16Ground' || design === 'jh7' || design === 'f117';
+}
+
+/** Multiplier on the opponent's detection circles, independent of terrain fog. */
+export function detectionMultiplier(design?: PieceDesign): number {
+  if (design === 'j20' || design === 'f22') return 0.5;
+  if (design === 'j35' || design === 'f35' || design === 'f117') return 0.6;
+  return 1;
+}
+
+export function isReconDesign(design: PieceDesign): design is keyof typeof RECON_ALTITUDES {
+  return pieceFamily(design) === 'recon';
+}
+
+export function isPatrolAircraft(design: PieceDesign): boolean {
+  return isFighterDesign(design) || isReconDesign(design);
+}
+
+export function highAltitudeInterceptCeiling(design: PieceDesign): number | undefined {
+  if (design === 'j7') return FIGHTER_ALTITUDE;
+  if (design === 'j8' || design === 'hq16f' || design === 'patriot') return RECON_ALTITUDES.jz8f;
+  if ((isFighterDesign(design) && !isGroundAttackFighter(design)) || design === 'hq9' || design === 'typhon') return RECON_ALTITUDES.u2;
+}
+
 export function targetsOnlyAir({ model, airDefense }: { model: PieceDesign; airDefense: boolean }): boolean {
-  return airDefense || isAirDefenseInfantry(model) || isFighterDesign(model) || isStationaryAirDefenseDesign(model);
+  return (isFighterDesign(model) && !isGroundAttackFighter(model)) || airDefense ||
+    isAirDefenseInfantry(model) || isStationaryAirDefenseDesign(model);
 }
 
 export function canTargetAltitude(
-  attacker: { model: PieceDesign; airDefense: boolean; maxTargetAltitude: number },
+  attacker: { model: PieceDesign; damage: number; airDefense: boolean; maxTargetAltitude: number },
   altitude: number,
   target?: PieceDesign,
 ): boolean {
+  if (attacker.damage <= 0) return false;
+  if (isGroundAttackFighter(attacker.model)) return altitude === 0;
   const targetFamily = target && pieceFamily(target);
   if (targetFamily && isAirDefenseInfantry(attacker.model) && targetFamily !== 'helicopter') return false;
   return altitude <= attacker.maxTargetAltitude &&
     (!targetsOnlyAir(attacker) || altitude > 0) &&
-    !(targetFamily === 'fighter' && pieceFamily(attacker.model) === 'helicopter');
+    !(target && isPatrolAircraft(target) && pieceFamily(attacker.model) === 'helicopter');
 }
 
 export function isStationaryUnit({ model }: { model: PieceDesign }): boolean {
-  return model === 'm777' || isFighterDesign(model) || isStationaryAirDefenseDesign(model);
+  return model === 'm777' || isPatrolAircraft(model) || isStationaryAirDefenseDesign(model);
 }
 
 export function unitDeploymentCount(design: PieceDesign): number {
@@ -111,6 +157,7 @@ export type WeaponKind = 'rifle' | 'machineGun' | 'autocannon' | 'cannon' | 'art
 
 export function pieceWeapon(design: PieceDesign): WeaponKind {
   const family = pieceFamily(design);
+  if (isGroundAttackFighter(design)) return 'rocket';
   if (family === 'fighter') return 'airMissile';
   if (family === 'helicopter' || isAntiTankInfantry(design) || isAirDefenseInfantry(design)
       || design === 'hq17' || design === 'avenger' || isStationaryAirDefenseDesign(design)) return 'rocket';
@@ -141,8 +188,21 @@ export function resolvePieceDesign(name: string): PieceDesign {
   if (/猛士(?:三代|3代)|mengshi3/.test(key)) return 'mengshi3';
   if (/悍马|humvee|hmmwv/.test(key)) return 'humvee';
   if (/^m163(?!\d)/.test(key)) return 'm163';
-  if (/^(?:j|歼)10(?!\d)/.test(key)) return 'j10';
-  if (/^f16(?!\d)/.test(key)) return 'f16';
+  if (/^(?:j|歼)10(?!\d)/.test(key)) return /对地|ground|strike/.test(key) ? 'j10Ground' : 'j10';
+  if (/^f16(?!\d)/.test(key)) return /对地|ground|strike/.test(key) ? 'f16Ground' : 'f16';
+  if (/^(?:jh|歼轰)7(?!\d)|飞豹/.test(key)) return 'jh7';
+  if (/^f117(?!\d)|夜鹰/.test(key)) return 'f117';
+  if (/^(?:j|歼)20(?!\d)/.test(key)) return 'j20';
+  if (/^f22(?!\d)/.test(key)) return 'f22';
+  if (/^(?:j|歼)35(?!\d)/.test(key)) return 'j35';
+  if (/^f35(?!\d)/.test(key)) return 'f35';
+  if (/^f15(?!\d)/.test(key)) return 'f15';
+  if (/^(?:j|歼)11(?!\d)/.test(key)) return 'j11';
+  if (/^f14(?!\d)/.test(key)) return 'f14';
+  if (/^(?:j|歼)8(?!\d)/.test(key)) return 'j8';
+  if (/^(?:j|歼)7(?!\d)/.test(key)) return 'j7';
+  if (/^(?:jz|歼侦)8f(?![a-z0-9])/.test(key)) return 'jz8f';
+  if (/^u2(?!\d)/.test(key)) return 'u2';
   if (/^(?:z|wz|直|武直)9w(?!\d)/.test(key)) return 'z9w';
   if (/^(?:z|wz|直|武直)10(?!\d)/.test(key)) return 'z10';
   if (/^(?:z|wz|直|武直)19(?!\d)/.test(key)) return 'z19';

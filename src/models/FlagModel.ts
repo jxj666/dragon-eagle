@@ -70,6 +70,7 @@ export class FlagModel extends THREE.Group {
 
   constructor(private readonly king: boolean, team: Team) {
     super();
+    if (!king) this.scale.setScalar(0.5);
     const layout = king ? layouts.main : layouts.small;
     const { width, height, poleHeight, poleRadius } = layout;
     this.width = width;
@@ -81,10 +82,6 @@ export class FlagModel extends THREE.Group {
         map: flagArtwork(king, team, false),
         side: THREE.DoubleSide,
         roughness: 0.96,
-        transparent: !king,
-        opacity: king ? 1 : 0.5,
-        depthWrite: king,
-        forceSinglePass: !king,
       }),
     );
     this.cloth.position.set(poleRadius, poleHeight - 0.14 - height / 2, 0);

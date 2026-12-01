@@ -4,6 +4,7 @@
 
 import { EventBus } from '../core/EventBus';
 import { icon } from './Icons';
+import { bindTranslation, localized, localizedOption, teamNames, translate, translationAttrs } from './Language';
 import {
   AIR_DEFENSE_DEPLOYMENT_TIME,
   AIR_DEFENSE_ROW,
@@ -67,16 +68,19 @@ export class EditorPage {
     this.el.innerHTML = `
       <div class="editor-head">
         <div>
-          <h1 class="icon-label">${icon('settings')} <span>棋子参数数据库</span></h1>
-          <div class="hint">点击列头加号可插入兵种。费用最高 ${MAX_UNIT_COST} 点，星级决定解锁等级。防空架设时间为 ${AIR_DEFENSE_DEPLOYMENT_TIME.min}–${AIR_DEFENSE_DEPLOYMENT_TIME.max} 秒。射高是可攻击的目标高度上限。修改自动保存。</div>
+          <h1 class="icon-label">${icon('settings')} ${localized('棋子参数数据库', 'Unit Stats Database')}</h1>
+          <div class="hint">${localized(
+            `点击列头加号可插入兵种。费用最高 ${MAX_UNIT_COST} 点，星级决定解锁等级。防空架设时间为 ${AIR_DEFENSE_DEPLOYMENT_TIME.min}–${AIR_DEFENSE_DEPLOYMENT_TIME.max} 秒。射高是可攻击的目标高度上限。修改自动保存。`,
+            `Use the plus button in a column header to insert a unit. Cost is capped at ${MAX_UNIT_COST} AP. Stars set the unlock level. Air defense setup takes ${AIR_DEFENSE_DEPLOYMENT_TIME.min}–${AIR_DEFENSE_DEPLOYMENT_TIME.max}s. Target ceiling is the highest altitude a unit can attack. Changes save automatically.`,
+          )}</div>
         </div>
         <div class="editor-actions">
-          <button class="editor-export icon-label" id="editor-export" type="button">${icon('download')} <span>导出 JSON</span></button>
-          <button class="editor-close icon-label" id="editor-close" type="button">${icon('close')} <span>关闭</span></button>
+          <button class="editor-export icon-label" id="editor-export" type="button">${icon('download')} ${localized('导出 JSON', 'Export JSON')}</button>
+          <button class="editor-close icon-label" id="editor-close" type="button">${icon('close')} ${localized('关闭', 'Close')}</button>
         </div>
       </div>
       <div class="editor-tables single">${this.tableHtml()}</div>
-      <div class="editor-save-tip">数据保存在本地浏览器（localStorage），刷新不丢失；「导出 JSON」可下载全部参数</div>
+      <div class="editor-save-tip">${localized('数据保存在本地浏览器。使用「导出 JSON」下载全部参数。', 'Data is saved in this browser. Use Export JSON to download the full table.')}</div>
     `;
     this.el.querySelector('.editor-table-scroll')!.scrollLeft = scrollLeft;
     this.bindEvents();
@@ -89,9 +93,9 @@ export class EditorPage {
       .map(
         (c, ci) =>
           `<th class="col-head">
-            <button class="editor-add-btn editor-insert-btn icon-label" type="button" data-add-col="${ci}" title="在此列左侧插入兵种" aria-label="${escapeHtml(`在「${c}」前插入兵种`)}">${icon('plus')}</button>
+            <button class="editor-add-btn editor-insert-btn icon-label" type="button" data-add-col="${ci}" ${translationAttrs('title', '在此列左侧插入兵种', 'Insert a unit to the left')} ${translationAttrs('aria-label', `在「${c}」前插入兵种`, `Insert a unit before ${c}`)}>${icon('plus')}</button>
             <input class="name-input" data-col-name="${ci}" value="${escapeHtml(c)}">
-            <button class="editor-del-btn icon-label" type="button" data-del-col="${ci}" title="删除该兵种" aria-label="${escapeHtml(`删除兵种 ${c}`)}">${icon('close')}</button>
+            <button class="editor-del-btn icon-label" type="button" data-del-col="${ci}" ${translationAttrs('title', '删除该兵种', 'Delete this unit')} ${translationAttrs('aria-label', `删除兵种 ${c}`, `Delete unit ${c}`)}>${icon('close')}</button>
           </th>`,
       )
       .join('');
@@ -110,17 +114,18 @@ export class EditorPage {
           .map((name, ci) => {
             const v = t.cells[ri]?.[ci] ?? (isType || isPriority ? '' : 0);
             if (isTeam) {
-              return `<td><select data-cell="${ri},${ci}"><option value="0"${v === 0 ? ' selected' : ''}>龙</option><option value="1"${v === 1 ? ' selected' : ''}>鹰</option></select></td>`;
+              return `<td><select data-cell="${ri},${ci}">${localizedOption('0', ...teamNames.ally, v === 0)}${localizedOption('1', ...teamNames.enemy, v === 1)}</select></td>`;
             }
             if (isMove) {
-              return `<td><select data-cell="${ri},${ci}"><option value="0"${v === 0 ? ' selected' : ''}>左</option><option value="1"${v === 1 ? ' selected' : ''}>右</option></select></td>`;
+              return `<td><select data-cell="${ri},${ci}">${localizedOption('0', '左', 'Left', v === 0)}${localizedOption('1', '右', 'Right', v === 1)}</select></td>`;
             }
             if (isType || isPriority) {
-              return `<td><input type="text" data-cell="${ri},${ci}" data-text-cell aria-label="${escapeHtml(`${name} ${r}`)}" placeholder="${isPriority ? '就近' : '兵 / 甲 / 空'}" value="${escapeHtml(String(v))}"></td>`;
+              const placeholder = isPriority ? translationAttrs('placeholder', '就近', 'Nearest target') : 'placeholder="兵 / 甲 / 空"';
+              return `<td><input type="text" data-cell="${ri},${ci}" data-text-cell aria-label="${escapeHtml(`${name} ${r}`)}" ${placeholder} value="${escapeHtml(String(v))}"></td>`;
             }
             if (isAirDefense) {
               const enabled = Number(v) === 1;
-              return `<td><select data-cell="${ri},${ci}" aria-label="${escapeHtml(`${name} ${r}`)}"><option value="0"${enabled ? '' : ' selected'}>否</option><option value="1"${enabled ? ' selected' : ''}>是</option></select></td>`;
+              return `<td><select data-cell="${ri},${ci}" aria-label="${escapeHtml(`${name} ${r}`)}">${localizedOption('0', '否', 'No', !enabled)}${localizedOption('1', '是', 'Yes', enabled)}</select></td>`;
             }
             if (isDeploymentTime || isAltitude || isCost || isStarLevel) {
               const airDefenseTime = isDeploymentTime && Number(t.cells[defenseRow]?.[ci]) === 1;
@@ -132,9 +137,10 @@ export class EditorPage {
             return `<td><input type="text" data-cell="${ri},${ci}" value="${escapeHtml(String(v))}"></td>`;
           })
           .join('');
-        const title = isTeam ? ' title="阵营：龙 / 鹰"' : isMove ? ' title="移动方向：左 / 右"' : '';
+        const title = isTeam ? translationAttrs('title', '阵营：龙 / 鹰', 'Faction: Dragon or Eagle')
+          : isMove ? translationAttrs('title', '移动方向：左 / 右', 'Movement direction: left or right') : '';
         const rowHead = isType || isPriority || isDeploymentTime || isAltitude || isStarLevel || isAirDefense ? escapeHtml(r) :
-          `<input class="name-input" data-row-name="${ri}" value="${escapeHtml(r)}"${title}><button class="editor-del-btn icon-label" type="button" data-del-row="${ri}" title="删除该属性" aria-label="${escapeHtml(`删除属性 ${r}`)}">${icon('close')}</button>`;
+          `<input class="name-input" data-row-name="${ri}" value="${escapeHtml(r)}" ${title}><button class="editor-del-btn icon-label" type="button" data-del-row="${ri}" ${translationAttrs('title', '删除该属性', 'Delete this stat')} ${translationAttrs('aria-label', `删除属性 ${r}`, `Delete stat ${r}`)}>${icon('close')}</button>`;
         return `<tr><th class="row-head" scope="row">${rowHead}</th>${cellsHtml}<td></td></tr>`;
       })
       .join('');
@@ -144,15 +150,15 @@ export class EditorPage {
           <table class="editor-table">
             <thead>
               <tr>
-                <th>属性 \\ 兵种</th>
+                <th>${localized('属性 / 兵种', 'Stats / Units')}</th>
                 ${head}
-                <th><button class="editor-add-btn icon-label" type="button" data-add-col="${t.columns.length}" aria-label="新增兵种列">${icon('plus')} <span>列</span></button></th>
+                <th><button class="editor-add-btn icon-label" type="button" data-add-col="${t.columns.length}" ${translationAttrs('aria-label', '新增兵种列', 'Add a unit column')}>${icon('plus')} ${localized('列', 'Column')}</button></th>
               </tr>
             </thead>
             <tbody>
               ${rowsHtml}
               <tr>
-                <th class="row-head"><button class="editor-add-btn icon-label" type="button" data-add-row aria-label="新增属性行">${icon('plus')} <span>行</span></button></th>
+                <th class="row-head"><button class="editor-add-btn icon-label" type="button" data-add-row ${translationAttrs('aria-label', '新增属性行', 'Add a stat row')}>${icon('plus')} ${localized('行', 'Row')}</button></th>
                 <td colspan="${t.columns.length + 1}"></td>
               </tr>
             </tbody>
@@ -218,8 +224,10 @@ export class EditorPage {
         const name = inp.value.trim();
         if (name) {
           this.table.columns[ci] = name;
-          inp.parentElement?.querySelector('[data-add-col]')?.setAttribute('aria-label', `在「${name}」前插入兵种`);
-          inp.parentElement?.querySelector('[data-del-col]')?.setAttribute('aria-label', `删除兵种 ${name}`);
+          const add = inp.parentElement?.querySelector('[data-add-col]');
+          const remove = inp.parentElement?.querySelector('[data-del-col]');
+          if (add) bindTranslation(add, 'aria-label', `在「${name}」前插入兵种`, `Insert a unit before ${name}`);
+          if (remove) bindTranslation(remove, 'aria-label', `删除兵种 ${name}`, `Delete unit ${name}`);
           const row = this.table.rows.findIndex((label) => label.trim() === STAR_LEVEL_ROW);
           const input = this.el.querySelector<HTMLInputElement>(`input[data-cell="${row},${ci}"]`);
           if (input) {
@@ -248,7 +256,7 @@ export class EditorPage {
     // 在指定列的位置新增兵种（默认阵营 0 = 龙方）。
     this.el.querySelectorAll<HTMLButtonElement>('[data-add-col]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const name = window.prompt('新兵种（棋子）名称：')?.trim();
+        const name = window.prompt(translate('新兵种名称', 'New unit name'))?.trim();
         if (!name) return;
         const ci = Number(btn.dataset.addCol);
         const stars = minimumUnitStars(resolvePieceDesign(name));
@@ -268,7 +276,7 @@ export class EditorPage {
     // + 行：增加棋子属性
     this.el.querySelectorAll<HTMLButtonElement>('[data-add-row]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const name = window.prompt('新属性名称：');
+        const name = window.prompt(translate('新属性名称', 'New stat name'));
         if (!name) return;
         this.table.rows.push(name);
         this.table.cells.push(new Array(this.table.columns.length).fill(0));
@@ -281,12 +289,12 @@ export class EditorPage {
     this.el.querySelectorAll<HTMLButtonElement>('[data-del-col]').forEach((btn) => {
       btn.addEventListener('click', () => {
         if (this.table.columns.length <= 1) {
-          window.alert('至少保留一个兵种');
+          window.alert(translate('至少保留一个兵种', 'Keep at least one unit'));
           return;
         }
         const ci = Number(btn.dataset.delCol);
         const name = this.table.columns[ci];
-        if (!window.confirm(`确定删除兵种「${name}」吗？`)) return;
+        if (!window.confirm(translate(`确定删除兵种「${name}」吗？`, `Delete the unit “${name}”?`))) return;
         this.table.columns.splice(ci, 1);
         for (const row of this.table.cells) row.splice(ci, 1);
         saveEditorTable(this.table);
@@ -298,12 +306,12 @@ export class EditorPage {
     this.el.querySelectorAll<HTMLButtonElement>('[data-del-row]').forEach((btn) => {
       btn.addEventListener('click', () => {
         if (this.table.rows.length <= 1) {
-          window.alert('至少保留一个属性');
+          window.alert(translate('至少保留一个属性', 'Keep at least one stat'));
           return;
         }
         const ri = Number(btn.dataset.delRow);
         const name = this.table.rows[ri];
-        if (!window.confirm(`确定删除属性「${name}」吗？`)) return;
+        if (!window.confirm(translate(`确定删除属性「${name}」吗？`, `Delete the stat “${name}”?`))) return;
         this.table.rows.splice(ri, 1);
         this.table.cells.splice(ri, 1);
         saveEditorTable(this.table);

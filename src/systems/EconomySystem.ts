@@ -1,6 +1,6 @@
 ﻿// ============ 经济系统（点数） ============
 
-import { ARENA_MAPS, BASE_PROGRESSION, ELIXIR, regenerateElixir } from '../config';
+import { ARENA_MAPS, BASE_PROGRESSION, ELIXIR, getBaseUpgradeCost, regenerateElixir } from '../config';
 import { EventBus } from '../core/EventBus';
 
 export interface ElixirState {
@@ -52,8 +52,8 @@ export class EconomySystem {
   }
 
   upgradeBase(): boolean {
-    const { maxLevel, upgradeCost } = BASE_PROGRESSION;
-    if (this.baseLevel >= maxLevel || !this.canSpend(upgradeCost)) return false;
+    const upgradeCost = getBaseUpgradeCost(this.baseLevel);
+    if (upgradeCost === undefined || !this.canSpend(upgradeCost)) return false;
     this.baseLevel++;
     return this.spend(upgradeCost);
   }

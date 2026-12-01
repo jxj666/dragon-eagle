@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TEAM_COLORS, Team } from '../config';
-import { PieceDesign, isAirDefenseInfantry, isAntiTankInfantry, isSniperInfantry, isStationaryAirDefenseDesign, pieceFamily, type StationaryAirDefenseDesign } from './PieceDesign';
+import { PieceDesign, detectionMultiplier, isAirDefenseInfantry, isAntiTankInfantry, isGroundAttackFighter, isSniperInfantry, isStationaryAirDefenseDesign, pieceFamily, type StationaryAirDefenseDesign } from './PieceDesign';
 import { INFANTRY_HIP_HEIGHT, INFANTRY_LEFT_LEG_NAME, INFANTRY_RIGHT_LEG_NAME, INFANTRY_UPPER_BODY_NAME } from './InfantryMotion';
 
 type Point = [number, number, number];
@@ -225,20 +225,27 @@ function infantryRifle(p: Parts, cloth: number, vest: number, eagle: boolean, sn
   p.sphere(skin, [0.051, 0.047, 0.056], [0.135, 0.54, 0.234]);
   p.sphere(skin, [0.052, 0.041, 0.06], [0.102, 0.544, 0.323]);
 
-  // The two infantry silhouettes use different grips, fore-ends and sights.
   p.box(steel, [0.073, 0.082, 0.29], [0.151, 0.586, 0.21]);
-  p.box(rubber, [0.081, 0.063, eagle ? 0.18 : 0.12], [0.151, 0.584, 0.05]);
+  p.box(eagle ? rubber : vest, [0.078, eagle ? 0.058 : 0.089, eagle ? 0.19 : 0.18], [0.151, 0.578, 0.04]);
   p.box(eagle ? steel : vest, [0.073, 0.063, 0.136], [0.151, 0.579, 0.355]);
-  p.box(rubber, [0.052, 0.109, 0.045], [0.151, 0.507, eagle ? 0.243 : 0.164], -0.18);
+  p.box(rubber, [0.046, 0.085, 0.041], [0.151, 0.526, eagle || sniper ? 0.142 : 0.266], 0.23);
+  p.box(rubber, [0.052, sniper ? 0.068 : 0.112, 0.057], [0.151, 0.514, eagle || sniper ? 0.253 : 0.121], -0.19);
   const muzzleZ = sniper ? (eagle ? 0.78 : 0.83) : (eagle ? 0.57 : 0.52);
   p.tube(steel, 0.020, [0.151, 0.585, 0.39], [0.151, 0.585, muzzleZ - 0.01]);
   p.tube(rubber, 0.029, [0.151, 0.585, muzzleZ - 0.042], [0.151, 0.585, muzzleZ]);
   p.box(rubber, [0.049, 0.034, 0.18], [0.151, 0.642, 0.212]);
   if (sniper) {
+    p.box(eagle ? 0xb29b73 : steel, [0.067, 0.059, 0.26], [0.151, 0.574, 0.367]);
+    p.box(steel, [0.057, 0.029, 0.04], [0.151, 0.662, 0.126]);
+    p.box(steel, [0.057, 0.029, 0.04], [0.151, 0.662, 0.285]);
     p.tube(steel, 0.032, [0.151, 0.681, 0.074], [0.151, 0.681, 0.354], 0.039);
     p.tube(glass, 0.030, [0.151, 0.681, 0.354], [0.151, 0.681, 0.361]);
+  } else if (eagle) {
+    p.box(glass, [0.047, 0.046, 0.09], [0.151, 0.663, 0.238]);
+    p.box(steel, [0.027, 0.074, 0.025], [0.151, 0.625, 0.407]);
   } else {
-    p.box(eagle ? glass : steel, [0.047, 0.046, eagle ? 0.09 : 0.051], [0.151, 0.663, 0.238]);
+    p.box(steel, [0.045, 0.021, 0.158], [0.151, 0.692, 0.233]);
+    for (const z of [0.174, 0.294]) p.box(steel, [0.033, 0.051, 0.025], [0.151, 0.667, z]);
   }
   return [0.151, 0.585, muzzleZ];
 }
@@ -256,12 +263,18 @@ function shoulderLauncher(p: Parts, cloth: number, vest: number, trim: number, e
   p.sphere(skin, [0.044, 0.045, 0.053], [0.16, 0.67, 0.33]);
 
   p.tube(vest, radius, [x, y, -0.30], [x, y, front]);
-  p.tube(trim, radius + 0.003, [x, y, 0.37], [x, y, 0.43]);
-  p.tube(rubber, radius + 0.018, [x, y, -0.32], [x, y, -0.24]);
-  p.tube(rubber, radius + 0.023, [x, y, front - 0.06], [x, y, front + 0.01]);
+  p.tube(trim, radius + 0.005, [x, y, 0.37], [x, y, 0.41]);
+  p.tube(rubber, radius + (airDefense ? 0.01 : 0.032), [x, y, -0.32], [x, y, -0.24]);
+  p.tube(rubber, radius + (airDefense ? 0.012 : 0.035), [x, y, front - 0.065], [x, y, front + 0.01]);
   p.tube(steel, radius - 0.011, [x, y, front + 0.01], [x, y, front + 0.012]);
-  p.box(steel, [0.13, 0.108, 0.20], [x - 0.025, 0.697, 0.26]);
-  p.box(trim, [0.027, 0.077, 0.105], [x + 0.053, 0.701, 0.219]);
+  if (airDefense) {
+    p.box(steel, [0.072, 0.105, 0.144], [x - 0.011, 0.693, 0.22]);
+    p.box(trim, [0.051, 0.061, 0.148], [x - 0.062, 0.775, 0.317]);
+  } else {
+    p.box(steel, [eagle ? 0.166 : 0.13, 0.119, 0.21], [x - 0.027, 0.697, 0.245]);
+    p.box(glass, [0.061, 0.057, 0.017], [x - 0.069, 0.718, 0.357]);
+    p.box(trim, [0.027, 0.077, 0.105], [x + 0.053, 0.701, 0.219]);
+  }
   return [x, y, front + 0.016];
 }
 
@@ -348,6 +361,7 @@ function tank(accent: number, abrams: boolean): THREE.Group {
       p.box(trim, [0.029, 0.025, 0.106], [x, 0.777, -0.677]);
     }
     for (const side of [-1, 1]) {
+      p.add(hull, new THREE.BoxGeometry(0.27, 0.132, 0.115).rotateX(-0.82).rotateY(-side * 0.24), [side * 0.225, 0.688, 0.314]);
       p.box(panel, [0.063, 0.064, 0.31], [side * 0.35, 0.732, -0.49]);
       p.box(trim, [0.035, 0.021, 0.27], [side * 0.389, 0.759, -0.49]);
       p.box(steel, [0.018, 0.022, 0.24], [side * 0.372, 0.704, -0.532]);
@@ -359,10 +373,11 @@ function tank(accent: number, abrams: boolean): THREE.Group {
   } else {
     p.armor(panel, [0.65, -0.40, 0.36], [0.77, -0.42, 0.43], 0.52, 0.64);
     p.armor(hull, [0.76, -0.42, 0.43], [0.59, -0.36, 0.23], 0.63, 0.79);
-    for (const x of [-0.29, -0.19, 0.19, 0.29]) {
-      p.box(trim, [0.088, 0.065, 0.128], [x, 0.709, 0.325], -0.47);
-    }
     for (const side of [-1, 1]) {
+      for (const offset of [0.173, 0.256, 0.333]) {
+        p.add(trim, new THREE.BoxGeometry(0.081, 0.054, 0.167).rotateX(-0.57).rotateY(side * 0.35),
+          [side * offset, 0.702, 0.381 - offset * 0.20]);
+      }
       p.box(panel, [0.100, 0.053, 0.21], [side * 0.322, 0.776, -0.027]);
       p.box(trim, [0.060, 0.021, 0.155], [side * 0.343, 0.807, -0.026]);
       for (const z of [-0.13, -0.07, -0.01]) {
@@ -370,6 +385,15 @@ function tank(accent: number, abrams: boolean): THREE.Group {
       }
     }
     p.box(panel, [0.43, 0.08, 0.116], [0, 0.65, -0.455]);
+  }
+  for (const side of [-1, 1]) {
+    const x = side * 0.365;
+    p.box(panel, [0.111, 0.07, 0.078], [x, 0.416, 0.692], -0.39);
+    p.box(lamps, [0.073, 0.032, 0.015], [x, 0.411, 0.736], -0.39);
+    if (abrams) {
+      p.box(hull, [0.035, 0.10, 0.34], [side * 0.447, 0.255, 0.496]);
+      p.box(hull, [0.035, 0.10, 0.34], [side * 0.447, 0.255, 0.144]);
+    }
   }
 
   hatch(p, -0.185, 0.79, -0.12, trim, 0.098);
@@ -734,7 +758,10 @@ function artillery(accent: number, eagle: boolean): THREE.Group {
   gunParts.tube(steel, 0.077, [0, 0, 0], [0, 0, 0.32], 0.052);
   gunParts.tube(hull, 0.048, [0, 0, 0.31], [0, 0, 1.24], 0.035);
   gunParts.tube(trim, 0.061, [0, 0, 0.57], [0, 0, 0.69], 0.054);
-  gunParts.box(steel, [0.145, 0.102, 0.15], [0, 0, 1.24]);
+  gunParts.box(steel, [eagle ? 0.145 : 0.112, 0.102, 0.15], [0, 0, 1.24]);
+  for (const side of [-1, 1]) {
+    gunParts.box(rubber, [0.009, 0.046, 0.040], [side * (eagle ? 0.073 : 0.056), 0, 1.247]);
+  }
   gunParts.tube(rubber, 0.032, [0, 0, 1.309], [0, 0, 1.32]);
   return mountArtilleryBarrel(p, gunParts, [0, 0.74, 0.28], 1.32);
 }
@@ -875,12 +902,16 @@ function towedArtillery(accent: number): THREE.Group {
     body.box(steel, [0.080, 0.064, 0.16], [side * 0.171, 0.335, -0.742]);
     body.tube(paint, 0.037, [side * 0.14, 0.27, -0.73], [side * 0.26, 0.10, -1.11]);
     body.box(steel, [0.13, 0.049, 0.16], [side * 0.25, 0.086, -1.09]);
+    body.tube(paint, 0.031, [side * 0.18, 0.32, -0.64], [side * 0.23, 0.116, -0.44]);
+    body.box(steel, [0.11, 0.037, 0.112], [side * 0.23, 0.098, -0.43]);
   }
   body.box(accent, [0.16, 0.025, 0.09], [0, 0.371, -0.79]);
   const barrel = new Parts();
   barrel.box(steel, [0.19, 0.13, 0.25], [0, 0, -0.055]);
   barrel.tube(paint, 0.055, [0, 0, 0.03], [0, 0, 0.68], 0.029);
-  barrel.tube(steel, 0.040, [0, 0, 0.65], [0, 0, 0.73]);
+  barrel.box(steel, [0.103, 0.075, 0.085], [0, 0, 0.688]);
+  for (const side of [-1, 1]) barrel.box(rubber, [0.008, 0.037, 0.044], [side * 0.052, 0, 0.688]);
+  barrel.tube(rubber, 0.020, [0, 0, 0.729], [0, 0, 0.732]);
   return mountArtilleryBarrel(body, barrel, [0, 0.43, -0.68], 0.73);
 }
 
@@ -893,41 +924,371 @@ function fighterPanel(shape: THREE.Shape, depth: number): THREE.BufferGeometry {
 
 function wingPanel(parts: Parts, color: number, height: number, points: [number, number][]): void {
   const shape = new THREE.Shape(points.map(([x, z]) => new THREE.Vector2(x, -z)));
-  parts.add(color, fighterPanel(shape, 0.045).rotateX(-Math.PI / 2), [0, height, 0]);
+  const panel = fighterPanel(shape, 0.045);
+  const tip = Math.max(...points.map(([x]) => Math.abs(x)));
+  const position = panel.getAttribute('position');
+  for (let vertex = 0; vertex < position.count; vertex++) {
+    const taper = 1 - 0.72 * Math.abs(position.getX(vertex)) / tip;
+    position.setZ(vertex, (position.getZ(vertex) - 0.0225) * taper);
+  }
+  panel.computeVertexNormals();
+  parts.add(color, panel.rotateX(-Math.PI / 2), [0, height + 0.0225, 0]);
 }
 
-function fighter(accent: number, eagle: boolean): THREE.Group {
+type AirframeSection = [z: number, halfWidth: number, bottom: number, top: number];
+
+/** Loft a low-poly exterior from nose-to-tail silhouettes in model coordinates. */
+function fuselage(parts: Parts, color: number, sections: AirframeSection[], angular = false, offset = 0): void {
+  const ring = angular
+    ? [[0.64, 1], [1, 0.53], [0.76, 0], [-0.76, 0], [-1, 0.53], [-0.64, 1]]
+    : Array.from({ length: 16 }, (_, index) => {
+      const angle = (index + 0.5) * Math.PI / 8;
+      return [Math.sin(angle), (Math.cos(angle) + 1) / 2];
+    });
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  for (const [index, [z, width, bottom, top]] of sections.entries()) {
+    for (const [vertex, [x, y]] of ring.entries()) {
+      positions.push(x * width, THREE.MathUtils.lerp(bottom, top, y), z);
+      uvs.push(vertex / ring.length, index / (sections.length - 1));
+    }
+    if (index === 0) continue;
+    for (let vertex = 0; vertex < ring.length; vertex++) {
+      const current = index * ring.length + vertex;
+      const next = index * ring.length + (vertex + 1) % ring.length;
+      indices.push(current - ring.length, next, current, current - ring.length, next - ring.length, next);
+    }
+  }
+  const last = (sections.length - 1) * ring.length;
+  for (let vertex = 1; vertex < ring.length - 1; vertex++) {
+    indices.push(0, vertex + 1, vertex, last, last + vertex, last + vertex + 1);
+  }
+  const shell = new THREE.BufferGeometry();
+  shell.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  shell.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  shell.setIndex(indices);
+  shell.computeVertexNormals();
+  if (!angular) {
+    parts.add(color, shell, [offset, 0, 0]);
+    return;
+  }
+  const faceted = shell.toNonIndexed();
+  shell.dispose();
+  faceted.computeVertexNormals();
+  parts.add(color, mergeVertices(faceted), [offset, 0, 0]);
+  faceted.dispose();
+}
+
+function airframeIntake(parts: Parts, color: number, x: number, z: number, width: number, height: number): void {
+  const y = 0.21;
+  const housing = new THREE.BoxGeometry(width, height, 0.38).rotateY(-Math.sign(x) * 0.08);
+  parts.add(color, housing, [x, y, z - 0.17]);
+  parts.box(rubber, [width * 0.78, height * 0.72, 0.014], [x, y, z + 0.024]);
+}
+
+function jetNozzle(parts: Parts, x: number, z: number, radius: number, flat = false): void {
+  if (flat) {
+    parts.box(steel, [radius * 2.12, radius * 0.94, 0.22], [x, 0.25, z + 0.075]);
+    parts.box(rubber, [radius * 1.81, radius * 0.52, 0.014], [x, 0.25, z - 0.043]);
+  } else {
+    parts.tube(steel, radius * 0.81, [x, 0.255, z - 0.07], [x, 0.255, z + 0.12], radius);
+    parts.tube(rubber, radius * 0.62, [x, 0.255, z - 0.077], [x, 0.255, z - 0.066]);
+    parts.tube(steel, radius * 0.85, [x, 0.255, z - 0.041], [x, 0.255, z - 0.029]);
+  }
+}
+
+function sweptFin(parts: Parts, color: number, x: number, y: number, cant: number, points: [number, number][]): void {
+  const shape = new THREE.Shape(points.map(([height, z]) => new THREE.Vector2(height, z)));
+  const fin = fighterPanel(shape, 0.034).rotateZ(Math.PI / 2).rotateY(Math.PI / 2).translate(-0.017, 0, 0);
+  parts.add(color, fin.rotateZ(-Math.sign(x) * cant), [x, y, 0]);
+}
+
+function stealthCockpit(parts: Parts, f22: boolean): void {
+  const canopy: AirframeSection[] = f22
+    ? [[0.80, 0.035, 0.352, 0.390], [0.65, 0.097, 0.367, 0.499], [0.49, 0.112, 0.389, 0.539], [0.31, 0.096, 0.410, 0.510], [0.15, 0.040, 0.408, 0.453]]
+    : [[0.79, 0.035, 0.363, 0.405], [0.66, 0.092, 0.374, 0.516], [0.53, 0.109, 0.388, 0.549], [0.37, 0.104, 0.423, 0.531], [0.22, 0.040, 0.451, 0.483]];
+  fuselage(parts, 0x434f56, canopy);
+}
+
+function intakeFace(parts: Parts, color: number, side: number, z: number, x: number, bump: boolean): void {
+  const face = bump
+    ? [[x - 0.061, 0.215], [x + 0.043, 0.184], [x + 0.075, 0.281], [x - 0.045, 0.319]]
+    : [[x - 0.077, 0.171], [x + 0.061, 0.188], [x + 0.083, 0.287], [x - 0.071, 0.303]];
+  const outline = new THREE.Shape(face.map(([u, y]) => new THREE.Vector2(u * side, y)));
+  const surround = fighterPanel(outline, 0.038);
+  const opening = surround.clone().translate(-x * side, -0.248, 0).scale(0.77, 0.76, 0.12).translate(x * side, 0.248, 0);
+  parts.add(color, surround, [0, 0, z]);
+  parts.add(rubber, opening, [0, 0, z + 0.039]);
+}
+
+function f22Fighter(accent: number): THREE.Group {
+  const parts = new Parts();
+  const hull = 0x85929a;
+  const edge = 0x939da0;
+  const aft = 0x707e87;
+  fuselage(parts, hull, [
+    [1.15, 0.009, 0.287, 0.303], [0.91, 0.103, 0.221, 0.350], [0.66, 0.187, 0.175, 0.403],
+    [0.38, 0.277, 0.141, 0.433], [0.07, 0.330, 0.129, 0.435], [-0.39, 0.323, 0.138, 0.409],
+    [-0.74, 0.281, 0.161, 0.367], [-0.98, 0.241, 0.200, 0.307],
+  ], true);
+  stealthCockpit(parts, true);
+  for (const side of [-1, 1]) {
+    fuselage(parts, hull, [[0.37, 0.087, 0.154, 0.322], [0.18, 0.111, 0.127, 0.369],
+      [-0.38, 0.133, 0.136, 0.389], [-0.81, 0.117, 0.156, 0.362], [-1.035, 0.106, 0.186, 0.323]], true, side * 0.144);
+    intakeFace(parts, aft, side, 0.365, 0.233, false);
+    wingPanel(parts, hull, 0.251, [[side * 0.234, 0.31], [side * 0.815, -0.184], [side * 0.794, -0.314],
+      [side * 0.361, -0.584], [side * 0.247, -0.542]]);
+    wingPanel(parts, edge, 0.258, [[side * 0.442, -0.444], [side * 0.794, -0.314],
+      [side * 0.753, -0.347], [side * 0.432, -0.525]]);
+    wingPanel(parts, hull, 0.236, [[side * 0.207, -0.554], [side * 0.535, -0.841], [side * 0.499, -1.007],
+      [side * 0.237, -1.086], [side * 0.188, -0.951]]);
+    sweptFin(parts, aft, side * 0.238, 0.322, 0.29, [[0, -0.543], [0.277, -0.753], [0.288, -0.889], [0, -1.016]]);
+    jetNozzle(parts, side * 0.122, -1.035, 0.103, true);
+    parts.box(accent, [0.081, 0.007, 0.066], [side * 0.586, 0.286, -0.255]);
+  }
+  return parts.build([0.23, 0.145, 0.08]);
+}
+
+function f35Fighter(accent: number): THREE.Group {
+  const parts = new Parts();
+  const hull = 0x748089;
+  const leadingEdge = 0x899397;
+  const trim = 0x626e78;
+  fuselage(parts, hull, [
+    [1.054, 0.012, 0.262, 0.282], [0.87, 0.088, 0.208, 0.352], [0.65, 0.163, 0.155, 0.402],
+    [0.38, 0.256, 0.103, 0.461], [0.08, 0.302, 0.095, 0.483], [-0.28, 0.299, 0.105, 0.449],
+    [-0.59, 0.260, 0.115, 0.413], [-0.83, 0.203, 0.144, 0.382], [-0.965, 0.133, 0.134, 0.369],
+  ]);
+  stealthCockpit(parts, false);
+  for (const side of [-1, 1]) {
+    fuselage(parts, hull, [[0.41, 0.065, 0.169, 0.331], [0.30, 0.100, 0.129, 0.374],
+      [0.04, 0.112, 0.098, 0.390], [-0.43, 0.096, 0.113, 0.347], [-0.68, 0.047, 0.165, 0.300]], false, side * 0.184);
+    intakeFace(parts, trim, side, 0.384, 0.204, true);
+    parts.sphere(hull, [0.044, 0.065, 0.131], [side * 0.168, 0.252, 0.445]);
+    wingPanel(parts, hull, 0.237, [[side * 0.228, 0.189], [side * 0.732, -0.184], [side * 0.717, -0.305],
+      [side * 0.350, -0.471], [side * 0.239, -0.405]]);
+    wingPanel(parts, leadingEdge, 0.246, [[side * 0.269, 0.151], [side * 0.732, -0.184],
+      [side * 0.727, -0.222], [side * 0.301, 0.094]]);
+    wingPanel(parts, hull, 0.225, [[side * 0.153, -0.531], [side * 0.459, -0.748], [side * 0.439, -0.871],
+      [side * 0.212, -0.946], [side * 0.136, -0.881]]);
+    sweptFin(parts, trim, side * 0.176, 0.300, 0.42, [[0, -0.447], [0.269, -0.663], [0.273, -0.765], [0, -0.901]]);
+    parts.box(accent, [0.072, 0.007, 0.059], [side * 0.528, 0.274, -0.225]);
+  }
+  jetNozzle(parts, 0, -0.979, 0.126);
+  return parts.build([0.23, 0.145, 0.08]);
+}
+
+function flyingLeopard(accent: number): THREE.Group {
+  const parts = new Parts();
+  const hull = 0x9b9e91;
+  const trim = 0x717e7b;
+  fuselage(parts, hull, [
+    [1.24, 0.015, 0.251, 0.270], [0.96, 0.112, 0.185, 0.354], [0.64, 0.168, 0.146, 0.448],
+    [0.28, 0.218, 0.106, 0.461], [-0.31, 0.241, 0.111, 0.450], [-0.82, 0.216, 0.147, 0.385], [-1.06, 0.184, 0.144, 0.356],
+  ]);
+  parts.sphere(glass, [0.105, 0.097, 0.32], [0, 0.438, 0.43]);
+  parts.add(trim, new THREE.TorusGeometry(1, 0.046, 6, 20).scale(0.105, 0.097, 0.1), [0, 0.438, 0.45]);
+  for (const side of [-1, 1]) {
+    airframeIntake(parts, trim, side * 0.194, 0.52, 0.127, 0.135);
+    wingPanel(parts, hull, 0.274, [[side * 0.17, 0.27], [side * 0.855, -0.236], [side * 0.833, -0.402], [side * 0.20, -0.552]]);
+    wingPanel(parts, trim, 0.254, [[side * 0.159, -0.61], [side * 0.46, -0.873], [side * 0.423, -1.014], [side * 0.154, -0.989]]);
+    parts.box(accent, [0.107, 0.013, 0.075], [side * 0.586, 0.315, -0.276]);
+    jetNozzle(parts, side * 0.104, -1.052, 0.096);
+  }
+  sweptFin(parts, trim, 0, 0.385, 0, [[0, -0.34], [0.383, -0.69], [0.348, -0.856], [0, -1.04]]);
+  return parts.build([0.18, 0.149, 0.23]);
+}
+
+function nighthawk(accent: number): THREE.Group {
+  const parts = new Parts();
+  const hull = 0x454b4e;
+  const panel = 0x535b5d;
+  const trim = 0x303739;
+  fuselage(parts, hull, [
+    [1.08, 0.017, 0.239, 0.247], [0.72, 0.166, 0.183, 0.318], [0.37, 0.263, 0.141, 0.405],
+    [-0.04, 0.365, 0.121, 0.429], [-0.39, 0.364, 0.143, 0.344], [-0.69, 0.249, 0.151, 0.253], [-0.93, 0.148, 0.166, 0.235],
+  ], true);
+  fuselage(parts, 0x41565e, [[0.70, 0.026, 0.278, 0.345], [0.51, 0.085, 0.307, 0.446],
+    [0.32, 0.094, 0.355, 0.458], [0.22, 0.070, 0.364, 0.410]], true);
+  for (const side of [-1, 1]) {
+    wingPanel(parts, hull, 0.195, [[side * 0.052, 0.96], [side * 0.89, -0.425], [side * 0.87, -0.50],
+      [side * 0.50, -0.502], [side * 0.29, -0.792], [side * 0.15, -0.93], [side * 0.052, -0.72]]);
+    wingPanel(parts, panel, 0.205, [[side * 0.13, 0.62], [side * 0.508, -0.09], [side * 0.45, -0.365], [side * 0.21, -0.54]]);
+    sweptFin(parts, trim, side * 0.153, 0.236, 0.58, [[0, -0.456], [0.278, -0.703], [0.255, -0.800], [0, -0.922]]);
+    parts.box(trim, [0.137, 0.027, 0.036], [side * 0.09, 0.207, -0.900]);
+    parts.box(accent, [0.079, 0.009, 0.055], [side * 0.570, 0.233, -0.359]);
+  }
+  return parts.build([0, 0.138, 0.12]);
+}
+
+function fighter(accent: number, eagle: boolean, groundAttack: boolean): THREE.Group {
   const parts = new Parts();
   const hull = eagle ? 0x879196 : 0x969c91;
   const trim = eagle ? 0x646f77 : 0x697b73;
   const fin = eagle ? 0x76818b : 0x829188;
-  parts.tube(hull, 0.205, [0, 0.29, -0.84], [0, 0.29, 0.58], 0.15);
-  parts.tube(trim, 0.15, [0, 0.29, 0.58], [0, 0.27, 1.19], 0.025);
-  parts.tube(steel, 0.157, [0, 0.29, -0.99], [0, 0.29, -0.82], 0.195);
-  parts.tube(rubber, 0.102, [0, 0.29, -1.01], [0, 0.29, -0.98]);
-  parts.sphere(glass, [0.128, 0.12, eagle ? 0.35 : 0.26], [0, 0.43, 0.27]);
-  parts.sphere(glassHighlight, [0.024, 0.023, 0.15], [-0.045, 0.534, 0.29]);
-  parts.box(trim, [0.23, 0.13, 0.39], [0, 0.13, 0.22]);
+  fuselage(parts, hull, [
+    [1.19, 0.015, 0.27, 0.28], [0.85, 0.095, 0.19, 0.35],
+    [0.48, 0.152, 0.13, 0.43], [0.12, eagle ? 0.195 : 0.207, 0.115, 0.46],
+    [-0.43, 0.22, 0.105, 0.46], [-0.85, 0.175, 0.115, 0.415],
+  ], !eagle);
+  parts.armor(trim, [0.27, -0.15, 0.33], [0.235, -0.22, 0.43], 0.095, 0.235);
+  parts.box(rubber, [eagle ? 0.187 : 0.214, 0.065, 0.014], [0, 0.142, 0.395]);
+  jetNozzle(parts, 0, -0.94, eagle ? 0.156 : 0.169);
+  parts.sphere(glass, [eagle ? 0.126 : 0.105, 0.092, eagle ? 0.31 : 0.255], [0, 0.425, 0.33]);
+  parts.sphere(glassHighlight, [0.016, 0.014, 0.137], [-0.039, 0.509, 0.355]);
 
   for (const side of [-1, 1]) {
     wingPanel(parts, hull, 0.24, eagle
       ? [[side * 0.13, 0.30], [side * 0.91, -0.26], [side * 0.89, -0.57], [side * 0.14, -0.49]]
       : [[side * 0.12, 0.19], [side * 0.94, -0.55], [side * 0.84, -0.67], [side * 0.12, -0.68]]);
     if (eagle) {
+      wingPanel(parts, fin, 0.267, [[side * 0.14, 0.51], [side * 0.36, 0.24], [side * 0.38, -0.24], [side * 0.16, -0.45]]);
       wingPanel(parts, fin, 0.29, [[side * 0.13, -0.61], [side * 0.48, -0.82], [side * 0.45, -1.08], [side * 0.13, -0.98]]);
     } else {
       wingPanel(parts, fin, 0.32, [[side * 0.12, 0.65], [side * 0.46, 0.43], [side * 0.38, 0.27], [side * 0.11, 0.37]]);
     }
     const wingMarkZ = eagle ? -0.37 : -0.56;
     parts.box(accent, [0.15, 0.016, 0.10], [side * 0.58, 0.286, wingMarkZ]);
-    parts.tube(0xd7d9ce, 0.038, [side * 0.64, 0.195, -0.68], [side * 0.64, 0.195, -0.27], 0.018);
+    if (groundAttack) {
+      const x = side * 0.47;
+      parts.box(trim, [0.07, 0.09, 0.25], [x, 0.195, -0.41]);
+      parts.tube(0x635e40, 0.072, [x, 0.115, -0.72], [x, 0.115, -0.32]);
+      parts.tube(0xb2a375, 0.072, [x, 0.115, -0.32], [x, 0.115, -0.22], 0.022);
+      parts.tube(0xcaae58, 0.074, [x, 0.115, -0.39], [x, 0.115, -0.35]);
+    } else {
+      parts.tube(0xd7d9ce, 0.038, [side * 0.64, 0.195, -0.68], [side * 0.64, 0.195, -0.27], 0.018);
+    }
   }
   const tail = new THREE.Shape([
     new THREE.Vector2(0.38, -0.37), new THREE.Vector2(0.79, -0.75),
     new THREE.Vector2(0.77, -0.93), new THREE.Vector2(0.37, -0.94),
   ]);
   parts.add(fin, fighterPanel(tail, 0.065).rotateZ(Math.PI / 2).rotateY(Math.PI / 2), [-0.0325, 0, 0]);
-  return parts.build([0.64, 0.195, -0.27]);
+  return parts.build(groundAttack ? [0.47, 0.115, -0.22] : [0.64, 0.195, -0.27]);
+}
+
+interface FighterAirframe {
+  color: number;
+  length: number;
+  body: number;
+  wing: [number, number][];
+  finSpacing: number;
+  engineSpacing: number;
+  intake: 'side' | 'underside' | 'nose';
+  tailHeight: number;
+  wideEngineDeck?: boolean;
+  canards?: boolean;
+}
+
+const fighterAirframes: Partial<Record<PieceDesign, FighterAirframe>> = {
+  j20: { color: 0x667378, length: 1.27, body: 0.28, wing: [[0.19, 0.31], [1.05, -0.57], [0.97, -0.77], [0.22, -0.72]], finSpacing: 0.34, engineSpacing: 0.16, intake: 'side', tailHeight: 0.68, canards: true },
+  j35: { color: 0xa1a9a5, length: 1.08, body: 0.255, wing: [[0.17, 0.25], [0.98, -0.17], [0.86, -0.42], [0.31, -0.67], [0.17, -0.58]], finSpacing: 0.32, engineSpacing: 0.135, intake: 'side', tailHeight: 0.72 },
+  f15: { color: 0xa0a8aa, length: 1.12, body: 0.29, wing: [[0.21, 0.36], [1.13, -0.22], [1.10, -0.49], [0.23, -0.64]], finSpacing: 0.35, engineSpacing: 0.21, intake: 'side', tailHeight: 0.88 },
+  j11: { color: 0x8d9d9c, length: 1.18, body: 0.245, wing: [[0.20, 0.22], [1.18, -0.40], [1.11, -0.63], [0.25, -0.91]], finSpacing: 0.35, engineSpacing: 0.24, intake: 'underside', tailHeight: 0.77 },
+  f14: { color: 0xb4b8b4, length: 1.16, body: 0.25, wing: [[0.29, 0.29], [1.27, -0.30], [1.23, -0.53], [0.86, -0.57], [0.32, -0.70]], finSpacing: 0.39, engineSpacing: 0.28, intake: 'side', tailHeight: 0.78, wideEngineDeck: true },
+  j8: { color: 0xadbbb2, length: 1.23, body: 0.17, wing: [[0.13, 0.16], [0.90, -0.66], [0.79, -0.74], [0.13, -0.68]], finSpacing: 0, engineSpacing: 0.10, intake: 'side', tailHeight: 0.79 },
+  j7: { color: 0xb1b8ae, length: 0.97, body: 0.155, wing: [[0.13, 0.19], [0.77, -0.54], [0.68, -0.58], [0.13, -0.57]], finSpacing: 0, engineSpacing: 0, intake: 'nose', tailHeight: 0.83 },
+};
+
+function rosterFighter(accent: number, frame: FighterAirframe, stealth: boolean): THREE.Group {
+  const parts = new Parts();
+  const { color, length, body, wing, finSpacing, engineSpacing, canards, intake, tailHeight, wideEngineDeck } = frame;
+  const trim = new THREE.Color(color).multiplyScalar(0.72).getHex();
+  const rear = -length * 0.86;
+  const front = length * 0.58;
+  const noseIntake = intake === 'nose';
+  const noseWidth = noseIntake ? body * 0.69 : 0.012;
+  const shoulder = stealth ? 1 : 0.81;
+  const deck = body > 0.26 ? 0.445 : 0.409;
+  fuselage(parts, color, [
+    [length, noseWidth, noseIntake ? 0.151 : 0.28, noseIntake ? 0.371 : 0.289],
+    [front, body * 0.62, 0.158, 0.382], [length * 0.30, body * shoulder, 0.112, deck],
+    [-0.18, body, 0.096, deck], [rear + 0.28, body * (wideEngineDeck ? 0.66 : 0.93), 0.127, deck - 0.018],
+    [rear, body * (engineSpacing ? 0.73 : 0.83), 0.159, 0.369],
+  ], stealth || wideEngineDeck);
+  parts.sphere(glass, [body * (stealth ? 0.37 : 0.59), 0.095, wideEngineDeck ? 0.335 : 0.265], [0, deck - 0.017, front - 0.225]);
+  parts.sphere(glassHighlight, [0.015, 0.012, 0.126], [-0.038, deck + 0.073, front - 0.207]);
+  if (wideEngineDeck) {
+    parts.add(color, new THREE.TorusGeometry(1, 0.055, 6, 20).scale(0.145, 0.091, 0.11), [0, deck - 0.017, front - 0.225]);
+  }
+  if (noseIntake) {
+    parts.tube(steel, body * 0.70, [0, 0.26, length - 0.018], [0, 0.26, length + 0.015]);
+    parts.tube(rubber, body * 0.58, [0, 0.26, length + 0.012], [0, 0.26, length + 0.020]);
+    parts.tube(trim, body * 0.35, [0, 0.26, length + 0.020], [0, 0.26, length + 0.077], 0.012);
+  }
+
+  for (const side of [-1, 1]) {
+    wingPanel(parts, color, 0.24, wing.map(([x, z]) => [x * side, z]));
+    if (finSpacing > 0) {
+      const root = wideEngineDeck ? 0.62 : body + 0.19;
+      wingPanel(parts, color, 0.279, [[side * body * 0.47, front], [side * root, wideEngineDeck ? -0.08 : 0.055],
+        [side * root * 0.94, -0.42], [side * body * 0.89, rear + 0.15]]);
+    }
+    if (!noseIntake) {
+      const intakeX = (wideEngineDeck ? 0.30 : body * (intake === 'underside' ? 0.83 : 0.92)) * side;
+      airframeIntake(parts, trim, intakeX, wideEngineDeck ? 0.28 : 0.36, body * 0.71, stealth ? 0.108 : 0.155);
+    }
+    wingPanel(parts, trim, 0.29, [[side * 0.12, rear + 0.34], [side * 0.57, rear + 0.08], [side * 0.47, rear - 0.17], [side * 0.14, rear - 0.10]]);
+    if (canards) wingPanel(parts, trim, 0.30, [[side * 0.13, 0.72], [side * 0.51, 0.47], [side * 0.38, 0.36], [side * 0.14, 0.44]]);
+    const [tipX, tipZ] = wing[1];
+    parts.box(accent, [0.13, 0.013, 0.073], [side * tipX * 0.67, 0.277, tipZ - (finSpacing ? 0.086 : -0.050)]);
+    if (!stealth) parts.tube(0xd7d9ce, 0.035, [side * 0.56, 0.207, -0.72], [side * 0.56, 0.207, -0.35], 0.014);
+  }
+
+  for (const x of engineSpacing ? [-engineSpacing, engineSpacing] : [0]) {
+    const radius = body * (engineSpacing ? 0.56 : 0.69);
+    if (x !== 0) {
+      fuselage(parts, color, [[rear + 0.81, radius * 0.64, 0.13, 0.32], [rear + 0.48, radius, 0.11, deck - 0.012], [rear + 0.03, radius, 0.124, 0.376]], stealth || wideEngineDeck, x);
+    }
+    jetNozzle(parts, x, rear - 0.065, radius);
+  }
+  const tail = new THREE.Shape([
+    new THREE.Vector2(0.28, rear + 0.47), new THREE.Vector2(tailHeight, rear + 0.065),
+    new THREE.Vector2(tailHeight - 0.028, rear - 0.137), new THREE.Vector2(0.28, rear - 0.15),
+  ]);
+  for (const x of finSpacing ? [-finSpacing, finSpacing] : [0]) {
+    const fin = fighterPanel(tail, 0.048).rotateZ(Math.PI / 2).rotateY(Math.PI / 2);
+    if (stealth) fin.rotateZ(-Math.sign(x) * 0.24);
+    parts.add(trim, fin, [x - 0.024, 0, 0]);
+  }
+  return parts.build(stealth ? [0.23, 0.145, 0.08] : [0.56, 0.178, -0.35]);
+}
+
+function reconnaissanceAircraft(accent: number, highAltitude: boolean): THREE.Group {
+  const parts = new Parts();
+  const hull = highAltitude ? 0x48515a : 0xb5b9b0;
+  const trim = highAltitude ? 0x303943 : 0x7e8b87;
+  const length = highAltitude ? 0.94 : 1.02;
+  fuselage(parts, hull, [[1.32, 0.018, 0.268, 0.282], [0.80, 0.131, 0.164, 0.388],
+    [0.40, highAltitude ? 0.177 : 0.156, 0.112, 0.433], [-0.19, 0.171, 0.109, 0.444],
+    [-0.65, 0.138, 0.14, 0.40], [-length, 0.104, 0.204, 0.355]]);
+  parts.sphere(glass, [0.088, 0.078, highAltitude ? 0.187 : 0.24], [0, 0.412, 0.49]);
+  parts.sphere(trim, [0.115, 0.073, 0.19], [0, 0.12, 0.40]);
+
+  for (const side of [-1, 1]) {
+    wingPanel(parts, hull, 0.26, highAltitude
+      ? [[side * 0.12, 0.29], [side * 1.54, 0.10], [side * 1.54, -0.07], [side * 0.12, -0.33]]
+      : [[side * 0.11, 0.38], [side * 0.91, -0.61], [side * 0.82, -0.76], [side * 0.13, -0.64]]);
+    wingPanel(parts, trim, 0.31, [[side * 0.08, -0.72], [side * 0.47, -0.94], [side * 0.39, -1.10], [side * 0.08, -1.02]]);
+    parts.box(accent, [0.13, 0.014, 0.095], [side * (highAltitude ? 1.06 : 0.59), 0.297, highAltitude ? 0.018 : -0.46]);
+    if (highAltitude) {
+      parts.sphere(hull, [0.080, 0.068, 0.237], [side * 0.156, 0.294, 0.03]);
+      parts.tube(rubber, 0.050, [side * 0.178, 0.30, 0.216], [side * 0.178, 0.30, 0.224]);
+      parts.sphere(trim, [0.041, 0.051, 0.16], [side * 0.80, 0.251, -0.065]);
+    } else {
+      airframeIntake(parts, trim, side * 0.147, 0.44, 0.114, 0.124);
+      jetNozzle(parts, side * 0.092, -1.055, 0.080);
+    }
+  }
+
+  if (highAltitude) parts.tube(trim, 0.084, [0, 0.28, -1.08], [0, 0.28, -0.89]);
+  const fin = new THREE.Shape([
+    new THREE.Vector2(0.37, -0.58), new THREE.Vector2(0.78, -0.84),
+    new THREE.Vector2(0.74, -0.95), new THREE.Vector2(0.37, -1.03),
+  ]);
+  parts.add(trim, fighterPanel(fin, 0.046).rotateZ(Math.PI / 2).rotateY(Math.PI / 2), [-0.023, 0, 0]);
+  return parts.build();
 }
 
 const helicopterProfiles = {
@@ -1130,6 +1491,15 @@ function helicopter(design: keyof typeof helicopterProfiles, accent: number): TH
   const rotorY = roof + 0.167;
   p.tube(steel, 0.05, [0, roof - 0.04, -0.106], [0, rotorY, -0.106]);
   const muzzleZ = front + 0.042;
+  if (design === 'apache') {
+    p.sphere(hull, [0.153, 0.071, 0.166], [0, 0.371, front - 0.07]);
+    p.sphere(steel, [0.116, 0.076, 0.094], [0, 0.484, front - 0.005]);
+    p.box(glass, [0.113, 0.065, 0.015], [0.017, 0.481, front + 0.082]);
+  } else if (design === 'z10' || design === 'viper' || design === 'z19') {
+    const sensorY = design === 'viper' ? 0.425 : 0.393;
+    p.sphere(steel, [0.089, 0.083, 0.086], [0, sensorY, front - 0.037]);
+    p.box(glass, [0.076, 0.042, 0.014], [0.01, sensorY, front + 0.042]);
+  }
   p.tube(steel, 0.031, [0, 0.338, front * 0.77], [0, 0.338, muzzleZ], 0.021);
   const model = p.build([podX, podY, podFront + 0.016]);
   const mainRotor = buildMainRotor(profile.rotor, profile.blades, profile.mastCap, trim);
@@ -1350,42 +1720,57 @@ function stationaryAirDefense(accent: number, design: StationaryAirDefenseDesign
   const launcher = new Parts();
   const long = design === 'hq9' || design === 'typhon';
   const round = design === 'hq9' || design === 'hq16f';
+  const towed = !round;
   const hull = round ? 0x71816b : 0x8a836f;
   const trim = round ? 0xa6ae86 : 0xafa487;
   const length = long ? 1.12 : 0.84;
   const tip = length / 2;
-  artilleryTruck(body, accent, 0, 0.87, false);
-  body.box(steel, [0.69, 0.091, 0.92], [0, 0.414, -0.305]);
+  artilleryTruck(body, accent, 0, towed ? 1.23 : 0.87, towed);
+  body.box(steel, [0.69, 0.091, towed ? 1.00 : 0.92], [0, 0.414, -0.305]);
+  if (towed) {
+    body.box(hull, [0.40, 0.075, 0.74], [0, 0.294, -0.22]);
+    body.box(trim, [0.51, 0.095, 0.175], [0, 0.416, 0.19]);
+  }
   for (const side of [-1, 1]) {
     body.box(trim, [0.095, 0.091, 0.29], [side * 0.322, 0.379, -0.59]);
+    if (towed) {
+      for (const z of [-0.64, -0.32]) truckWheel(body, side * 0.28, z, side, 0.149, trim);
+      body.box(hull, [0.131, 0.061, 0.58], [side * 0.316, 0.331, -0.48]);
+    }
   }
 
   launcher.box(steel, [0.42, 0.11, 0.64], [0, 0.065, -0.07]);
   if (round) {
-    for (const x of [-0.168, 0.168]) {
-      for (const y of [0.23, 0.49]) {
-        launcher.tube(hull, 0.118, [x, y, -tip], [x, y, tip]);
-        launcher.tube(trim, 0.125, [x, y, tip - 0.08], [x, y, tip - 0.028]);
-        launcher.tube(steel, 0.092, [x, y, tip], [x, y, tip + 0.018]);
+    const radius = design === 'hq9' ? 0.124 : 0.091;
+    const columns = design === 'hq9' ? [-0.16, 0.16] : [-0.206, 0, 0.206];
+    for (const y of [0.23, 0.49]) {
+      for (const x of columns) {
+        launcher.tube(hull, radius, [x, y, -tip], [x, y, tip]);
+        for (const z of [tip - 0.072, -tip + 0.105]) {
+          launcher.tube(trim, radius + 0.009, [x, y, z - 0.022], [x, y, z + 0.022]);
+        }
+        launcher.tube(steel, radius * 0.86, [x, y, tip], [x, y, tip + 0.018]);
       }
     }
   } else if (long) {
     launcher.box(hull, [0.62, 0.50, length], [0, 0.35, 0]);
     launcher.box(trim, [0.56, 0.43, 0.032], [0, 0.35, tip + 0.012]);
     launcher.box(steel, [0.028, 0.403, 0.022], [0, 0.35, tip + 0.035]);
-    for (const z of [-0.39, -0.13, 0.13, 0.39]) {
-      launcher.box(trim, [0.65, 0.030, 0.045], [0, 0.60, z]);
+    for (const z of [-0.51, -0.37, -0.23, -0.09, 0.05, 0.19, 0.33, 0.47]) {
+      launcher.box(trim, [0.638, 0.015, 0.025], [0, 0.603, z]);
+      for (const side of [-1, 1]) launcher.box(trim, [0.019, 0.465, 0.025], [side * 0.314, 0.352, z]);
     }
   } else {
     for (const x of [-0.156, 0.156]) {
       for (const y of [0.23, 0.49]) {
         launcher.box(hull, [0.267, 0.224, length], [x, y, 0]);
+        for (const z of [-tip * 0.73, tip * 0.73]) launcher.box(trim, [0.276, 0.235, 0.037], [x, y, z]);
         launcher.box(trim, [0.219, 0.185, 0.030], [x, y, tip + 0.012]);
         launcher.box(steel, [0.156, 0.128, 0.020], [x, y, tip + 0.03]);
       }
     }
   }
-  launcher.box(accent, [0.17, 0.035, 0.13], [0, 0.625, -0.21]);
+  launcher.box(accent, [0.14, 0.022, 0.105], [round && long ? 0.16 : 0, round && !long ? 0.589 : 0.616, -0.21]);
   return mountAirDefenseTurret(body, launcher, [0, 0.447, -0.31], [0.163, 0.49, tip + 0.044]);
 }
 
@@ -1398,7 +1783,13 @@ export function buildUnitModel(design: PieceDesign, team: Team): THREE.Group {
   if (!template) {
     const accent = TEAM_COLORS[team];
     const family = pieceFamily(design);
-    if (design === 'type59' || design === 'type15' || design === 'type96' || design === 'booker') template = variantTank(accent, design);
+    const airframe = fighterAirframes[design];
+    if (design === 'f22') template = f22Fighter(accent);
+    else if (design === 'f35') template = f35Fighter(accent);
+    else if (design === 'jh7') template = flyingLeopard(accent);
+    else if (design === 'f117') template = nighthawk(accent);
+    else if (airframe) template = rosterFighter(accent, airframe, detectionMultiplier(design) < 1);
+    else if (design === 'type59' || design === 'type15' || design === 'type96' || design === 'booker') template = variantTank(accent, design);
     else if (family === 'tank') template = tank(accent, design === 'abrams' || (design === 'tank' && team === 'enemy'));
     else if (family === 'lightVehicle') template = lightVehicle(accent, design === 'humvee');
     else if (design === 'zbl08' || design === 'lav3') template = wheeledVehicle(accent, design === 'lav3');
@@ -1407,7 +1798,8 @@ export function buildUnitModel(design: PieceDesign, team: Team): THREE.Group {
     else if (design === 'pcl181') template = truckArtillery(accent);
     else if (design === 'm777') template = towedArtillery(accent);
     else if (family === 'artillery') template = artillery(accent, design === 'm109' || (design === 'artillery' && team === 'enemy'));
-    else if (design === 'j10' || design === 'f16') template = fighter(accent, design === 'f16');
+    else if (family === 'fighter') template = fighter(accent, design === 'f16' || design === 'f16Ground', isGroundAttackFighter(design));
+    else if (family === 'recon') template = reconnaissanceAircraft(accent, design === 'u2');
     else if (design === 'z9w' || design === 'z10' || design === 'z19' || design === 'apache'
       || design === 'viper' || design === 'littleBird') template = helicopter(design, accent);
     else if (design === 'type625' || design === 'mshorad') template = combinedAirDefense(accent, design === 'mshorad');

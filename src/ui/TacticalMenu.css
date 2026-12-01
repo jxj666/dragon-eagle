@@ -84,7 +84,6 @@
   grid-column: 1 / -1;
   display: flex;
   align-items: center;
-  gap: 7px;
   margin-left: 2px;
 }
 
@@ -93,10 +92,19 @@
   height: 27px;
 }
 
+.intro-insignia .ui-icon--dragon {
+  align-self: flex-start;
+}
+
+.intro-insignia .ui-icon--eagle {
+  margin: 9px 0 0 -9px;
+  filter: drop-shadow(-1px 0 0 #191c17);
+}
+
 .intro-insignia::after {
   content: "";
   width: 48px;
-  margin-left: 5px;
+  margin-left: 12px;
   border-top: 1px solid var(--tactical-brass);
   opacity: .7;
 }
@@ -110,6 +118,18 @@
   background: linear-gradient(105deg, #f0ae9b 0%, #eee7d6 52%, #abcbdc 100%);
   background-clip: text;
   color: transparent;
+}
+
+#intro-title:lang(en) {
+  min-width: 0;
+  font-size: clamp(36px, 5vw, 62px);
+  letter-spacing: -.035em;
+  white-space: normal;
+  text-wrap: balance;
+}
+
+.intro-config:lang(en) legend {
+  letter-spacing: .04em;
 }
 
 .guide-trigger {
@@ -331,6 +351,23 @@
 
   .guide-trigger {
     padding-inline: 8px;
+  }
+}
+
+@media (max-width: 420px) {
+  .intro-brand:lang(en) {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+    gap: 8px;
+  }
+
+  #intro-title:lang(en) {
+    font-size: clamp(37px, 11vw, 46px);
+  }
+
+  .team-options:lang(en) button {
+    gap: 6px;
+    padding-inline: 10px;
   }
 }
 

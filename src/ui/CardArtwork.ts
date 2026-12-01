@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Team } from '../config';
 import { isMissileVariant, type CardModel } from '../data/EffectCards';
 import { buildMissileModel } from '../models/MissileModel';
-import { INFANTRY_MODEL_SCALE, pieceFamily } from '../models/PieceDesign';
+import { INFANTRY_MODEL_SCALE, isPatrolAircraft, pieceFamily } from '../models/PieceDesign';
 import { buildUnitModel } from '../models/UnitModels';
 
 const WIDTH = 256;
@@ -114,9 +114,11 @@ export class CardArtwork {
     return art;
   }
 
-  private frame(model: THREE.Group, infantry: boolean): void {
+  private frame(model: THREE.Group, infantry: boolean, fixedWing: boolean): void {
     const camera = this.camera;
-    camera.position.set(infantry ? 2.5 : 5.4, infantry ? 2.35 : 3.45, infantry ? 6.5 : 5.4);
+    if (infantry) camera.position.set(2.5, 2.35, 6.5);
+    else if (fixedWing) camera.position.set(4.25, 7.1, 4.85);
+    else camera.position.set(5.4, 3.45, 5.4);
     camera.lookAt(0, 0.5, 0);
     camera.updateMatrixWorld();
     model.updateMatrixWorld();
@@ -161,7 +163,7 @@ export class CardArtwork {
       part.material = material;
       materials.push(material);
     });
-    this.frame(model, infantry);
+    this.frame(model, infantry, !missile && isPatrolAircraft(design));
 
     const pixels = new Uint8Array(WIDTH * HEIGHT * 4);
     const previousTarget = this.renderer.getRenderTarget();

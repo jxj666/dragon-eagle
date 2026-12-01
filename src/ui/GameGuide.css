@@ -164,6 +164,20 @@ dialog.game-guide .guide-content h3 {
   .guide-filters {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
+  .game-guide .guide-card header {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px;
+  }
+
+  .game-guide .guide-card header img {
+    grid-column: 1 / -1;
+    width: 38px;
+  }
+
+  .game-guide .guide-card dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .game-guide .guide-stat-legend {
@@ -406,19 +420,47 @@ dialog.game-guide .guide-catalog h3 {
   padding-top: 12px;
 }
 
-.game-guide .guide-equipment-record {
-  margin-top: 8px;
+.game-guide:lang(en) .guide-header h2 {
+  font-size: clamp(18px, 4vw, 25px);
+  line-height: 1.2;
+  letter-spacing: -.01em;
+  text-wrap: balance;
 }
 
-.guide-equipment-record strong {
-  color: var(--tactical-text, #eee8d9);
-  margin-right: 6px;
+.game-guide:lang(en) :is(.guide-rules p, .guide-quick-steps, .guide-unit-overview p) {
+  max-width: 74ch;
+  text-wrap: pretty;
 }
 
-.guide-equipment-record a {
-  margin-left: 5px;
-  color: #e2c48d;
-  text-underline-offset: 2px;
+.game-guide:lang(en) .guide-card h4 {
+  line-height: 1.28;
+  overflow-wrap: break-word;
+  text-wrap: pretty;
+}
+
+.game-guide:lang(en) .guide-card dd {
+  line-height: 1.25;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.game-guide:lang(en) .guide-unit-stats dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.game-guide:lang(en) .guide-unit-stats dl > div:first-child {
+  grid-column: 1 / -1;
+}
+
+.game-guide:lang(en) .guide-unit-stats dt > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.game-guide:lang(en) .guide-unit-stats dd {
+  max-inline-size: 11ch;
+  text-align: end;
 }
 
 @media (max-width: 600px) {
@@ -437,5 +479,12 @@ dialog.game-guide .guide-catalog h3 {
 
   .guide-filters select {
     font-size: 16px;
+  }
+}
+
+@media (max-width: 480px) {
+  .game-guide:lang(en) .guide-filter-reset {
+    grid-column: 1 / -1;
+    justify-self: start;
   }
 }

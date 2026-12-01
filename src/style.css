@@ -275,7 +275,7 @@ body {
   --card-dark: #40382c;
 }
 
-.card:is(.card-helicopter, .card-fighter) {
+.card:is(.card-helicopter, .card-fighter, .card-recon) {
   --card-dark: #2e3a48;
 }
 
@@ -365,6 +365,15 @@ body {
   color: #ebd8ac;
   font-size: 0.88em;
   overflow-wrap: anywhere;
+}
+
+.card:lang(en) .card-weapon-type {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: break-word;
+  text-wrap: pretty;
 }
 
 /* 提示 toast */
@@ -502,9 +511,11 @@ body {
 }
 
 .guide-card-grid {
+  --guide-card-gap: 8px;
+  --guide-card-min: 172px;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 172px), 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(min(var(--guide-card-min), (100% - 2 * var(--guide-card-gap)) / 3), 1fr));
+  gap: var(--guide-card-gap);
 }
 
 .guide-stat-legend {
@@ -947,6 +958,18 @@ body {
   left: 50%;
   bottom: calc(100% + 5px);
   transform: translateX(-50%);
+}
+
+.world-landmark-name {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.world-unit-name,
+.world-landmark-name {
   width: max-content;
   max-width: min(50vw, 220px);
   padding: 3px 8px;
@@ -1044,14 +1067,6 @@ body {
   background: #3d3157;
   border-color: #e0bdff;
   color: #f4ddff;
-}
-
-#btn-upgrade-base .upgrade-level {
-  color: #ffe2a0;
-}
-
-#btn-upgrade-base .upgrade-cost {
-  opacity: 0.8;
 }
 
 /* 单表模式：占满整行 */
@@ -1369,7 +1384,7 @@ body {
   }
 
   .guide-card-grid {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+    --guide-card-min: 140px;
   }
 
   .pause-box,
@@ -1444,14 +1459,6 @@ body {
 @media (max-width: 400px) {
   #hud:not(.choosing-team) .score-title {
     display: none;
-  }
-}
-
-@media (max-width: 380px) {
-  #hud:not(.choosing-team) #btn-audio {
-    position: absolute;
-    top: calc(100% + 4px);
-    right: 0;
   }
 }
 

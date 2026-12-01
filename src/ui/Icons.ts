@@ -5,7 +5,7 @@ type IconName =
   | 'close' | 'download' | 'plus' | 'home' | 'trophy' | 'defeat' | 'book' | 'fullscreen' | 'fullscreen-exit'
   | 'shield' | 'flag' | 'center' | 'town' | 'bow'
   | 'heart' | 'pierce' | 'range' | 'cadence' | 'eye' | 'move' | 'bolt' | 'tag' | 'timer' | 'audio-on' | 'audio-off'
-  | 'altitude' | 'target-altitude' | 'star';
+  | 'altitude' | 'target-altitude' | 'star' | 'stealth' | 'fixed-damage' | 'blast-diameter' | 'impact-accuracy';
 
 const sprite = `${import.meta.env.BASE_URL}icons.svg`;
 

@@ -3,7 +3,7 @@
 // 「阵营」行区分归属：0 = 龙方(ally)，1 = 鹰方(enemy)。
 // 单元格兼容数字与文本；数据保存 localStorage，可导出 JSON。
 
-import { FIGHTER_ALTITUDE, PieceDesign, isAirDefenseDesign, isAntiTankInfantry, isFighterDesign, pieceFamily, resolvePieceDesign, unitDeploymentCount } from '../models/PieceDesign';
+import { FIGHTER_ALTITUDE, GROUND_ATTACK_ALTITUDE_OFFSET, RECON_ALTITUDES, PieceDesign, highAltitudeInterceptCeiling, isAirDefenseDesign, isAntiTankInfantry, isFighterDesign, isGroundAttackFighter, isReconDesign, pieceFamily, resolvePieceDesign, unitDeploymentCount } from '../models/PieceDesign';
 import defaultPieces from './default-pieces.json';
 
 export interface EditorTable {
@@ -41,7 +41,12 @@ export interface UnitDef {
   moveDir?: number; // 移动方向偏好：0 = 左，1 = 右（若存在「移动」行）
 }
 
-const STORAGE_KEY = 'long-eagle-editor-v21';
+const STORAGE_KEY = 'long-eagle-editor-v26';
+const V25_STORAGE_KEY = 'long-eagle-editor-v25';
+const V24_STORAGE_KEY = 'long-eagle-editor-v24';
+const V23_STORAGE_KEY = 'long-eagle-editor-v23';
+const V22_STORAGE_KEY = 'long-eagle-editor-v22';
+const V21_STORAGE_KEY = 'long-eagle-editor-v21';
 const V20_STORAGE_KEY = 'long-eagle-editor-v20';
 const V19_STORAGE_KEY = 'long-eagle-editor-v19';
 const V18_STORAGE_KEY = 'long-eagle-editor-v18';
@@ -70,6 +75,10 @@ const V15_NEW_PIECES = [
 ];
 const V14_NEW_PIECES = ['红箭-12（HJ-12）', 'FGM-148“标枪”'];
 const V19_NEW_PIECES = ['歼-10', 'F-16'];
+const V23_NEW_PIECES = ['歼侦-8F 侦察机', 'U-2 高空侦察机'];
+const V24_NEW_PIECES = ['歼-10-对地', 'F-16-对地'];
+const V25_NEW_PIECES = ['歼-20', 'F-22', '歼-35A', 'F-35A', 'F-15', '歼-11', 'F-14', '歼-8', '歼-7'];
+const V26_NEW_PIECES = ['歼轰-7A 飞豹', 'F-117A 夜鹰'];
 const V20_NEW_PIECES = [
   '红旗-16F（HQ-16F）中远程防空反导导弹', 'MIM-104“爱国者”（Patriot）防空导弹',
   '红旗-9（HQ-9）', '“台风”中程打击系统-标准6',
@@ -146,6 +155,7 @@ export const INFANTRY_SQUAD_COST = 2;
 export const MAX_UNIT_COST = 5;
 export const MAX_UNIT_STARS = 5;
 export const MIN_HELICOPTER_STARS = 2;
+export const RECON_STARS = 2;
 export const AIR_DEFENSE_DEPLOYMENT_TIME = { min: 1, max: 3 };
 export const STAR_LEVEL_ROW = '星级';
 export const FLIGHT_ALTITUDE_ROW = '飞行高度';
@@ -157,6 +167,7 @@ export const DEPLOYMENT_TIME_ROW = '部署时间';
 
 function attackDefaults(model: PieceDesign): { pieceType: string; attackPriority: string } {
   const family = pieceFamily(model);
+  if (family === 'recon' || isGroundAttackFighter(model)) return { pieceType: '空', attackPriority: '' };
   if (family === 'helicopter' || family === 'fighter') return { pieceType: '空', attackPriority: '空' };
   const pieceType = family === 'infantry' ? '兵' : '甲';
   if (isAirDefenseDesign(model)) return { pieceType, attackPriority: '空' };
@@ -167,11 +178,16 @@ function attackDefaults(model: PieceDesign): { pieceType: string; attackPriority
 }
 
 function defaultAltitude(model: PieceDesign): number {
+  if (isReconDesign(model)) return RECON_ALTITUDES[model];
+  if (isGroundAttackFighter(model)) return FIGHTER_ALTITUDE - GROUND_ATTACK_ALTITUDE_OFFSET;
   if (isFighterDesign(model)) return FIGHTER_ALTITUDE;
   return pieceFamily(model) === 'helicopter' ? 10 : 0;
 }
 
 function defaultTargetAltitude(model: PieceDesign, airDefense: boolean): number {
+  if (isReconDesign(model) || isGroundAttackFighter(model)) return 0;
+  const ceiling = highAltitudeInterceptCeiling(model);
+  if (ceiling !== undefined) return ceiling;
   if (!airDefense) return defaultAltitude(model);
   return pieceFamily(model) === 'airDefense' ? FIGHTER_ALTITUDE : 10;
 }
@@ -181,6 +197,7 @@ export function clampUnitCost(value: number): number {
 }
 
 export function minimumUnitStars(model: PieceDesign): number {
+  if (isReconDesign(model)) return RECON_STARS;
   return pieceFamily(model) === 'helicopter' ? MIN_HELICOPTER_STARS : 1;
 }
 
@@ -281,14 +298,20 @@ export function normalizeTable(t: EditorTable): EditorTable {
 
 /** 读取本地保存的单表；损坏时回退默认值 */
 export function loadEditorTable(): EditorTable {
-  for (const key of [STORAGE_KEY, V20_STORAGE_KEY, V19_STORAGE_KEY, V18_STORAGE_KEY, V17_STORAGE_KEY, V16_STORAGE_KEY, V15_STORAGE_KEY, V14_STORAGE_KEY, V13_STORAGE_KEY, V12_STORAGE_KEY, V11_STORAGE_KEY, V10_STORAGE_KEY, V9_STORAGE_KEY, V8_STORAGE_KEY, V7_STORAGE_KEY, V6_STORAGE_KEY, V5_STORAGE_KEY, V4_STORAGE_KEY, V3_STORAGE_KEY, V2_STORAGE_KEY]) {
+  for (const key of [STORAGE_KEY, V25_STORAGE_KEY, V24_STORAGE_KEY, V23_STORAGE_KEY, V22_STORAGE_KEY, V21_STORAGE_KEY, V20_STORAGE_KEY, V19_STORAGE_KEY, V18_STORAGE_KEY, V17_STORAGE_KEY, V16_STORAGE_KEY, V15_STORAGE_KEY, V14_STORAGE_KEY, V13_STORAGE_KEY, V12_STORAGE_KEY, V11_STORAGE_KEY, V10_STORAGE_KEY, V9_STORAGE_KEY, V8_STORAGE_KEY, V7_STORAGE_KEY, V6_STORAGE_KEY, V5_STORAGE_KEY, V4_STORAGE_KEY, V3_STORAGE_KEY, V2_STORAGE_KEY]) {
     try {
       const raw = localStorage.getItem(key);
       if (!raw) continue;
       const parsed = JSON.parse(raw) as unknown;
       if (isValidTable(parsed)) {
         const table = normalizeTable(parsed);
-        const beforeStationaryDefense = key !== STORAGE_KEY && key !== V20_STORAGE_KEY;
+        const beforeStrikeAircraft = key !== STORAGE_KEY;
+        const beforeFighterRoster = beforeStrikeAircraft && key !== V25_STORAGE_KEY;
+        const beforeGroundAttack = beforeFighterRoster && key !== V24_STORAGE_KEY;
+        const beforeRecon = beforeGroundAttack && key !== V23_STORAGE_KEY;
+        const beforeInfantrySpeed = beforeRecon && key !== V22_STORAGE_KEY;
+        const beforeStationaryRange = beforeInfantrySpeed && key !== V21_STORAGE_KEY;
+        const beforeStationaryDefense = beforeStationaryRange && key !== V20_STORAGE_KEY;
         const beforeFighters = beforeStationaryDefense && key !== V19_STORAGE_KEY;
         const legacyDeployment = beforeFighters && key !== V18_STORAGE_KEY && key !== V17_STORAGE_KEY;
         if (beforeStationaryDefense) {
@@ -296,20 +319,35 @@ export function loadEditorTable(): EditorTable {
           if (beforeFighters && key !== V18_STORAGE_KEY) {
             for (const name of BASIC_INFANTRY) applyDefaultBalance(table, name, { cost: 1 });
           }
+        }
+        if (beforeFighterRoster) {
           restoreMissingStatsForNewPieces(table);
           if (beforeFighters) insertMissingPieces(table, V19_NEW_PIECES);
-          insertMissingPieces(table, V20_NEW_PIECES);
+          if (beforeStationaryDefense) insertMissingPieces(table, V20_NEW_PIECES);
+          if (beforeRecon) insertMissingPieces(table, V23_NEW_PIECES);
+          if (beforeGroundAttack) insertMissingPieces(table, V24_NEW_PIECES);
+          insertMissingPieces(table, V25_NEW_PIECES);
+        }
+        if (beforeStrikeAircraft) insertMissingPieces(table, V26_NEW_PIECES);
+        if (beforeInfantrySpeed) {
+          for (const name of [...V14_NEW_PIECES, ...V15_AIR_DEFENSE_INFANTRY]) {
+            applyDefaultBalance(table, name, { speed: 1 });
+          }
         }
         const deployment = table.cells[table.rows.findIndex((row) => rowKey(row) === 'deploymentTime')];
         const defenses = table.cells[table.rows.findIndex((row) => rowKey(row) === 'airDefense')];
         for (const [col, name] of table.columns.entries()) {
-          if (key !== STORAGE_KEY) {
-            const previousRange = V21_PREVIOUS_STATIONARY_RANGE[resolvePieceDesign(name)];
+          const model = resolvePieceDesign(name);
+          if (beforeRecon && highAltitudeInterceptCeiling(model) !== undefined) {
+            applyDefaultBalance(table, name, { maxTargetAltitude: FIGHTER_ALTITUDE });
+          }
+          if (beforeStationaryRange) {
+            const previousRange = V21_PREVIOUS_STATIONARY_RANGE[model];
             if (previousRange !== undefined) applyDefaultBalance(table, name, { range: previousRange });
           }
           if (Number(defenses[col]) !== 1) continue;
           if (beforeStationaryDefense) {
-            const previousDamage = V20_PREVIOUS_AIR_DEFENSE_DAMAGE[resolvePieceDesign(name)];
+            const previousDamage = V20_PREVIOUS_AIR_DEFENSE_DAMAGE[model];
             if (previousDamage !== undefined) applyDefaultBalance(table, name, { damage: previousDamage });
           }
           if (beforeFighters && V8_NEW_PIECES.includes(name)) applyDefaultBalance(table, name, { maxTargetAltitude: 10 });
@@ -586,6 +624,7 @@ function buildUnitDef(t: EditorTable, ci: number): UnitDef {
   const defaults = attackDefaults(model);
   const typeRow = t.rows.findIndex((name) => name.trim() === PIECE_TYPE_ROW);
   const priorityRow = t.rows.findIndex((name) => name.trim() === ATTACK_PRIORITY_ROW);
+  const damage = Math.max(0, v.damage ?? 1);
 
   return {
     id: colName,
@@ -593,14 +632,14 @@ function buildUnitDef(t: EditorTable, ci: number): UnitDef {
     cost: clampUnitCost(v.cost ?? (unitDeploymentCount(model) > 1 ? INFANTRY_SQUAD_COST : 1)),
     stars: v.stars === undefined ? defaultUnitStars(model) : clampUnitStars(v.stars, model),
     hp: Math.max(1, v.hp ?? 10),
-    damage: Math.max(0, v.damage ?? 1),
+    damage,
     armor: Math.max(0, v.armor ?? 0),
     armorPen: Math.max(0, v.armorPen ?? 0),
-    range: Math.max(0.5, v.range ?? 1.5),
+    range: damage > 0 ? Math.max(0.5, v.range ?? 1.5) : 0,
     flightAltitude,
-    maxTargetAltitude: Math.max(0, v.maxTargetAltitude ?? defaultTargetAltitude(model, airDefense)),
+    maxTargetAltitude: isGroundAttackFighter(model) ? 0 : Math.max(0, v.maxTargetAltitude ?? defaultTargetAltitude(model, airDefense)),
     airDefense,
-    attackSpeed: Math.max(0.1, v.attackSpeed ?? 1),
+    attackSpeed: damage > 0 ? Math.max(0.1, v.attackSpeed ?? 1) : 0,
     deploymentTime: clampDeploymentTime(v.deploymentTime ?? 0, airDefense),
     visionRange: Math.max(1, v.visionRange ?? 5),
     pieceType: typeRow < 0 ? defaults.pieceType : String(t.cells[typeRow]?.[ci] ?? '').trim(),

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import type { Team } from '../config';
+import { BASE_PROGRESSION, type Team } from '../config';
 import { SITE_PLOTS, SiteModel } from './SiteModel';
 import { drawTeamEmblem, TEAM_EMBLEM_SIZE } from './TeamEmblem';
 
@@ -14,6 +14,7 @@ const tentScales = [1, 0.85, 0.9];
 const campColors: Record<Team, number> = { ally: 0x607c52, enemy: 0xc7a45a };
 const emblemColors: Record<Team, string> = { ally: '#a3342d', enemy: '#20557e' };
 const campTents = new Map<Team, THREE.Group>();
+const campRoofMaterials = new Map<string, THREE.MeshStandardMaterial>();
 
 function starGeometry(): THREE.ShapeGeometry {
   const shape = new THREE.Shape();
@@ -38,16 +39,37 @@ function projectToRoof(geometry: THREE.BufferGeometry, side: number): THREE.Buff
     .translate(0, ridgeHeight - roofRise * 0.48 + 0.011, side * halfDepth * 0.48);
 }
 
-function tentEmblemMaterial(team: Team): THREE.MeshStandardMaterial {
+function tentRoofMaterial(team: Team, level: number): THREE.MeshStandardMaterial {
+  const key = `${team}:${level}`;
+  const cached = campRoofMaterials.get(key);
+  if (cached) return cached;
+
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = TEAM_EMBLEM_SIZE * 2;
+  canvas.width = TEAM_EMBLEM_SIZE * 3;
+  canvas.height = TEAM_EMBLEM_SIZE * 2;
   const ctx = canvas.getContext('2d')!;
-  ctx.scale(2, 2);
+  ctx.save();
+  ctx.translate(16, 48);
+  ctx.scale(1.25, 1.25);
   drawTeamEmblem(ctx, team, emblemColors[team], '#f8e5b8');
+  ctx.restore();
+  ctx.font = '900 168px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 9;
+  ctx.strokeStyle = '#212820';
+  ctx.fillStyle = '#fff2ce';
+  const levelLabel = String(level);
+  ctx.strokeText(levelLabel, 276, 130, 176);
+  ctx.fillText(levelLabel, 276, 130, 176);
+
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
-  return new THREE.MeshStandardMaterial({ map, roughness: 0.95, transparent: true, depthWrite: false });
+  const material = new THREE.MeshStandardMaterial({ map, roughness: 0.95, transparent: true, depthWrite: false });
+  campRoofMaterials.set(key, material);
+  return material;
 }
 
 function buildTent(team: Team, add: (geometry: THREE.BufferGeometry, color: number) => void): void {
@@ -127,9 +149,9 @@ function tentsFor(team: Team): THREE.Group {
     for (const geometry of batch) geometry.dispose();
   }
   const [x, z] = SITE_PLOTS[0];
-  const material = tentEmblemMaterial(team);
+  const material = tentRoofMaterial(team, BASE_PROGRESSION.startLevel);
   for (const side of [-1, 1]) {
-    const geometry = projectToRoof(new THREE.PlaneGeometry(0.8, 0.8), side).translate(x, 0, z);
+    const geometry = projectToRoof(new THREE.PlaneGeometry(0.98, 0.8), side).translate(x, 0, z);
     const emblem = new THREE.Mesh(geometry, material);
     emblem.name = 'camp-emblem';
     emblem.receiveShadow = true;
@@ -140,10 +162,19 @@ function tentsFor(team: Team): THREE.Group {
 }
 
 export class MainCampModel extends SiteModel {
-  constructor(owner: Team) {
+  private readonly roofDecals: THREE.Mesh[];
+
+  constructor(private readonly owner: Team) {
     super(owner, true, 3);
     const tents = tentsFor(owner);
     tents.rotation.y = owner === 'ally' ? Math.PI : 0;
+    this.roofDecals = tents.children.filter((child): child is THREE.Mesh =>
+      child instanceof THREE.Mesh && child.name === 'camp-emblem');
     this.add(tents);
+  }
+
+  setLevel(level: number): void {
+    const material = tentRoofMaterial(this.owner, level);
+    for (const decal of this.roofDecals) decal.material = material;
   }
 }

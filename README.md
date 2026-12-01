@@ -1,11 +1,17 @@
 # 龙与鹰 · Long & Eagle
 
+[English](#english)
+
 《龙与鹰》是一款在浏览器中运行的 3D 即时兵棋策略游戏。选择龙方或鹰方与电脑对战，消耗行动点出牌，争夺提供视野和行动点加成的中立城镇，率先摧毁对方主基地即可获胜。
 
 - **对局设置**：支持小型、中型和大型地图，三档电脑难度，以及 1–5 星起步。
 - **卡牌部署**：普通卡到达落点后自主行动，驻留卡架设驻守或在空中盘旋，效果卡在指定区域触发效果。
-- **阵营地标**：龙方半场有天安门、布达拉宫、天坛、东方明珠。鹰方半场有帝国大厦、自由女神像、国会大厦、白宫。每种地标在一局中最多出现一次，随机放在所在城镇的旗杆旁。
-- **触屏操作**：手机支持单指平移、双指缩放，以及 45°、60°、75°、90° 四档视角。
+- **战机**：歼-10 和 F-16 各有对空和对地两种驻留卡。对地版飞行高度更低，专门打击地面单位和主基地。
+- **阵营地标**：双方各有八种地标。地标建筑最多五层，保留代表性的外观。每种地标在一局中最多出现一次，随机放在所在城镇的旗杆旁。鼠标悬停或未选牌时轻点地标可查看名称。
+  - 龙方：天安门、布达拉宫、天坛、东方明珠、101 大厦、大雁塔、中银大厦、凤凰国际。
+  - 鹰方：帝国大厦、自由女神像、国会大厦、白宫、五角大楼、华盛顿纪念碑、林肯纪念堂、超人雕像。
+- **镜头操作**：移动端和桌面端均可选择 30°、45°、60°、75°、90°，默认 60°。手机支持单指平移和双指缩放。
+- **界面语言**：首次打开时识别浏览器的首选语言。点击扬声器旁的「中」或「EN」切换，浏览器会记住手动选择。
 
 ## 技术栈
 
@@ -96,4 +102,29 @@ A: pnpm 10+ 默认阻止依赖执行构建脚本（安全策略）。esbuild 的
 
 **Q: 数据保存在哪？**
 A: 编辑器的棋子参数保存在浏览器 localStorage，刷新后继续使用。存储键和旧表迁移逻辑见 [EditorData.ts](src/data/EditorData.ts)。
+
+## English
+
+**Long & Eagle** is a browser-based 3D real-time strategy game. Play as Dragon or Eagle against the computer, spend action points to deploy cards, and send ground units to capture neutral towns. Captured towns grant vision and speed up action point recovery. Destroy the enemy HQ to win.
+
+- Choose from three map sizes and three AI difficulty levels. Both sides start with the selected star tier, from 1 to 5.
+- Standard units move and fight after arriving. Stationary units set up or patrol. Effect cards trigger an effect near the chosen point.
+- The J-10 and F-16 have separate air-to-air and ground-attack cards. Ground-attack variants patrol at a lower altitude and target ground units and HQs.
+- Open the in-game **Game Guide** for quick rules, detailed rules, card stats, equipment histories and rotatable 3D models.
+- The game follows your browser's preferred supported language on the first visit. Use **中** or **EN** next to the speaker button to switch languages. The browser remembers your choice.
+- Drag to pan and scroll or pinch to zoom. The camera supports 30°, 45°, 60°, 75° and 90° views on desktop and mobile, with 60° selected by default.
+
+### Run locally
+
+The game uses TypeScript, Three.js, Vite and pnpm.
+
+```bash
+pnpm install
+pnpm dev        # Open http://localhost:5173/dragon-eagle/
+pnpm build      # Build into dist/
+pnpm preview    # Preview the production build
+pnpm typecheck  # Run the TypeScript checker
+```
+
+For a static build that can be served from any directory, run `pnpm build --base ./ --outDir static` and serve `static/` over HTTP. GitHub Pages deployments use the repository's GitHub Actions workflow.
 

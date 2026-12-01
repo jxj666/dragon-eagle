@@ -6,11 +6,11 @@ type Outline = readonly (readonly [number, number])[];
 
 const profiles = {
   df11: {
-    body: 0x697956, nose: 0xc9c7b8, trim: 0x454f3f, band: 0xb8aa76,
-    radius: 0.183, length: 1.23, join: 0.15,
-    shell: [[0, -0.5], [0.77, -0.5], [0.94, -0.48], [1, -0.437], [1, 0.15]],
-    cap: [[1, 0.15], [0.93, 0.21], [0.81, 0.28], [0.63, 0.36], [0.39, 0.44], [0.16, 0.49], [0.04, 0.50], [0, 0.50]],
-    tail: [[0.86, -0.468], [1.59, -0.468], [1.66, -0.41], [1.22, -0.31], [0.94, -0.28]],
+    body: 0x78846b, nose: 0xc4c5ba, trim: 0x535f51, band: 0x9a9d83,
+    radius: 0.157, length: 1.23, join: 0.13,
+    shell: [[0, -0.5], [0.77, -0.5], [0.94, -0.48], [1, -0.437], [1, 0.13]],
+    cap: [[1, 0.13], [0.95, 0.19], [0.81, 0.26], [0.62, 0.34], [0.42, 0.416], [0.21, 0.478], [0.08, 0.496], [0, 0.50]],
+    tail: [[0.87, -0.474], [1.64, -0.474], [1.63, -0.415], [1.23, -0.328], [0.93, -0.297]],
   },
   tomahawk: {
     body: 0xb8c1c5, nose: 0xa1adb2, trim: 0x54616a, band: 0x859b9f,
@@ -66,8 +66,12 @@ export function buildMissileModel(variant: MissileVariant): THREE.Group {
     model.add(seam);
   }
   if (variant === 'tomahawk') {
-    const sweptWing = [[0.89, -0.151], [2.86, -0.193], [3.09, -0.146], [1.72, 0.015], [0.92, 0.037]] as const;
-    model.add(new THREE.Mesh(finGeometry(sweptWing, radius, length, [0, Math.PI]), paint));
+    const sweptWing = [[0.89, -0.09], [3.16, -0.132], [3.21, -0.068], [2.14, 0.077], [0.92, 0.143]] as const;
+    const intake = new THREE.Mesh(new THREE.BoxGeometry(radius * 0.89, length * 0.183, radius * 0.45), fairing);
+    intake.position.set(0, length * -0.284, radius * 0.92);
+    const opening = new THREE.Mesh(new THREE.BoxGeometry(radius * 0.60, length * 0.012, radius * 0.26), dark);
+    opening.position.set(0, length * -0.188, radius * 0.974);
+    model.add(new THREE.Mesh(finGeometry(sweptWing, radius, length, [0, Math.PI]), paint), intake, opening);
   }
 
   templates.set(variant, model);

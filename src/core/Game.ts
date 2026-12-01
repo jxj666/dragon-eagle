@@ -5,7 +5,7 @@ import { ARENA_MAPS, BASE_PROGRESSION, MAP_SCALE, type AIDifficulty, ArenaMap, M
 import { GameAudio } from '../audio/GameAudio';
 import { EventBus } from './EventBus';
 import type { GroundPoint } from './Arena';
-import { OrbitCamera, type TouchViewAngle } from './OrbitCamera';
+import { OrbitCamera, type ViewAngle } from './OrbitCamera';
 import { isEffectCard, MISSILE_BLAST_DIAMETER } from '../data/EffectCards';
 import type { CardDef } from '../data/EffectCards';
 import { BattleSystem } from '../systems/BattleSystem';
@@ -13,7 +13,7 @@ import { EconomySystem } from '../systems/EconomySystem';
 import { AISystem } from '../systems/AISystem';
 import { HUD } from '../ui/HUD';
 import { CardArtwork } from '../ui/CardArtwork';
-import { buildGround, buildTree, buildRock, buildBush, buildArenaOutline } from '../models/ModelFactory';
+import { buildArenaDecor, buildArenaOutline, buildGround } from '../models/ModelFactory';
 import type { WeaponKind } from '../models/PieceDesign';
 import { DeploymentIndicator } from '../entities/DeploymentIndicator';
 import type { Tower } from '../entities/Tower';
@@ -26,14 +26,14 @@ export class Game {
   private camera: OrbitCamera;
   private readonly sun = new THREE.DirectionalLight(0xfff2df, 1.4);
   private readonly arenaOutline = buildArenaOutline(ARENA_MAPS.small.width, ARENA_MAPS.small.depth);
-  private readonly decor = new THREE.Group();
+  private decor = buildArenaDecor(ARENA_MAPS.small.width, ARENA_MAPS.small.depth);
   private arena: ArenaMap = ARENA_MAPS.small;
   private events = new EventBus();
   private readonly audio = new GameAudio();
   private battle: BattleSystem;
   private readonly deploymentIndicator: DeploymentIndicator;
   private deploymentPointer: { x: number; y: number } | null = null;
-  private inspectedUnit: Unit | null = null;
+  private inspectedTarget: Unit | Tower | null = null;
   private economy: EconomySystem;
   private ai: AISystem;
   private hud: HUD;
@@ -70,7 +70,7 @@ export class Game {
     this.camera = new OrbitCamera(
       canvas,
       (x, y, touch) => this.deployAtScreenPoint(x, y, touch),
-      (touch) => this.hud.showTouchView(touch),
+      (angle) => this.events.emit('view-angle-changed', angle),
     );
     this.camera.faceTeam(this.playerTeam, this.arena);
 
@@ -79,9 +79,6 @@ export class Game {
     this.scene.add(ground);
 
     this.scene.add(this.arenaOutline, this.decor);
-
-    // 装饰物（两侧树林）
-    this.scatterDecor();
 
     // 系统
     this.battle = new BattleSystem(this.scene, this.events, this.arena);
@@ -102,10 +99,8 @@ export class Game {
       },
       this.audio,
     );
-    this.hud.showTouchView(this.camera.touchView);
-
     const trackDeploymentPointer = (event: PointerEvent) => {
-      if (event.pointerType !== 'touch') this.inspectedUnit = null;
+      if (event.pointerType !== 'touch') this.inspectedTarget = null;
       this.deploymentPointer = event.pointerType !== 'touch' && event.buttons === 0
         ? { x: event.clientX, y: event.clientY }
         : null;
@@ -143,8 +138,11 @@ export class Game {
       if (this.started && !this.paused) this.economy.toggleUnlimited();
     });
     this.events.on('upgrade-base', () => {
-      if (this.started && !this.paused) this.economy.upgradeBase();
+      if (this.started && !this.paused && this.economy.upgradeBase()) {
+        this.battle.setMainBaseLevel(this.playerTeam, this.economy.baseLevel);
+      }
     });
+    this.events.on('ai-base-upgraded', (level: number) => this.battle.setMainBaseLevel(this.opponentTeam, level));
     this.events.on('ai-deploy', ({ card, x, z }: GroundPoint & { card: CardDef }) => {
       if (this.playCard(card, this.opponentTeam, x, z)) this.events.emit('ai-deploy-success', card);
     });
@@ -162,7 +160,7 @@ export class Game {
     this.events.on('difficulty-selected', (difficulty: AIDifficulty) => this.ai.setDifficulty(difficulty));
     this.events.on('start-level-selected', (level: number) => { this.startLevel = level; });
     this.events.on('game-start', (team: Team) => this.startMatch(team));
-    this.events.on('view-angle', (angle: TouchViewAngle) => this.camera.setTouchViewAngle(angle));
+    this.events.on('view-angle', (angle: ViewAngle) => this.camera.setViewAngle(angle));
     this.events.on('view-center', () => this.camera.focusOn({ x: 0, z: 0 }));
     this.events.on('view-main-base', () => {
       const position = this.battle.getMainBasePosition(this.playerTeam);
@@ -183,10 +181,7 @@ export class Game {
       this.resetMatch();
       this.startMatch(this.playerTeam);
     });
-    this.events.on('game-exit', () => {
-      // 退出：停止对局并重置
-      this.resetMatch();
-    });
+    this.events.on('game-exit', () => this.resetMatch());
 
     // 跟随画布大小，兼顾移动端地址栏和屏幕方向变化。
     new ResizeObserver(() => this.onResize()).observe(canvas);
@@ -215,7 +210,7 @@ export class Game {
   private deployAtScreenPoint(x: number, y: number, touch = false): void {
     if (!this.started || this.paused) return;
     const card = this.hud.getSelectedCard();
-    if (touch) this.inspectedUnit = card ? null : this.hud.pickUnitAt(x, y, true);
+    if (touch) this.inspectedTarget = card ? null : this.hud.pickTargetAt(x, y, this.battle.towers, true);
     if (!card) return;
     const hit = this.camera.raycastToGround(x, y, this.canvas);
     if (!hit) return;
@@ -246,6 +241,8 @@ export class Game {
     this.playerTeam = team;
     this.economy.reset(this.arena.elixirCap, this.startLevel);
     this.ai.reset(this.startLevel);
+    this.battle.setMainBaseLevel(team, this.startLevel);
+    this.battle.setMainBaseLevel(this.opponentTeam, this.startLevel);
     this.battle.setPlayerTeam(team);
     this.sun.shadow.needsUpdate = true;
     this.camera.faceTeam(team, this.arena);
@@ -260,12 +257,12 @@ export class Game {
   private selectMap(arena: ArenaMap): void {
     if (arena === this.arena) return;
 
-    const scaleX = arena.width / this.arena.width;
-    const scaleZ = arena.depth / this.arena.depth;
-    for (const model of this.decor.children) {
-      model.position.x *= scaleX;
-      model.position.z *= scaleZ;
+    this.scene.remove(this.decor);
+    for (const part of this.decor.children) {
+      if (part instanceof THREE.InstancedMesh) part.dispose();
     }
+    this.decor = buildArenaDecor(arena.width, arena.depth);
+    this.scene.add(this.decor);
     this.arena = arena;
     this.arenaOutline.scale.set(arena.width / ARENA_MAPS.small.width, 1, arena.depth / ARENA_MAPS.small.depth);
     this.updateArenaLighting();
@@ -299,7 +296,7 @@ export class Game {
   private resetMatch(): void {
     this.started = false;
     this.paused = false;
-    this.inspectedUnit = null;
+    this.inspectedTarget = null;
     this.audio.stopMusic();
     this.deploymentIndicator.clear();
     this.battle.reset();
@@ -309,30 +306,6 @@ export class Game {
     this.hud.resetToIntro();
     this.camera.faceTeam(this.playerTeam, this.arena);
     this.updateScore();
-  }
-
-  private scatterDecor(): void {
-    const decors: Array<() => THREE.Group> = [buildTree, buildRock, buildBush];
-    const positions: Array<[number, number]> = [];
-    // 两侧树林区
-    for (let i = 0; i < 20; i++) {
-      const side = i % 2 === 0 ? -1 : 1;
-      const x = side * (this.arena.width / 2 - (0.65 + Math.random()) * MAP_SCALE);
-      const z = (Math.random() - 0.5) * this.arena.depth;
-      positions.push([x, z]);
-    }
-    // 角落
-    const cornerMargin = 1.5 * MAP_SCALE;
-    positions.push([-this.arena.width / 2 + cornerMargin, -this.arena.depth / 2 + cornerMargin]);
-    positions.push([this.arena.width / 2 - cornerMargin, this.arena.depth / 2 - cornerMargin]);
-    for (const [x, z] of positions) {
-      const g = decors[Math.floor(Math.random() * decors.length)]();
-      g.position.set(x, 0, z);
-      const s = 0.8 + Math.random() * 0.6;
-      g.scale.setScalar(s);
-      g.rotation.y = Math.random() * Math.PI;
-      this.decor.add(g);
-    }
   }
 
   private onResize(): void {
@@ -383,11 +356,11 @@ export class Game {
 
     // 血条投影（暂停时也保持显示）
     const pointer = this.deploymentPointer;
-    if (this.inspectedUnit && (!this.inspectedUnit.alive() || !this.inspectedUnit.mesh.visible)) this.inspectedUnit = null;
-    const unit = this.started && !this.paused
-      ? pointer ? this.hud.pickUnitAt(pointer.x, pointer.y) : this.inspectedUnit
+    if (this.inspectedTarget && (!this.inspectedTarget.alive() || !this.inspectedTarget.mesh.visible)) this.inspectedTarget = null;
+    const target = this.started && !this.paused
+      ? pointer ? this.hud.pickTargetAt(pointer.x, pointer.y, this.battle.towers) : this.inspectedTarget
       : null;
-    this.hud.showUnitName(unit);
+    this.hud.showInspection(target);
     this.hud.updateProjected();
     this.renderer.render(this.scene, this.camera.camera);
   }

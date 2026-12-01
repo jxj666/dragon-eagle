@@ -19,7 +19,12 @@ export interface MatchResult {
 }
 
 export const MAIN_BASE_HP = 1000;
-export const BASE_PROGRESSION = { startLevel: 1, maxLevel: MAX_UNIT_STARS, upgradeCost: 5 };
+export const BASE_PROGRESSION = { startLevel: 1, maxLevel: MAX_UNIT_STARS, upgradeCosts: [5, 10, 15, 20] as const };
+
+export function getBaseUpgradeCost(level: number): number | undefined {
+  if (level >= BASE_PROGRESSION.maxLevel) return undefined;
+  return BASE_PROGRESSION.upgradeCosts[level - BASE_PROGRESSION.startLevel];
+}
 
 /** 兵种定义（微数据库） */
 export type { UnitDef };
@@ -34,9 +39,9 @@ const BASE_ARENA_WIDTH = 32;
 const BASE_ARENA_DEPTH = 36;
 
 export const ARENA_MAPS = {
-  small: { name: '小型', width: BASE_ARENA_WIDTH * MAP_SCALE, depth: BASE_ARENA_DEPTH * MAP_SCALE, townRows: 1, townColumns: 3, baseVision: 10, elixirCap: 10 },
-  medium: { name: '中型', width: 48 * MAP_SCALE, depth: 54 * MAP_SCALE, townRows: 2, townColumns: 3, baseVision: 15, elixirCap: 20 },
-  large: { name: '大型', width: 72 * MAP_SCALE, depth: 80 * MAP_SCALE, townRows: 3, townColumns: 4, baseVision: 20, elixirCap: 30 },
+  small: { name: '小型', width: BASE_ARENA_WIDTH * MAP_SCALE, depth: BASE_ARENA_DEPTH * MAP_SCALE, townRows: 1, townColumns: 3, largeTownsPerSide: 1, baseVision: 10, elixirCap: 20 },
+  medium: { name: '中型', width: 48 * MAP_SCALE, depth: 54 * MAP_SCALE, townRows: 2, townColumns: 3, largeTownsPerSide: 2, baseVision: 15, elixirCap: 20 },
+  large: { name: '大型', width: 72 * MAP_SCALE, depth: 80 * MAP_SCALE, townRows: 3, townColumns: 4, largeTownsPerSide: 3, baseVision: 20, elixirCap: 30 },
 } as const;
 
 export type ArenaSize = keyof typeof ARENA_MAPS;
@@ -50,6 +55,7 @@ export const ELIXIR = {
   start: 5,
   regenPerSec: 0.2, // 基础速度：5 秒生成 1 点
   bonusPerTown: 0.1,
+  bonusPerLargeTown: 0.3,
 };
 
 export function regenerateElixir(current: number, dt: number, bonus: number, cap: number): number {
@@ -63,7 +69,9 @@ export const TEAM_COLORS: Record<Team, number> = { ally: 0xe63946, enemy: 0x3a86
 /** 占领规则：进攻方进入据点范围，且范围内无对手、无交火时计时。 */
 export const OCCUPY = {
   siteRadius: 2.25,
+  largeTownRadius: 3.3,
   townEngageDistance: 5,
+  largeTownEngageDistance: 6.6,
   townStageTime: 10,
 };
 

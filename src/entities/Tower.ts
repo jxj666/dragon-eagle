@@ -2,7 +2,7 @@
 
 import * as THREE from 'three';
 import { OCCUPY, Team } from '../config';
-import { SITE_FOOTPRINT, SiteModel } from '../models/SiteModel';
+import { LARGE_TOWN_FOOTPRINT, SITE_FOOTPRINT, SiteModel } from '../models/SiteModel';
 
 export class Tower {
   readonly id: string;
@@ -25,11 +25,12 @@ export class Tower {
     mesh: SiteModel,
     maxHp: number,
     readonly isMainBase: boolean,
+    readonly isLargeTown = false,
   ) {
     this.id = id;
     this.team = team;
-    this.radius = SITE_FOOTPRINT;
-    this.occupyRadius = isMainBase ? 0 : OCCUPY.siteRadius;
+    this.radius = isLargeTown ? LARGE_TOWN_FOOTPRINT : SITE_FOOTPRINT;
+    this.occupyRadius = isMainBase ? 0 : isLargeTown ? OCCUPY.largeTownRadius : OCCUPY.siteRadius;
     this.maxHp = maxHp;
     this.hp = maxHp;
     this.mesh = mesh;
@@ -37,6 +38,10 @@ export class Tower {
 
   alive(): boolean {
     return this.hp > 0;
+  }
+
+  get townEngageDistance(): number {
+    return this.isLargeTown ? OCCUPY.largeTownEngageDistance : OCCUPY.townEngageDistance;
   }
 
   resetOccupation(): void {

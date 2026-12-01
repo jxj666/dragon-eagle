@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { ArenaMap, BATTLE, Team, UnitStats } from '../config';
 import { clampToArena, Footprint, GroundPoint, groundDistanceSquared, moveOnArena } from '../core/Arena';
-import { canTargetAltitude, FIGHTER_PATROL_RADIUS, isFighterDesign, isSniperInfantry, isStationaryUnit, pieceFamily, type PieceDesign } from '../models/PieceDesign';
+import { AIRCRAFT_PATROL_RADIUS, canTargetAltitude, isPatrolAircraft, isSniperInfantry, isStationaryUnit, pieceFamily, type PieceDesign } from '../models/PieceDesign';
 import {
   AIR_DEFENSE_COMBAT_ANGLE, AIR_DEFENSE_INFANTRY_COMBAT_ANGLE, AIR_DEFENSE_TURRET_NAME, ARTILLERY_BARREL_NAME,
   ARTILLERY_COMBAT_ANGLE, DEPLOYMENT_WEAPON_NAME, INFANTRY_WEAPON_COMBAT_ANGLE,
@@ -40,6 +40,8 @@ export class Unit implements Footprint {
 
   private spawnProtection = BATTLE.spawnProtection;
   private deploymentGoal: GroundPoint | null;
+  private bestArrivalDistance = Infinity;
+  private arrivalWait = 0;
   private patrolAngle = 0;
   private readonly deploymentWeapon?: THREE.Object3D;
   private readonly travelAngle: number;
@@ -56,12 +58,13 @@ export class Unit implements Footprint {
     entry: GroundPoint,
     destination: GroundPoint,
     private readonly arena: ArenaMap,
+    private readonly arrivalArea?: Footprint,
   ) {
     this.hp = stats.hp;
     this.flying = stats.flightAltitude > 0;
     this.stationary = isStationaryUnit(stats);
     this.pos = new THREE.Vector3(entry.x, stats.flightAltitude, entry.z);
-    this.patrolCenter = isFighterDesign(stats.model) ? destination : null;
+    this.patrolCenter = isPatrolAircraft(stats.model) ? destination : null;
     if (this.patrolCenter) {
       this.patrolAngle = Math.atan2(entry.z - destination.z, entry.x - destination.x);
       this.deploymentGoal = this.patrolPosition(destination);
@@ -108,12 +111,13 @@ export class Unit implements Footprint {
     this.attackTimer = Math.max(0, this.attackTimer - dt);
 
     if (this.patrolCenter && !this.deploymentGoal) {
-      this.patrolAngle = (this.patrolAngle + this.moveSpeed * dt / FIGHTER_PATROL_RADIUS) % (Math.PI * 2);
+      this.patrolAngle = (this.patrolAngle + this.moveSpeed * dt / AIRCRAFT_PATROL_RADIUS) % (Math.PI * 2);
       const { x, z } = this.patrolPosition(this.patrolCenter);
       this.pos.x = x;
       this.pos.z = z;
       this.mesh.rotation.set(0, -this.patrolAngle, -0.22);
-      return this.attack(findAttackTarget(this));
+      if (this.stats.damage > 0) return this.attack(findAttackTarget(this));
+      return;
     }
 
     const duration = this.stats.deploymentTime;
@@ -136,11 +140,25 @@ export class Unit implements Footprint {
 
     if (this.deploymentGoal) {
       this.move(this.deploymentGoal, dt, obstacles);
-      if (groundDistanceSquared(this.pos, this.deploymentGoal) < 1e-8) this.deploymentGoal = null;
+      const distance = groundDistanceSquared(this.pos, this.deploymentGoal);
+      if (distance < 1e-8 || this.settledNearSite(distance, dt)) this.deploymentGoal = null;
       return;
     }
 
     if (!this.stationary && this.moveToTarget(dt, obstacles) && aim) this.face(aim.pos);
+  }
+
+  /** 进到据点外侧后，落点受阻的棋子可以就近结束部署。 */
+  private settledNearSite(distance: number, dt: number): boolean {
+    const area = this.arrivalArea;
+    if (!area || groundDistanceSquared(this.pos, area.pos) > area.radius ** 2) return false;
+    if (distance < this.bestArrivalDistance - 0.0025) {
+      this.bestArrivalDistance = distance;
+      this.arrivalWait = 0;
+    } else {
+      this.arrivalWait += dt;
+    }
+    return this.arrivalWait >= 1;
   }
 
   /** 正在架设、射击或收起时暂停行进，直到转换完成。 */
@@ -226,8 +244,8 @@ export class Unit implements Footprint {
 
   private patrolPosition(center: GroundPoint): GroundPoint {
     return {
-      x: center.x + Math.cos(this.patrolAngle) * FIGHTER_PATROL_RADIUS,
-      z: center.z + Math.sin(this.patrolAngle) * FIGHTER_PATROL_RADIUS,
+      x: center.x + Math.cos(this.patrolAngle) * AIRCRAFT_PATROL_RADIUS,
+      z: center.z + Math.sin(this.patrolAngle) * AIRCRAFT_PATROL_RADIUS,
     };
   }
 

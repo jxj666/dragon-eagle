@@ -33,8 +33,8 @@ export function getCardType(card: CardDef): CardType {
 export const MISSILE_BLAST_DIAMETER = 3;
 
 export const EFFECT_CARDS: Record<Team, EffectCardDef> = {
-  ally: { kind: 'missile', id: 'df11', name: '东风-11短程弹道导弹', cost: 5, stars: 3, damage: 30, speed: 60, maxDeviation: 2 },
-  enemy: { kind: 'missile', id: 'tomahawk', name: '战斧导弹', cost: 5, stars: 3, damage: 30, speed: 24, maxDeviation: 1 },
+  ally: { kind: 'missile', id: 'df11', name: '东风-11短程弹道导弹', cost: 3, stars: 3, damage: 30, speed: 60, maxDeviation: 2 },
+  enemy: { kind: 'missile', id: 'tomahawk', name: '战斧导弹', cost: 3, stars: 3, damage: 30, speed: 24, maxDeviation: 1 },
 };
 
 export function getEffectCard(team: Team, id: string): EffectCardDef | undefined {

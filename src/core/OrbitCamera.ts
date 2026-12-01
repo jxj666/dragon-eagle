@@ -20,9 +20,9 @@ const MOUSE_DRAG_SLOP = 4;
 const TOUCH_TAP_SLOP = 8;
 const TOUCH_TAP_DURATION = 500;
 const FIELD_OF_VIEW = 50;
-export const TOUCH_VIEW_ANGLES = [45, 60, 75, 90] as const;
-export type TouchViewAngle = (typeof TOUCH_VIEW_ANGLES)[number];
-export const DEFAULT_TOUCH_VIEW_ANGLE: TouchViewAngle = 60;
+export const VIEW_ANGLES = [30, 45, 60, 75, 90] as const;
+export type ViewAngle = (typeof VIEW_ANGLES)[number];
+export const DEFAULT_VIEW_ANGLE: ViewAngle = 60;
 
 function hasModifier(event: PointerEvent): boolean {
   return event.shiftKey || event.ctrlKey || event.altKey || event.metaKey;
@@ -34,12 +34,12 @@ export class OrbitCamera {
   private distance = 49;
   private azimuth = Math.PI; // 水平角：棋盘调转，己方（z 负）靠近操作端（屏幕下方）
   private teamAzimuth = Math.PI;
-  private elevation = 1.05; // 俯仰角
-  private touchViewAngle = DEFAULT_TOUCH_VIEW_ANGLE;
+  private presetElevation = THREE.MathUtils.degToRad(DEFAULT_VIEW_ANGLE);
+  private elevation = this.presetElevation;
   private readonly minDistance = 12;
   private maxDistance = 60;
   private readonly minElevation = 0.35;
-  private readonly maxElevation = 1.45;
+  private readonly maxElevation = THREE.MathUtils.degToRad(Math.max(...VIEW_ANGLES));
   private readonly coarsePointer: MediaQueryList;
   private lastPointerWasTouch = false;
 
@@ -52,14 +52,14 @@ export class OrbitCamera {
   constructor(
     canvas: HTMLCanvasElement,
     onGroundPress: (x: number, y: number, touch: boolean) => void,
-    onTouchViewChange: (touch: boolean) => void,
+    private readonly onViewAngleChange: (angle: number) => void,
   ) {
     this.camera = new THREE.PerspectiveCamera(FIELD_OF_VIEW, 1, 0.1, 200);
     this.coarsePointer = canvas.ownerDocument.defaultView!.matchMedia('(pointer: coarse)');
     const refreshView = () => {
       this.update();
       this.camera.updateMatrixWorld();
-      onTouchViewChange(this.touchView);
+      this.reportViewAngle();
     };
     this.coarsePointer.addEventListener('change', refreshView);
 
@@ -147,12 +147,20 @@ export class OrbitCamera {
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   }
 
-  get touchView(): boolean {
+  private get touchView(): boolean {
     return this.coarsePointer.matches || this.lastPointerWasTouch;
   }
 
   private get viewAzimuth(): number {
     return this.touchView ? this.teamAzimuth : this.azimuth;
+  }
+
+  private get viewElevation(): number {
+    return this.touchView ? this.presetElevation : this.elevation;
+  }
+
+  private reportViewAngle(): void {
+    this.onViewAngleChange(THREE.MathUtils.radToDeg(this.viewElevation));
   }
 
   private moveTouch(id: number, next: PointerPosition): void {
@@ -181,7 +189,11 @@ export class OrbitCamera {
 
   private rotate(dx: number, dy: number): void {
     this.azimuth -= dx * 0.008;
-    this.elevation = THREE.MathUtils.clamp(this.elevation + dy * 0.004, this.minElevation, this.maxElevation);
+    const elevation = THREE.MathUtils.clamp(this.elevation + dy * 0.004, this.minElevation, this.maxElevation);
+    if (elevation !== this.elevation) {
+      this.elevation = elevation;
+      this.reportViewAngle();
+    }
   }
 
   private pan(dx: number, dy: number): void {
@@ -205,9 +217,10 @@ export class OrbitCamera {
     this.maxDistance = 60 * scale;
     this.camera.far = 200 * scale;
     this.camera.updateProjectionMatrix();
-    this.elevation = 1.05;
+    this.elevation = this.presetElevation;
     // 焦点向己方偏移，为主基地与底部手牌之间留出空间。
     this.focusOn({ x: 0, z: (team === 'ally' ? -1 : 1) * arena.depth * 0.225 });
+    this.reportViewAngle();
   }
 
   focusOn({ x, z }: GroundPoint): void {
@@ -216,10 +229,12 @@ export class OrbitCamera {
     this.camera.updateMatrixWorld();
   }
 
-  setTouchViewAngle(angle: TouchViewAngle): void {
-    this.touchViewAngle = angle;
+  setViewAngle(angle: ViewAngle): void {
+    this.presetElevation = THREE.MathUtils.degToRad(angle);
+    this.elevation = this.presetElevation;
     this.update();
     this.camera.updateMatrixWorld();
+    this.onViewAngleChange(angle);
   }
 
   resize(aspect: number): void {
@@ -233,7 +248,7 @@ export class OrbitCamera {
   update(): void {
     this.updatePinch();
     const azimuth = this.viewAzimuth;
-    const elevation = this.touchView ? THREE.MathUtils.degToRad(this.touchViewAngle) : this.elevation;
+    const elevation = this.viewElevation;
     const sinAzimuth = Math.sin(azimuth);
     const cosAzimuth = Math.cos(azimuth);
     const sinElevation = Math.sin(elevation);
