@@ -7,6 +7,7 @@ import { createTownLandmark, TOWN_LANDMARK_NAMES, TOWN_LANDMARK_NAMES_EN, type T
 
 const floorCounts = [1, 2, 3] as const;
 type FloorCount = (typeof floorCounts)[number];
+const plotContents = ['garden', ...floorCounts] as const;
 const floorHeight = 0.46;
 const houseScale = 0.4;
 const housePlotOffset = 0.47; // 比等分格稍靠里，为屋檐留出余量。
@@ -15,25 +16,34 @@ const depth = 0.73;
 const front = depth / 2;
 const side = width / 2;
 const houseFinishes = { walls: 0xe2e2de, concrete: 0xefefeb, roof: 0x787a77, frame: 0x414647, glass: 0x507783, reflection: 0xa1bdc5, trim: 0x858683 };
-const houseTints = [0x8f9477, 0x8b7865, 0x748591, 0x906f67, 0x698478, 0x827489, 0x998766, 0x71848e];
+const houseTints = [0xc5a469, 0xa4a3a1, 0xb16b57]; // 土黄、灰、红砖。
 const houseMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 });
 const houseGeometries = new Map<string, THREE.BufferGeometry>();
 const flowerbedMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94 });
 type FlowerbedShape = 'square' | 'round';
 const flowerbedTemplates = new Map<FlowerbedShape, THREE.Group>();
+const gardenGroundGeometry = new THREE.PlaneGeometry(0.56, 0.46).rotateX(-Math.PI / 2).translate(0, 0.008, 0);
+const gardenGroundMaterial = new THREE.MeshStandardMaterial({
+  map: plantingGroundTexture('garden'), roughness: 1, transparent: true, depthWrite: false,
+});
+let gardenGeometry: THREE.BufferGeometry | undefined;
 
-function flowerbedGround(shape: FlowerbedShape): THREE.DataTexture {
+function plantingGroundTexture(shape: FlowerbedShape | 'garden'): THREE.DataTexture {
+  const isGarden = shape === 'garden';
   const size = 64;
   const pixels = new Uint8Array(size * size * 4);
   for (let row = 0; row < size; row++) for (let col = 0; col < size; col++) {
     const x = 2 * col / (size - 1) - 1;
     const z = 2 * row / (size - 1) - 1;
-    const edge = shape === 'round' ? Math.hypot(x, z) : Math.max(Math.abs(x), Math.abs(z));
+    const edge = shape === 'square' ? Math.max(Math.abs(x), Math.abs(z)) : Math.hypot(x, z);
     const grit = Math.sin(col * 1.49 + row * 2.13) * Math.cos(row * 1.71 - col * 0.42);
-    const fade = 1 - THREE.MathUtils.smoothstep(edge + grit * 0.035, 0.65, 0.99);
+    const fade = 1 - THREE.MathUtils.smoothstep(edge + grit * 0.035, isGarden ? 0.26 : 0.65, isGarden ? 0.95 : 0.99);
     const soil = (Math.sin(x * 10 + z * 5) + Math.cos(z * 13 - x * 6)) * 0.25 + 0.5;
     const offset = (row * size + col) * 4;
-    pixels.set([97 + 23 * soil + grit * 7, 113 - 7 * soil + grit * 6, 72 + 14 * soil + grit * 5, 255 * fade * 0.9], offset);
+    const color = isGarden
+      ? [104 + 9 * soil + grit * 4, 121 + 6 * soil + grit * 5, 84 + 7 * soil + grit * 4, 255 * fade * 0.7]
+      : [97 + 23 * soil + grit * 7, 113 - 7 * soil + grit * 6, 72 + 14 * soil + grit * 5, 255 * fade * 0.9];
+    pixels.set(color, offset);
   }
   const texture = new THREE.DataTexture(pixels, size, size);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -51,7 +61,7 @@ function buildFlagFlowerbed(shape: FlowerbedShape): THREE.Group {
   const bed = new THREE.Group();
   bed.name = 'town-flag-flowerbed';
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(0.90, 0.90).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({
-    map: flowerbedGround(shape), roughness: 1, transparent: true, depthWrite: false,
+    map: plantingGroundTexture(shape), roughness: 1, transparent: true, depthWrite: false,
   }));
   ground.position.y = 0.006;
   ground.receiveShadow = true;
@@ -77,6 +87,20 @@ function buildFlagFlowerbed(shape: FlowerbedShape): THREE.Group {
   bed.add(flowers);
   flowerbedTemplates.set(shape, bed);
   return bed.clone();
+}
+
+function getGardenGeometry(): THREE.BufferGeometry {
+  if (gardenGeometry) return gardenGeometry;
+
+  const parts = new LandmarkParts();
+  parts.cylinder(0.014, 0.021, 0.10, 0.135, 0.055, -0.077, 0x6b5840, 6);
+  parts.add(new THREE.IcosahedronGeometry(0.074).scale(1, 1.16, 1).translate(0.135, 0.138, -0.077), 0x527441);
+  for (const [x, z] of [[-0.14, -0.12], [-0.13, 0.015], [0.13, 0.075]]) {
+    parts.add(new THREE.IcosahedronGeometry(0.052).scale(1, 0.68, 0.92).translate(x, 0.035, z), 0x5c8049);
+    parts.add(new THREE.IcosahedronGeometry(0.019).translate(x, 0.064, z), 0xe5b97d);
+  }
+  gardenGeometry = parts.merge();
+  return gardenGeometry;
 }
 
 function gableEnds(base: number, ridge: number): THREE.BufferGeometry {
@@ -234,7 +258,8 @@ export class TownModel extends SiteModel {
     this.add(flowerbed);
     // 旗杆同列的相邻格离旗杆最近，并避开横向飘动的旗面。
     const landmarkPlot = large ? 1 : (flagPlot + 2) % plots.length;
-    const housePlots: Record<FloorCount, [number, number][]> = { 1: [], 2: [], 3: [] };
+    const housePlots: Record<FloorCount, { x: number; z: number; tint: number }[]> = { 1: [], 2: [], 3: [] };
+    const gardenPlots: [number, number][] = [];
     for (const [index, [x, z]] of plots.entries()) {
       if (index === flagPlot) continue;
       if (index === landmarkPlot && this.landmark) {
@@ -244,28 +269,47 @@ export class TownModel extends SiteModel {
         this.add(mesh);
         continue;
       }
+      const tint = houseTints[Math.floor(Math.random() * houseTints.length)];
       for (const [offsetX, offsetZ] of SITE_PLOTS) {
-        const roll = Math.random();
-        const floors = roll < 0.5 ? 1 : roll < 0.8 ? 2 : 3;
-        housePlots[floors].push([(x + offsetX * housePlotOffset) * facing, (z + offsetZ * housePlotOffset) * facing]);
+        const plotX = (x + offsetX * housePlotOffset) * facing;
+        const plotZ = (z + offsetZ * housePlotOffset) * facing;
+        const content = plotContents[Math.floor(Math.random() * plotContents.length)];
+        if (content === 'garden') gardenPlots.push([plotX, plotZ]);
+        else housePlots[content].push({ x: plotX, z: plotZ, tint });
       }
     }
 
     const transform = new THREE.Matrix4().makeRotationY(rotation);
-    const tint = new THREE.Color();
+    const color = new THREE.Color();
     for (const floors of floorCounts) {
       const plots = housePlots[floors];
       if (plots.length === 0) continue;
       const houses = new THREE.InstancedMesh(houseGeometry(team, floors), houseMaterial, plots.length);
-      for (const [index, [x, z]] of plots.entries()) {
+      for (const [index, { x, z, tint }] of plots.entries()) {
         houses.setMatrixAt(index, transform.setPosition(x, 0, z));
-        houses.setColorAt(index, tint.setHex(houseTints[Math.floor(Math.random() * houseTints.length)]));
+        houses.setColorAt(index, color.setHex(tint));
       }
       houses.instanceMatrix.needsUpdate = true;
       if (houses.instanceColor) houses.instanceColor.needsUpdate = true;
       houses.castShadow = true;
       houses.receiveShadow = true;
       this.add(houses);
+    }
+    if (gardenPlots.length > 0) {
+      const gardens = new THREE.InstancedMesh(getGardenGeometry(), flowerbedMaterial, gardenPlots.length);
+      gardens.name = 'town-gardens';
+      const ground = new THREE.InstancedMesh(gardenGroundGeometry, gardenGroundMaterial, gardenPlots.length);
+      ground.name = 'town-garden-ground';
+      for (const [index, [x, z]] of gardenPlots.entries()) {
+        transform.setPosition(x, 0, z);
+        gardens.setMatrixAt(index, transform);
+        ground.setMatrixAt(index, transform);
+      }
+      gardens.instanceMatrix.needsUpdate = true;
+      ground.instanceMatrix.needsUpdate = true;
+      gardens.receiveShadow = true;
+      ground.receiveShadow = true;
+      this.add(ground, gardens);
     }
   }
 
