@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Team } from '../config';
 import { flagArtwork } from './FlagArtwork';
+import { MODEL_DETAIL } from './ModelDetail';
 
 const layouts = {
   main: { width: 2.03, height: 1.22, poleHeight: 3.04, poleRadius: 0.058, baseRadius: 0.33 },
@@ -31,23 +32,23 @@ function flagHardware(layout: FlagLayout): THREE.Group {
   if (baseRadius > 0) {
     const stone = new THREE.MeshStandardMaterial({ color: 0x6d7773, roughness: 0.93 });
     const edge = new THREE.MeshStandardMaterial({ color: 0xa1aba0, roughness: 0.89 });
-    add(new THREE.CylinderGeometry(baseRadius, baseRadius * 1.12, 0.112, 8), stone, 0, 0.058);
-    add(new THREE.CylinderGeometry(baseRadius * 0.83, baseRadius, 0.082, 8), edge, 0, 0.146);
-    add(new THREE.CylinderGeometry(baseRadius * 0.46, baseRadius * 0.52, 0.13, 10), iron, 0, 0.218);
+    add(new THREE.CylinderGeometry(baseRadius, baseRadius * 1.12, 0.112, 8 * MODEL_DETAIL), stone, 0, 0.058);
+    add(new THREE.CylinderGeometry(baseRadius * 0.83, baseRadius, 0.082, 8 * MODEL_DETAIL), edge, 0, 0.146);
+    add(new THREE.CylinderGeometry(baseRadius * 0.46, baseRadius * 0.52, 0.13, 10 * MODEL_DETAIL), iron, 0, 0.218);
     for (const a of [0, Math.PI / 2, Math.PI, Math.PI * 1.5]) {
-      add(new THREE.SphereGeometry(baseRadius * 0.083, 8, 6), brass, Math.cos(a) * baseRadius * 0.69, 0.183, Math.sin(a) * baseRadius * 0.69);
+      add(new THREE.SphereGeometry(baseRadius * 0.083, 8 * MODEL_DETAIL, 6), brass, Math.cos(a) * baseRadius * 0.69, 0.183, Math.sin(a) * baseRadius * 0.69);
     }
   }
   const poleBottom = baseRadius > 0 ? 0.14 : -0.035;
-  add(new THREE.CylinderGeometry(poleRadius * 0.74, poleRadius, poleHeight - poleBottom, 12), iron, 0, (poleHeight + poleBottom) / 2);
+  add(new THREE.CylinderGeometry(poleRadius * 0.74, poleRadius, poleHeight - poleBottom, 12 * MODEL_DETAIL), iron, 0, (poleHeight + poleBottom) / 2);
   for (const y of [0.25, 0.34, poleHeight - 0.14, poleHeight]) {
-    add(new THREE.CylinderGeometry(poleRadius * 1.25, poleRadius * 1.25, 0.055, 12), brass, 0, y);
+    add(new THREE.CylinderGeometry(poleRadius * 1.25, poleRadius * 1.25, 0.055, 12 * MODEL_DETAIL), brass, 0, y);
   }
-  const finial = new THREE.OctahedronGeometry(poleRadius * 2.6).scale(0.68, 1.27, 0.68);
+  const finial = new THREE.SphereGeometry(poleRadius * 2.6, 10 * MODEL_DETAIL, 8).scale(0.57, 1.27, 0.57);
   add(finial, brass, 0, poleHeight + 0.113);
   const attachY = poleHeight - 0.14 - height / 2;
   for (const side of [-1, 1]) {
-    const ring = new THREE.TorusGeometry(poleRadius * 1.18, 0.014, 6, 12).rotateX(Math.PI / 2);
+    const ring = new THREE.TorusGeometry(poleRadius * 1.18, 0.014, 6, 12 * MODEL_DETAIL).rotateX(Math.PI / 2);
     add(ring, brass, 0.015, attachY + side * (height / 2 - 0.047));
   }
 
@@ -77,7 +78,7 @@ export class FlagModel extends THREE.Group {
     this.height = height;
     this.add(flagHardware(layout));
     this.cloth = new THREE.Mesh(
-      new THREE.PlaneGeometry(this.width, this.height, king ? 24 : 14, king ? 12 : 8),
+      new THREE.PlaneGeometry(this.width, this.height, (king ? 24 : 14) * MODEL_DETAIL, king ? 12 : 8),
       new THREE.MeshStandardMaterial({
         map: flagArtwork(king, team, false),
         side: THREE.DoubleSide,

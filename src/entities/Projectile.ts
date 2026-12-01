@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { AttackTarget } from './Unit';
+import { MODEL_DETAIL } from '../models/ModelDetail';
 import { BATTLE_MODEL_SCALE, type WeaponKind } from '../models/PieceDesign';
 import { createEffectSprite, WeaponImpact } from './WeaponEffects';
 
@@ -13,11 +14,11 @@ const styles = {
   airMissile: { color: 0xffdeac, speed: 34, trail: 2.2, radius: 0.075, arc: 0.38, flash: 0.45, impact: 0.78, impactTime: 0.24, sparks: 9, smoke: 0.68, wave: 0 },
 };
 
-const tracerGeometry = new THREE.SphereGeometry(1, 10, 6);
+const tracerGeometry = new THREE.SphereGeometry(1, 10 * MODEL_DETAIL, 6);
 const rocketGeometry = new THREE.LatheGeometry([
   new THREE.Vector2(0, -1), new THREE.Vector2(0.86, -1),
   new THREE.Vector2(1, -0.74), new THREE.Vector2(1, 0.52), new THREE.Vector2(0, 1),
-], 8);
+], 8 * MODEL_DETAIL);
 const up = new THREE.Vector3(0, 1, 0);
 
 /** 弹体跟随目标的位置，在进入命中特效的同一帧结算伤害。 */

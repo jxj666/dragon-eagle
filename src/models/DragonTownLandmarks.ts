@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { gold, type LandmarkParts, limestone, plazaHeight, shade, stone, vermilion } from './LandmarkParts';
+import { MODEL_DETAIL } from './ModelDetail';
 
 function tiananmen(parts: LandmarkParts): void {
   const roof = 0xd89437;
@@ -16,7 +17,7 @@ function tiananmen(parts: LandmarkParts): void {
       arch.lineTo(radius, 0.115);
       arch.absarc(0, 0.115, radius, 0, Math.PI);
       arch.closePath();
-      parts.add(new THREE.ShapeGeometry(arch).rotateY(facing < 0 ? Math.PI : 0)
+      parts.add(new THREE.ShapeGeometry(arch, 12 * MODEL_DETAIL).rotateY(facing < 0 ? Math.PI : 0)
         .translate(x, 0.151, facing * 0.292), 0x513239);
     }
   }
@@ -25,10 +26,10 @@ function tiananmen(parts: LandmarkParts): void {
   for (const x of [-0.38, -0.25, -0.125, 0, 0.125, 0.25, 0.38]) {
     for (const z of [-0.217, 0.217]) parts.cylinder(0.016, 0.020, 0.18, x, 0.526, z, vermilion, 8);
   }
-  parts.hipRoof(0.96, 0.58, 0.644, 0.115, roof);
+  parts.tiledRoof(0.96, 0.58, 0.644, 0.115, roof);
   parts.box(0.61, 0.14, 0.29, 0, 0.767, 0, vermilion);
   parts.box(0.78, 0.024, 0.45, 0, 0.832, 0, gold);
-  parts.hipRoof(0.80, 0.47, 0.844, 0.13, roof);
+  parts.tiledRoof(0.80, 0.47, 0.844, 0.13, roof);
   parts.box(0.39, 0.027, 0.055, 0, 0.979, 0, gold);
 }
 
@@ -45,6 +46,8 @@ function potalaPalace(parts: LandmarkParts): void {
   for (const x of [-0.335, -0.20, -0.067, 0.067, 0.20, 0.335]) {
     parts.box(0.041, 0.071, 0.012, x, 0.358, 0.313, shade);
     parts.box(0.038, 0.076, 0.012, x, 0.572, 0.227, shade);
+    parts.box(0.056, 0.012, 0.017, x, 0.399, 0.317, 0x8d6e57);
+    parts.box(0.048, 0.012, 0.018, x, 0.616, 0.231, 0x947761);
   }
   for (const x of [-0.177, -0.06, 0.06, 0.177]) {
     parts.box(0.042, 0.073, 0.012, x, 0.795, 0.147, 0x4b3434);
@@ -75,7 +78,8 @@ function templeOfHeaven(parts: LandmarkParts): void {
   }
   for (const [radius, y] of [[0.43, 0.625], [0.345, 0.80], [0.255, 0.953]]) {
     parts.cylinder(radius * 0.95, radius * 0.95, 0.033, 0, y + 0.016, 0, gold, 16);
-    parts.lathe([[radius * 0.57, 0], [radius, 0], [radius * 0.71, 0.042], [radius * 0.42, 0.107], [radius * 0.29, 0.172]], y + 0.025, blue);
+    parts.lathe([[radius * 0.57, 0], [radius, 0], [radius * 0.87, 0.013], [radius * 0.71, 0.042],
+      [radius * 0.55, 0.076], [radius * 0.42, 0.107], [radius * 0.34, 0.14], [radius * 0.29, 0.172]], y + 0.025, blue);
     parts.cylinder(radius * 0.30, radius * 0.38, 0.05, 0, y + 0.181, 0, shadowBlue);
   }
   parts.sphere(0.049, 0, 1.17, 0, gold, 1.3);
@@ -100,10 +104,12 @@ function orientalPearl(parts: LandmarkParts): void {
   ] as const;
   for (const [radius, y] of [[0.248, 0.63], [0.182, 1.16], [0.082, 1.50]]) {
     for (const [start, end, segments, color] of bands) {
-      const surface = new THREE.SphereGeometry(radius, 12, segments, 0, 2 * Math.PI,
+      const surface = new THREE.SphereGeometry(radius, 12 * MODEL_DETAIL, segments, 0, 2 * Math.PI,
         start * Math.PI, (end - start) * Math.PI);
       parts.add(surface.scale(1, 0.88, 1).translate(0, y, 0), color);
     }
+    parts.add(new THREE.TorusGeometry(radius * 0.989, 0.004, 6, 12 * MODEL_DETAIL)
+      .rotateX(Math.PI / 2).translate(0, y + radius * 0.107, 0), 0xc0c9d0);
   }
   parts.cylinder(0.011, 0.029, 0.24, 0, 1.69, 0, silver, 8);
   parts.cylinder(0.004, 0.011, 0.09, 0, 1.85, 0, 0xe4ebf0, 6);
@@ -131,6 +137,14 @@ function taipei101(parts: LandmarkParts): void {
       const edge = side * size * 0.45;
       parts.box(0.018, 0.052, 0.043, edge, y + 0.151, 0, darkGlass);
       parts.box(0.043, 0.052, 0.018, 0, y + 0.151, edge, darkGlass);
+    }
+    const lean = Math.atan2(size * 0.086, sectionHeight * 0.81);
+    const length = Math.hypot(size * 0.086, sectionHeight * 0.81);
+    for (let face = 0; face < 4; face++) {
+      for (const offset of [-0.28, -0.14, 0.14, 0.28]) {
+        parts.add(new THREE.PlaneGeometry(0.008, length).rotateX(lean)
+          .translate(offset * size, y + sectionHeight * 0.535, size * 0.455).rotateY(face * Math.PI / 2), mullion);
+      }
     }
   }
 
@@ -163,9 +177,11 @@ function giantWildGoosePagoda(parts: LandmarkParts): void {
     opening.absarc(0, archBase, radius, 0, Math.PI);
     opening.closePath();
     for (let side = 0; side < 4; side++) {
-      parts.add(new THREE.ShapeGeometry(opening, 6)
+      parts.add(new THREE.ShapeGeometry(opening, 6 * MODEL_DETAIL)
         .translate(0, y + 0.020, size / 2 + 0.001)
         .rotateY(side * Math.PI / 2), 0x493a36);
+      parts.add(new THREE.BoxGeometry(size * 0.79, 0.010, 0.012)
+        .translate(0, y + height - 0.045, size / 2 - 0.006).rotateY(side * Math.PI / 2), paleBrick);
     }
     y += height;
   }
@@ -215,6 +231,7 @@ function bankOfChinaTower(parts: LandmarkParts): void {
     for (let y = 0.192; y + 0.26 < left; y += 0.26) {
       parts.beam(vertex(-half, y), vertex(half, y + 0.26), 0.011, brace);
       parts.beam(vertex(half, y), vertex(-half, y + 0.26), 0.011, brace);
+      parts.add(new THREE.PlaneGeometry(half * 1.88, 0.005).translate(0, y + 0.13, half + 0.003).rotateY(angle), 0x709aa3);
     }
   }
   parts.cylinder(0.008, 0.010, 0.116, 0, 1.493, 0, brace, 6);
@@ -254,6 +271,7 @@ function yanjiaoPhoenixInternational(parts: LandmarkParts): void {
     for (const x of [-0.225, -0.075, 0.121]) {
       parts.box(0.084, 0.122, 0.032, x, y, front + 0.040, floor % 3 === 0 ? glassShadow : glass);
       parts.box(0.011, 0.122, 0.008, x, y, front + 0.059, frame);
+      parts.box(0.083, 0.008, 0.010, x, y - 0.035, front + 0.060, frame);
       parts.box(0.111, 0.024, 0.074, x, y - 0.073, front + 0.029, frame);
     }
     for (const x of [-0.151, 0.024, wingX]) {
@@ -261,6 +279,9 @@ function yanjiaoPhoenixInternational(parts: LandmarkParts): void {
     }
     parts.box(0.089, 0.016, 0.045, wingX, y - 0.067, front + 0.025, frame);
     parts.box(0.079, 0.010, 0.009, wingX, y - 0.040, front + 0.049, shade);
+    for (const post of [-0.034, 0, 0.034]) {
+      parts.box(0.007, 0.032, 0.008, wingX + post, y - 0.054, front + 0.049, shade);
+    }
     for (const side of [-1, 1]) {
       parts.box(0.009, 0.102, 0.085, side * 0.317, y, towerZ - 0.065, glassShadow);
       parts.box(0.080, 0.102, 0.014, side * 0.16, y, towerZ - 0.200, glass);

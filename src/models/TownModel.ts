@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Team } from '../config';
 import { LandmarkParts } from './LandmarkParts';
+import { MODEL_DETAIL } from './ModelDetail';
 import { LARGE_TOWN_PLOTS, SITE_PLOTS, SiteModel } from './SiteModel';
 import { createTownLandmark, TOWN_LANDMARK_NAMES, TOWN_LANDMARK_NAMES_EN, type TownLandmark } from './TownLandmarks';
 
@@ -30,7 +31,7 @@ let gardenGeometry: THREE.BufferGeometry | undefined;
 
 function plantingGroundTexture(shape: FlowerbedShape | 'garden'): THREE.DataTexture {
   const isGarden = shape === 'garden';
-  const size = 64;
+  const size = 64 * MODEL_DETAIL;
   const pixels = new Uint8Array(size * size * 4);
   for (let row = 0; row < size; row++) for (let col = 0; col < size; col++) {
     const x = 2 * col / (size - 1) - 1;
@@ -78,9 +79,12 @@ function buildFlagFlowerbed(shape: FlowerbedShape): THREE.Group {
       return [Math.sin(angle) * 0.268, Math.cos(angle) * 0.268];
     });
   for (const [index, [x, z]] of plantings.entries()) {
-    parts.add(new THREE.IcosahedronGeometry(0.080).scale(1, 0.52, 0.79).translate(x, 0.035, z), 0x6a8252);
-    parts.add(new THREE.IcosahedronGeometry(0.033).scale(1, 0.64, 1).translate(x - 0.023, 0.078, z + 0.016), petals[index % petals.length]);
-    parts.add(new THREE.IcosahedronGeometry(0.024).translate(x + 0.028, 0.064, z - 0.017), petals[(index + 1) % petals.length]);
+    parts.add(new THREE.IcosahedronGeometry(0.080, 1).scale(1, 0.52, 0.79).translate(x, 0.035, z), 0x6a8252);
+    for (let flower = 0; flower < 2 * MODEL_DETAIL; flower++) {
+      const angle = flower * Math.PI / MODEL_DETAIL + index;
+      parts.add(new THREE.IcosahedronGeometry(0.024).scale(1, 0.68, 1)
+        .translate(x + 0.035 * Math.cos(angle), 0.066 + (flower % 2) * 0.014, z + 0.035 * Math.sin(angle)), petals[(index + flower) % petals.length]);
+    }
   }
   const flowers = new THREE.Mesh(parts.merge(), flowerbedMaterial);
   flowers.receiveShadow = true;
@@ -94,9 +98,10 @@ function getGardenGeometry(): THREE.BufferGeometry {
 
   const parts = new LandmarkParts();
   parts.cylinder(0.014, 0.021, 0.10, 0.135, 0.055, -0.077, 0x6b5840, 6);
-  parts.add(new THREE.IcosahedronGeometry(0.074).scale(1, 1.16, 1).translate(0.135, 0.138, -0.077), 0x527441);
+  parts.add(new THREE.IcosahedronGeometry(0.074, 1).scale(1, 1.16, 1).translate(0.135, 0.138, -0.077), 0x527441);
+  parts.add(new THREE.IcosahedronGeometry(0.047, 1).translate(0.097, 0.118, -0.046), 0x63844e);
   for (const [x, z] of [[-0.14, -0.12], [-0.13, 0.015], [0.13, 0.075]]) {
-    parts.add(new THREE.IcosahedronGeometry(0.052).scale(1, 0.68, 0.92).translate(x, 0.035, z), 0x5c8049);
+    parts.add(new THREE.IcosahedronGeometry(0.052, 1).scale(1, 0.68, 0.92).translate(x, 0.035, z), 0x5c8049);
     parts.add(new THREE.IcosahedronGeometry(0.019).translate(x, 0.064, z), 0xe5b97d);
   }
   gardenGeometry = parts.merge();
@@ -138,6 +143,7 @@ function houseGeometry(team: Team, floors: FloorCount): THREE.BufferGeometry {
   };
 
   box(width, height, depth, 0, height / 2, 0, walls);
+  box(width + 0.020, 0.036, depth + 0.020, 0, 0.018, 0, trim);
   box(1.055, 0.065, 0.795, 0, height + 0.015, 0, concrete);
 
   // 玻璃门和金属雨棚。
@@ -159,6 +165,8 @@ function houseGeometry(team: Team, floors: FloorCount): THREE.BufferGeometry {
       box(0.018, 0.215, 0.44, sign * (side + 0.003), y, 0, frame);
       box(0.012, 0.174, 0.40, sign * (side + 0.012), y, 0, glass);
       box(0.013, 0.174, 0.019, sign * (side + 0.018), y, 0, frame);
+      box(0.016, 0.012, 0.412, sign * (side + 0.016), y - 0.008, 0, frame);
+      box(0.041, 0.022, 0.46, sign * side, y - 0.108, 0, concrete);
       box(0.013, 0.024, 0.40, sign * (side + 0.017), y + 0.067, 0, reflection);
 
       for (const x of [-0.31, 0.31]) {
@@ -166,6 +174,7 @@ function houseGeometry(team: Team, floors: FloorCount): THREE.BufferGeometry {
         box(0.25, paneHeight + 0.04, 0.025, x, y, sign * (front + 0.004), frame);
         box(0.212, paneHeight, 0.012, x, y, sign * (front + 0.016), glass);
         box(0.019, paneHeight, 0.015, x, y, sign * (front + 0.021), frame);
+        box(0.217, 0.012, 0.014, x, y - 0.013, sign * (front + 0.020), frame);
         box(0.21, 0.022, 0.014, x, y + paneHeight / 2 - 0.021, sign * (front + 0.021), reflection);
         box(0.28, 0.023, 0.06, x, y - paneHeight / 2 - 0.012, sign * (front + 0.021), concrete);
       }
@@ -212,7 +221,8 @@ function houseGeometry(team: Team, floors: FloorCount): THREE.BufferGeometry {
       for (const z of [-0.432, 0.432]) {
         box(slope + 0.021, 0.052, 0.019, sign * run / 2, eave + rise / 2, z, concrete, roll);
       }
-      for (const fraction of [0.2, 0.4, 0.6, 0.8]) {
+      for (let course = 1; course <= 4 * MODEL_DETAIL; course++) {
+        const fraction = course / (4 * MODEL_DETAIL + 1);
         const x = sign * (run * fraction + 0.011);
         const y = eave + rise * (1 - fraction) + 0.021;
         box(0.013, 0.009, 0.838, x, y, 0, frame, roll);

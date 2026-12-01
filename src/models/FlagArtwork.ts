@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Team } from '../config';
 import { drawTeamEmblem, TEAM_EMBLEM_SIZE } from './TeamEmblem';
+import { MODEL_DETAIL } from './ModelDetail';
 
 const gold = '#f7d791';
 const clothColors = {
@@ -33,9 +34,12 @@ export function flagArtwork(king: boolean, team: Team, gray: boolean): THREE.Can
   if (cached) return cached;
 
   const canvas = document.createElement('canvas');
-  const w = canvas.width = king ? 640 : 320;
-  const h = canvas.height = king ? 384 : 160;
+  const w = king ? 640 : 320;
+  const h = king ? 384 : 160;
+  canvas.width = w * MODEL_DETAIL;
+  canvas.height = h * MODEL_DETAIL;
   const ctx = canvas.getContext('2d')!;
+  ctx.scale(MODEL_DETAIL, MODEL_DETAIL);
   const [light, dark, braid] = gray ? clothColors.neutral : clothColors[layout][team];
   const dye = ctx.createLinearGradient(0, 0, w, h);
   dye.addColorStop(0, dark);

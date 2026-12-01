@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BASE_PROGRESSION, type Team } from '../config';
 import { SITE_PLOTS, SiteModel } from './SiteModel';
 import { drawTeamEmblem, TEAM_EMBLEM_SIZE } from './TeamEmblem';
+import { MODEL_DETAIL } from './ModelDetail';
 
 const halfLength = 0.58;
 const halfDepth = 0.46;
@@ -80,7 +81,8 @@ function buildTent(team: Team, add: (geometry: THREE.BufferGeometry, color: numb
   profile.lineTo(0, ridgeHeight);
   profile.lineTo(-halfDepth, eaveHeight);
   profile.closePath();
-  const canvas = new THREE.ExtrudeGeometry(profile, { depth: halfLength * 2, bevelEnabled: false })
+  const canvas = new THREE.ExtrudeGeometry(profile, { depth: halfLength * 2, steps: MODEL_DETAIL, bevelEnabled: true,
+    bevelSegments: MODEL_DETAIL, bevelThickness: 0.004, bevelSize: 0.003 })
     .rotateY(Math.PI / 2).translate(-halfLength, 0, 0);
   const fabric = new THREE.Color(campColors[team]);
   const flap = fabric.clone().multiplyScalar(0.68).getHex();
@@ -105,6 +107,10 @@ function buildTent(team: Team, add: (geometry: THREE.BufferGeometry, color: numb
     }
     add(new THREE.BoxGeometry(halfLength * 2 + 0.008, 0.028, 0.024)
       .translate(0, eaveHeight, side * halfDepth), seam);
+    for (const x of [-0.29, -0.10, 0.10, 0.29]) {
+      add(new THREE.PlaneGeometry(0.008, slopeLength - 0.04).rotateX(tilt)
+        .translate(x, (ridgeHeight + eaveHeight) / 2 + 0.010, side * halfDepth / 2), flap);
+    }
 
     const endAngle = side * Math.PI / 2;
     add(new THREE.ShapeGeometry(profile).rotateY(endAngle).translate(side * (halfLength + 0.003), 0, 0), flap);

@@ -3,13 +3,18 @@ import type { ArenaMap } from '../config';
 import { overlaps, type Footprint, type GroundPoint } from '../core/Arena';
 import type { ArenaTerrain } from '../core/ArenaTerrain';
 import { LandmarkParts } from './LandmarkParts';
+import { MODEL_DETAIL } from './ModelDetail';
 
 function buildBroadleaf(): THREE.BufferGeometry {
   const parts = new LandmarkParts();
   parts.cylinder(0.05, 0.093, 0.78, 0, 0.39, 0, 0x625746, 7);
-  parts.add(new THREE.IcosahedronGeometry(1, 1).scale(0.38, 0.37, 0.35).translate(-0.04, 0.94, -0.04), 0x647c4d);
+  for (const side of [-1, 1]) {
+    parts.beam(new THREE.Vector3(0, 0.49, 0), new THREE.Vector3(side * 0.18, 0.82, 0.07), 0.028, 0x625746);
+  }
+  parts.add(new THREE.IcosahedronGeometry(1, MODEL_DETAIL).scale(0.38, 0.37, 0.35).translate(-0.04, 0.94, -0.04), 0x647c4d);
   parts.add(new THREE.IcosahedronGeometry(1, 1).scale(0.25, 0.25, 0.27).translate(0.23, 0.79, 0.10), 0x788857);
   parts.add(new THREE.IcosahedronGeometry(1, 1).scale(0.28, 0.24, 0.29).translate(-0.20, 0.74, 0.11), 0x53684a);
+  parts.add(new THREE.IcosahedronGeometry(1, 1).scale(0.18, 0.19, 0.22).translate(0.08, 1.12, -0.09), 0x758755);
   return parts.merge();
 }
 
@@ -22,21 +27,33 @@ function buildPine(): THREE.BufferGeometry {
     { radius: 0.17, height: 0.52, y: 1.21, color: 0x637b54 },
   ];
   for (const { radius, height, y, color } of layers) {
-    parts.cylinder(0, radius, height, 0, y, 0, color, 9);
+    parts.lathe([[radius * 0.42, -height / 2], [radius, -height * 0.39],
+      [radius * 0.63, -height * 0.03], [0, height / 2]], y, color, 9);
   }
   return parts.merge();
 }
 
 function buildRock(): THREE.BufferGeometry {
   const parts = new LandmarkParts();
-  parts.add(new THREE.DodecahedronGeometry(0.22).scale(1.3, 0.9, 1.1).translate(0, 0.12, 0), 0x8b8a7b);
+  const rock = new THREE.IcosahedronGeometry(0.22, 1);
+  const position = rock.getAttribute('position');
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i);
+    const y = position.getY(i);
+    const z = position.getZ(i);
+    const roughness = 0.96 + Math.sin(x * 21 + z * 12) * Math.cos(y * 16) * 0.12;
+    position.setXYZ(i, x * roughness, Math.max(-0.146, y * roughness), z * roughness);
+  }
+  rock.computeVertexNormals();
+  parts.add(rock.scale(1.3, 0.9, 1.1).translate(0, 0.12, 0), 0x8b8a7b);
   return parts.merge();
 }
 
 function buildBush(): THREE.BufferGeometry {
   const parts = new LandmarkParts();
-  parts.add(new THREE.IcosahedronGeometry(0.20).scale(1, 0.76, 1).translate(-0.12, 0.11, 0), 0x65744b);
-  parts.add(new THREE.IcosahedronGeometry(0.16).translate(0.12, 0.11, 0.04), 0x7a8654);
+  parts.add(new THREE.IcosahedronGeometry(0.20, 1).scale(1, 0.76, 1).translate(-0.12, 0.11, 0), 0x65744b);
+  parts.add(new THREE.IcosahedronGeometry(0.16, 1).translate(0.12, 0.11, 0.04), 0x7a8654);
+  parts.add(new THREE.IcosahedronGeometry(0.11, 1).translate(0.02, 0.19, -0.055), 0x71834e);
   return parts.merge();
 }
 
@@ -50,16 +67,24 @@ function buildFarmhouse(): THREE.BufferGeometry {
   parts.box(0.19, 0.125, 0.025, -0.28, 0.31, 0.386, 0x55696a);
   parts.box(0.22, 0.035, 0.048, -0.28, 0.23, 0.391, 0xcbb89c);
   parts.box(0.018, 0.13, 0.025, -0.28, 0.31, 0.397, 0xd1c0a5);
+  parts.box(0.21, 0.033, 0.082, 0.14, 0.016, 0.410, 0xa89479);
+  for (const x of [-0.43, -0.26, -0.09, 0.08, 0.25, 0.42]) {
+    parts.box(0.10, 0.022, 0.06, x, 0.936, 0, 0x82533f);
+  }
   return parts.merge();
 }
 
 function buildSheep(): THREE.BufferGeometry {
   const parts = new LandmarkParts();
-  parts.add(new THREE.IcosahedronGeometry(0.24, 1).scale(0.77, 0.69, 1.18).translate(0, 0.25, 0), 0xdcd5bc);
-  parts.add(new THREE.IcosahedronGeometry(0.091, 1).scale(0.90, 1, 1.24).translate(0, 0.23, 0.24), 0x6b665b);
+  parts.add(new THREE.IcosahedronGeometry(0.24, MODEL_DETAIL).scale(0.77, 0.69, 1.18).translate(0, 0.25, 0), 0xdcd5bc);
+  parts.add(new THREE.IcosahedronGeometry(0.091, MODEL_DETAIL).scale(0.90, 1, 1.24).translate(0, 0.23, 0.24), 0x6b665b);
+  parts.add(new THREE.IcosahedronGeometry(0.065, 1).scale(1.10, 0.67, 1).translate(0, 0.293, 0.228), 0xe7dfca);
   for (const side of [-1, 1]) {
     parts.box(0.06, 0.03, 0.043, side * 0.08, 0.263, 0.23, 0x796e60);
-    for (const z of [-0.13, 0.13]) parts.box(0.05, 0.14, 0.05, side * 0.092, 0.07, z, 0x716957);
+    for (const z of [-0.13, 0.13]) {
+      parts.cylinder(0.032, 0.021, 0.14, side * 0.092, 0.074, z, 0x716957, 5);
+      parts.box(0.045, 0.029, 0.052, side * 0.092, 0.014, z + 0.005, 0x53493d);
+    }
   }
   return parts.merge();
 }
@@ -214,6 +239,7 @@ function buildGroundTexture(worldSize: number): THREE.DataTexture {
   const soil = tiledNoise(41, resolution, random);
   const turf = tiledNoise(107, resolution, random);
   const grit = tiledNoise(526, resolution, random);
+  const fineGrit = tiledNoise(526 * MODEL_DETAIL, resolution, random);
   const pixels = new Uint8Array(resolution ** 2 * 4);
 
   for (let y = 0; y < resolution; y++) {
@@ -226,7 +252,7 @@ function buildGroundTexture(worldSize: number): THREE.DataTexture {
       const dry = THREE.MathUtils.smoothstep(0.56 * patch + 0.24 * earth + 0.20 * (1 - wet), 0.45, 0.73);
       const bare = THREE.MathUtils.smoothstep(earth * 0.57 + canopy * 0.43, 0.46, 0.83) * dry;
       const green = THREE.MathUtils.smoothstep(wet * 0.75 + canopy * 0.25, 0.33, 0.78) * (1 - dry);
-      const flecks = (grain - 0.5) * 10 + (canopy - 0.5) * 15 + (random() - 0.5) * 4;
+      const flecks = (grain - 0.5) * 8 + (canopy - 0.5) * 15 + (fineGrit(x, y) - 0.5) * 7 + (random() - 0.5) * 3;
       const pixel = (y * resolution + x) * 4;
       pixels[pixel] = 103 - green * 14 + dry * 29 + bare * 19 + flecks;
       pixels[pixel + 1] = 114 + green * 10 + dry * 5 + bare * 11 + flecks;

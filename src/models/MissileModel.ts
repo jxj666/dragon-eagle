@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { MissileVariant } from '../data/EffectCards';
+import { MODEL_DETAIL } from './ModelDetail';
 
 type Outline = readonly (readonly [number, number])[];
 
@@ -24,7 +25,7 @@ const profiles = {
 const templates = new Map<MissileVariant, THREE.Group>();
 
 function shellGeometry(outline: Outline, radius: number, length: number): THREE.LatheGeometry {
-  return new THREE.LatheGeometry(outline.map(([r, y]) => new THREE.Vector2(radius * r, length * y)), 24);
+  return new THREE.LatheGeometry(outline.map(([r, y]) => new THREE.Vector2(radius * r, length * y)), 24 * MODEL_DETAIL);
 }
 
 function finGeometry(outline: Outline, radius: number, length: number, rotations: readonly number[]): THREE.BufferGeometry {
@@ -60,11 +61,10 @@ export function buildMissileModel(variant: MissileVariant): THREE.Group {
     new THREE.Mesh(finGeometry(tail, radius, length, [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5]), dark),
   );
 
-  for (const y of [join - 0.018, -0.396]) {
-    const seam = new THREE.Mesh(new THREE.CylinderGeometry(radius * 1.008, radius * 1.008, length * 0.019, 24), stripe);
-    seam.position.y = y * length;
-    model.add(seam);
-  }
+  const seams = [join - 0.013, join - 0.032, -0.380, -0.399].map((y) =>
+    new THREE.CylinderGeometry(radius * 1.008, radius * 1.008, length * 0.008, 24 * MODEL_DETAIL).translate(0, y * length, 0));
+  model.add(new THREE.Mesh(mergeGeometries(seams), stripe));
+  for (const seam of seams) seam.dispose();
   if (variant === 'tomahawk') {
     const sweptWing = [[0.89, -0.09], [3.16, -0.132], [3.21, -0.068], [2.14, 0.077], [0.92, 0.143]] as const;
     const intake = new THREE.Mesh(new THREE.BoxGeometry(radius * 0.89, length * 0.183, radius * 0.45), fairing);

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { gold, type LandmarkParts, limestone, plazaHeight, shade, stone } from './LandmarkParts';
+import { MODEL_DETAIL } from './ModelDetail';
 
 function empireStateBuilding(parts: LandmarkParts): void {
   const facade = 0xbcae96;
@@ -19,9 +20,10 @@ function empireStateBuilding(parts: LandmarkParts): void {
       parts.box(0.014, 0.64, 0.039, sign * 0.322, 0.614, offset, windows);
       parts.box(0.014, 0.38, 0.039, sign * 0.249, 1.136, offset, windows);
     }
-    for (const y of [0.43, 0.62, 0.81]) {
-      parts.box(0.59, 0.024, 0.027, 0, y, sign * 0.283, stone);
-      parts.box(0.027, 0.024, 0.51, sign * 0.324, y, 0, stone);
+    for (let row = 0; row < 3 * MODEL_DETAIL; row++) {
+      const y = 0.385 + 0.094 * row;
+      parts.box(0.59, 0.014, 0.027, 0, y, sign * 0.283, stone);
+      parts.box(0.027, 0.014, 0.51, sign * 0.324, y, 0, stone);
     }
   }
   parts.box(0.53, 0.037, 0.49, 0, 1.346, 0, limestone);
@@ -35,10 +37,15 @@ function statueOfLiberty(parts: LandmarkParts): void {
   parts.box(0.60, 0.076, 0.60, 0, 0.23, 0, limestone);
   parts.box(0.44, 0.38, 0.43, 0, 0.453, 0, 0xb4a188);
   parts.box(0.52, 0.063, 0.50, 0, 0.66, 0, limestone);
+  parts.box(0.468, 0.024, 0.455, 0, 0.617, 0, stone);
   parts.box(0.124, 0.147, 0.014, 0, 0.434, 0.219, shade);
   parts.cylinder(0.108, 0.183, 0.42, 0, 0.899, 0, copper, 9);
   parts.cylinder(0.116, 0.103, 0.16, 0, 1.12, 0, copper, 9);
   parts.beam(new THREE.Vector3(0.05, 1.16, 0.08), new THREE.Vector3(-0.11, 0.75, 0.13), 0.027, brightCopper);
+  for (const x of [-0.12, -0.065, 0.035, 0.105]) {
+    parts.beam(new THREE.Vector3(x * 0.53, 1.078, 0.095),
+      new THREE.Vector3(x, 0.701, Math.sqrt(0.179 ** 2 - x ** 2)), 0.01, x < 0 ? brightCopper : 0x4b8773);
+  }
   parts.sphere(0.081, 0, 1.276, 0.022, copper, 1.17);
   parts.box(0.052, 0.042, 0.045, 0, 1.272, 0.095, brightCopper);
   parts.cylinder(0.093, 0.093, 0.038, 0, 1.322, 0.019, brightCopper);
@@ -65,7 +72,7 @@ function capitol(parts: LandmarkParts): void {
   parts.box(0.51, 0.068, 0.25, 0, 0.17, 0.359, 0xf5eddb);
   parts.box(0.43, 0.18, 0.017, 0, 0.30, 0.329, shade);
   for (const x of [-0.213, -0.106, 0, 0.106, 0.213]) {
-    parts.cylinder(0.022, 0.022, 0.275, x, 0.328, 0.36, 0xf8eed9, 8);
+    parts.flutedColumn(0.020, 0.022, 0.275, x, 0.328, 0.36, 0xf8eed9);
   }
   for (const x of [-0.43, -0.33, 0.33, 0.43]) {
     parts.box(0.043, 0.111, 0.016, x, 0.31, 0.253, shade);
@@ -78,7 +85,8 @@ function capitol(parts: LandmarkParts): void {
       .translate(Math.sin(angle) * 0.226, 0.62, Math.cos(angle) * 0.226), shade);
   }
   parts.cylinder(0.245, 0.245, 0.038, 0, 0.71, 0, 0xf5eddb, 16);
-  parts.lathe([[0.242, 0], [0.234, 0.072], [0.203, 0.147], [0.148, 0.208], [0.083, 0.244], [0.04, 0.253]], 0.73, dome);
+  parts.lathe([[0.242, 0], [0.240, 0.035], [0.234, 0.072], [0.221, 0.113], [0.203, 0.147],
+    [0.178, 0.180], [0.148, 0.208], [0.116, 0.229], [0.083, 0.244], [0.055, 0.252], [0.04, 0.253]], 0.73, dome);
   parts.cylinder(0.047, 0.052, 0.094, 0, 1.022, 0, limestone);
   parts.sphere(0.031, 0, 1.092, 0, stone, 1.3);
 }
@@ -98,7 +106,9 @@ function whiteHouse(parts: LandmarkParts): void {
   }
   parts.box(0.46, 0.04, 0.32, 0, 0.174, 0.30, white);
   for (const x of [-0.182, -0.06, 0.06, 0.182]) {
-    parts.cylinder(0.021, 0.025, 0.337, x, 0.353, 0.386, white, 8);
+    parts.flutedColumn(0.020, 0.023, 0.337, x, 0.353, 0.386, white);
+    parts.box(0.052, 0.018, 0.052, x, 0.191, 0.386, stone);
+    parts.box(0.047, 0.018, 0.049, x, 0.512, 0.386, white);
   }
   parts.box(0.46, 0.036, 0.26, 0, 0.527, 0.312, white);
   const pediment = new THREE.Shape();
@@ -135,8 +145,16 @@ function pentagon(parts: LandmarkParts): void {
     const height = (0.113 - ring * 0.007) * 1.5;
     parts.add(new THREE.ExtrudeGeometry(outline, { depth: height, bevelEnabled: false })
       .rotateX(-Math.PI / 2).translate(0, 0.137, 0), ring % 2 === 0 ? 0xc4c4b4 : 0xaaa998);
+    // The five straight facades stay legible as the roof rings step inward.
+    for (let side = 0; side < 5; side++) {
+      const yaw = side * Math.PI * 2 / 5;
+      const apothem = radius * Math.cos(Math.PI / 5);
+      const length = radius * 2 * Math.sin(Math.PI / 5);
+      parts.add(new THREE.BoxGeometry(length * 0.89, 0.009, 0.010)
+        .translate(0, 0.137 + height * 0.78, apothem + 0.001).rotateY(yaw), 0x8a8f85);
+    }
   }
-  parts.cylinder(0.123, 0.123, 0.023, 0, 0.151, 0, 0x758964, 5);
+  parts.add(new THREE.CylinderGeometry(0.123, 0.123, 0.023, 5).translate(0, 0.151, 0), 0x758964);
   for (let corner = 0; corner < 5; corner++) {
     const angle = corner * Math.PI * 2 / 5;
     parts.sphere(0.024, Math.cos(angle) * 0.073, 0.178, Math.sin(angle) * 0.073, 0x536c4e);
@@ -153,6 +171,10 @@ function washingtonMonument(parts: LandmarkParts): void {
   parts.squareFrustum(0.127, 0.177, 0.943, 1.073, marble);
   parts.squareFrustum(0, 0.127, 0.169, 1.629, 0xf6efe0);
   parts.box(0.033, 0.067, 0.012, 0, 0.218, 0.100, 0x665d53);
+  for (const direction of [-1, 1]) {
+    parts.box(0.028, 0.011, 0.002, 0, 1.521, direction * 0.065, 0x827c70);
+    parts.box(0.002, 0.011, 0.028, direction * 0.065, 1.521, 0, 0x827c70);
+  }
   for (let index = 0; index < 10; index++) {
     const angle = index * Math.PI * 2 / 10;
     const x = Math.sin(angle) * 0.324;
@@ -183,14 +205,15 @@ function lincolnMemorial(parts: LandmarkParts): void {
   parts.sphere(0.022, 0, 0.36, back + 0.155, marble, 1.2);
 
   const addColumn = (x: number, z: number) => {
-    parts.cylinder(0.015, 0.021, 0.246, x, 0.348, z, marble, 8);
-    parts.box(0.048, 0.021, 0.044, x, 0.476, z, frieze);
+    parts.flutedColumn(0.010, 0.014, 0.246, x, 0.348, z, marble);
+    parts.box(0.034, 0.015, 0.034, x, 0.474, z, frieze);
+    parts.box(0.034, 0.010, 0.034, x, 0.225, z, frieze);
   };
   for (const z of [back + 0.232, back - 0.232]) {
     for (let column = 0; column < 8; column++) addColumn(-0.394 + column * 0.1126, z);
   }
   for (const x of [-0.394, 0.394]) {
-    for (const offset of [-0.141, -0.047, 0.047, 0.141]) addColumn(x, back + offset);
+    for (let column = 1; column < 11; column++) addColumn(x, back - 0.232 + 0.464 * column / 11);
   }
 
   parts.box(0.927, 0.061, 0.557, 0, 0.512, back, marble);
@@ -212,18 +235,19 @@ function metropolisSuperman(parts: LandmarkParts): void {
   const cape = new THREE.Shape();
   cape.moveTo(-0.153, 1.123);
   cape.lineTo(0.153, 1.123);
-  cape.lineTo(0.272, 0.513);
-  cape.lineTo(0.07, 0.473);
-  cape.lineTo(-0.244, 0.520);
+  cape.quadraticCurveTo(0.185, 0.77, 0.272, 0.513);
+  cape.quadraticCurveTo(0.146, 0.498, 0.07, 0.473);
+  cape.quadraticCurveTo(-0.076, 0.505, -0.244, 0.520);
+  cape.quadraticCurveTo(-0.192, 0.77, -0.153, 1.123);
   cape.closePath();
-  parts.add(new THREE.ExtrudeGeometry(cape, { depth: 0.041, bevelEnabled: false })
+  parts.add(new THREE.ExtrudeGeometry(cape, { depth: 0.041, curveSegments: 6 * MODEL_DETAIL, bevelEnabled: false })
     .rotateX(0.144).translate(0, 0.020, -0.247), 0xa33336);
   for (const x of [-0.115, 0.101]) {
     parts.beam(new THREE.Vector3(x, 0.54, -0.159), new THREE.Vector3(x * 0.62, 1.06, -0.109), 0.018, red);
   }
 
-  parts.add(new THREE.SphereGeometry(1, 12, 8).scale(0.180, 0.194, 0.101).translate(0, 1.014, 0.009), blue);
-  parts.add(new THREE.SphereGeometry(1, 10, 7).scale(0.126, 0.090, 0.085).translate(0, 0.842, 0.010), red);
+  parts.add(new THREE.SphereGeometry(1, 12 * MODEL_DETAIL, 8).scale(0.180, 0.194, 0.101).translate(0, 1.014, 0.009), blue);
+  parts.add(new THREE.SphereGeometry(1, 10 * MODEL_DETAIL, 7).scale(0.126, 0.090, 0.085).translate(0, 0.842, 0.010), red);
   parts.box(0.224, 0.024, 0.165, 0, 0.893, 0.009, gold);
   for (const side of [-1, 1]) {
     const x = side * 0.110;
