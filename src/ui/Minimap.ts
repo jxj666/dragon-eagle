@@ -1,3 +1,4 @@
+import { Frustum, Matrix4, type PerspectiveCamera, type Plane } from 'three';
 import type { ArenaMap, Team } from '../config';
 import type { GroundPoint } from '../core/Arena';
 import type { VisionCircle } from '../entities/FogLayer';
@@ -21,6 +22,38 @@ export interface MinimapState {
   vision: readonly VisionCircle[];
 }
 
+interface MapLayout {
+  arena: ArenaMap;
+  state: MinimapState;
+  axis: number;
+  bounds: [number, number, number, number];
+}
+
+/** Slice the camera frustum with the tactical ground plane inside the arena. */
+function groundInView({ width, depth }: ArenaMap, planes: readonly Plane[]): GroundPoint[] {
+  const x = width / 2;
+  const z = depth / 2;
+  let area: GroundPoint[] = [{ x: -x, z: -z }, { x, z: -z }, { x, z }, { x: -x, z }];
+  for (const { normal, constant } of planes) {
+    if (area.length === 0) break;
+    const clipped: GroundPoint[] = [];
+    let previous = area[area.length - 1];
+    let before = normal.x * previous.x + normal.z * previous.z + constant;
+    for (const point of area) {
+      const after = normal.x * point.x + normal.z * point.z + constant;
+      if ((before < 0) !== (after < 0)) {
+        const t = before / (before - after);
+        clipped.push({ x: previous.x + (point.x - previous.x) * t, z: previous.z + (point.z - previous.z) * t });
+      }
+      if (after >= 0) clipped.push(point);
+      previous = point;
+      before = after;
+    }
+    area = clipped;
+  }
+  return area;
+}
+
 const SIZE = 256;
 const MAP_PADDING = 6;
 const TEAM_MARKER: Record<Team, string> = { ally: '#da846e', enemy: '#a3c3d7' };
@@ -29,14 +62,20 @@ const NEUTRAL_MARKER = '#b5b29a';
 export class Minimap {
   private readonly context: CanvasRenderingContext2D | null;
   private readonly fog: CanvasRenderingContext2D | null;
+  private readonly projection = new Matrix4();
+  private readonly lastProjection = new Matrix4();
+  private readonly frustum = new Frustum();
+  private layout: MapLayout | null = null;
+  private viewportArena?: ArenaMap;
+  private viewport: readonly GroundPoint[] = [];
 
-  constructor(root: HTMLElement) {
+  constructor(root: HTMLElement, private readonly camera: PerspectiveCamera) {
     const canvas = root.ownerDocument.createElement('canvas');
     canvas.id = 'battle-minimap';
     canvas.width = SIZE;
     canvas.height = SIZE;
     canvas.setAttribute('role', 'img');
-    bindTranslation(canvas, 'aria-label', '战场小地图，己方位于下方', 'Battlefield minimap, with your side at the bottom');
+    bindTranslation(canvas, 'aria-label', '战场小地图，己方位于下方，虚线标示镜头范围', 'Battlefield minimap, with your side at the bottom and a dashed camera outline');
     this.context = canvas.getContext('2d');
     root.appendChild(canvas);
 
@@ -56,24 +95,66 @@ export class Minimap {
     const canvasHeight = Math.ceil(depth) + 2 * MAP_PADDING;
     if (context.canvas.width !== canvasWidth) context.canvas.width = canvasWidth;
     if (context.canvas.height !== canvasHeight) context.canvas.height = canvasHeight;
-    const centerX = canvasWidth / 2;
-    const centerY = canvasHeight / 2;
-    const left = centerX - width / 2;
-    const top = centerY - depth / 2;
     // 玩家换边时旋转俯视图，与开局镜头朝向一致。
     const axis = viewer === 'ally' ? -scale : scale;
+    const bounds: MapLayout['bounds'] = [(canvasWidth - width) / 2, (canvasHeight - depth) / 2, width, depth];
+    this.layout = { arena, state, axis, bounds };
+    this.updateFog(context, state.vision, axis, bounds);
+    this.projectViewport();
+    this.paint();
+  }
+
+  updateViewport(): void {
+    if (this.projectViewport()) this.paint();
+  }
+
+  private projectViewport(): boolean {
+    const arena = this.layout?.arena;
+    if (!arena) return false;
+    this.camera.updateMatrixWorld();
+    this.projection.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
+    if (this.viewportArena === arena && this.lastProjection.equals(this.projection)) return false;
+    this.viewportArena = arena;
+    this.lastProjection.copy(this.projection);
+    this.frustum.setFromProjectionMatrix(this.projection);
+    this.viewport = groundInView(arena, this.frustum.planes);
+    return true;
+  }
+
+  private paint(): void {
+    const context = this.context;
+    if (!context || !this.layout) return;
+    const { state, axis, bounds: [left, top, width, depth] } = this.layout;
+    const { width: canvasWidth, height: canvasHeight } = context.canvas;
+    const centerX = canvasWidth / 2;
+    const centerY = canvasHeight / 2;
 
     context.clearRect(0, 0, canvasWidth, canvasHeight);
     context.fillStyle = '#323c30';
     context.fillRect(left, top, width, depth);
     context.fillStyle = '#424e3b';
     context.fillRect(left, centerY, width, depth / 2);
-    this.drawFog(context, state.vision, axis, [left, top, width, depth]);
+    if (this.fog) context.drawImage(this.fog.canvas, 0, 0);
     context.strokeStyle = '#857e6080';
     context.lineWidth = 1;
     context.strokeRect(left, top, width, depth);
     context.fillStyle = '#77725b66';
     context.fillRect(left, centerY, width, 1);
+
+    if (this.viewport.length >= 3) {
+      const [first, ...rest] = this.viewport;
+      context.save();
+      context.beginPath();
+      context.moveTo(centerX + first.x * axis, centerY + first.z * axis);
+      for (const { x, z } of rest) context.lineTo(centerX + x * axis, centerY + z * axis);
+      context.closePath();
+      context.setLineDash([7, 5]);
+      context.lineWidth = 2;
+      context.strokeStyle = '#eee6cc';
+      context.globalAlpha = 0.6;
+      context.stroke();
+      context.restore();
+    }
 
     for (const site of state.sites) {
       const x = centerX + site.pos.x * axis;
@@ -111,7 +192,7 @@ export class Minimap {
     }
   }
 
-  private drawFog(
+  private updateFog(
     context: CanvasRenderingContext2D,
     vision: readonly VisionCircle[],
     axis: number,
@@ -138,6 +219,5 @@ export class Minimap {
       fog.fillStyle = gradient;
       fog.fillRect(x - radius, y - radius, radius * 2, radius * 2);
     }
-    context.drawImage(fog.canvas, 0, 0);
   }
 }

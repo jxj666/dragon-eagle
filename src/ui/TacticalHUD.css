@@ -468,7 +468,6 @@
 #hud.tactical-hud:not(.choosing-team) .world-label .hp-bar {
   border-radius: 1px;
   background: #151912;
-  opacity: 0.7;
 }
 
 #hud.tactical-hud:not(.choosing-team) .world-label.ally .hp-fill { background: var(--tactical-red); }

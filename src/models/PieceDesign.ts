@@ -131,18 +131,20 @@ export function targetsOnlyAir({ model, airDefense }: { model: PieceDesign; airD
     isAirDefenseInfantry(model) || isStationaryAirDefenseDesign(model);
 }
 
-export function canTargetAltitude(
+export function canEngageTarget(
   attacker: { model: PieceDesign; damage: number; airDefense: boolean; maxTargetAltitude: number },
   altitude: number,
-  target?: PieceDesign,
+  target?: { model?: PieceDesign; pieceType?: string },
 ): boolean {
   if (attacker.damage <= 0) return false;
   if (isGroundAttackFighter(attacker.model)) return altitude === 0;
-  const targetFamily = target && pieceFamily(target);
+  const targetModel = target?.model;
+  const targetFamily = targetModel && pieceFamily(targetModel);
+  if (isAntiTankInfantry(attacker.model) && (targetFamily === 'infantry' || target?.pieceType === '兵')) return false;
   if (targetFamily && isAirDefenseInfantry(attacker.model) && targetFamily !== 'helicopter') return false;
   return altitude <= attacker.maxTargetAltitude &&
     (!targetsOnlyAir(attacker) || altitude > 0) &&
-    !(target && isPatrolAircraft(target) && pieceFamily(attacker.model) === 'helicopter');
+    !(targetModel && isPatrolAircraft(targetModel) && pieceFamily(attacker.model) === 'helicopter');
 }
 
 export function isStationaryUnit({ model }: { model: PieceDesign }): boolean {

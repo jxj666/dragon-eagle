@@ -986,8 +986,8 @@ body {
 .world-label .hp-bar {
   height: 3px;
   border-radius: 4px;
-  background: rgba(20, 28, 44, 0.75);
-  opacity: 0.3;
+  background: #141c2c;
+  opacity: 0.6;
   overflow: hidden;
 }
 

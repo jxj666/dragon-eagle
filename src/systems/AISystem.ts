@@ -8,7 +8,7 @@ import { isEffectCard, MISSILE_BLAST_DIAMETER, type CardDef, type EffectCardDef 
 import { clampToArena, groundDistanceSquared, type GroundPoint } from '../core/Arena';
 import { drawHand } from '../core/Deck';
 import { EventBus } from '../core/EventBus';
-import { AIRCRAFT_PATROL_RADIUS, canTargetAltitude, isFighterDesign, isGroundAttackFighter, isPatrolAircraft, isReconDesign, isSniperInfantry, isStationaryUnit, targetsOnlyAir, unitDeploymentCount } from '../models/PieceDesign';
+import { AIRCRAFT_PATROL_RADIUS, canEngageTarget, isFighterDesign, isGroundAttackFighter, isPatrolAircraft, isReconDesign, isSniperInfantry, isStationaryUnit, targetsOnlyAir, unitDeploymentCount } from '../models/PieceDesign';
 import type { BattleMapState } from './BattleSystem';
 
 const profiles = {
@@ -28,7 +28,7 @@ function nearSite(unit: ObservedUnit, site: Site, distance: number): boolean {
 }
 
 function canHit(card: UnitStats, target: ObservedUnit): boolean {
-  return canTargetAltitude(card, target.altitude, target.stats.model);
+  return canEngageTarget(card, target.altitude, target.stats);
 }
 
 function expectedDps(card: UnitStats, target: ObservedUnit): number {
@@ -134,7 +134,7 @@ function unitPlacement(
   const spacing = standOff ? Math.max(0.75, reach * (stationary ? 0.72 : 0.5)) : site.occupyRadius - 0.12;
   const airDefenses = card.flightAltitude > 0 ? opponents.filter((unit) =>
     (unit.stats.airDefense || ((recon || groundAttack) && isFighterDesign(unit.stats.model))) &&
-    canTargetAltitude(unit.stats, card.flightAltitude, card.model)) : [];
+    canEngageTarget(unit.stats, card.flightAltitude, card)) : [];
   const strength = Math.min(75, card.hp * count) * 0.06 + Math.min(5, speed) * 0.3 +
     Math.min(14, card.range) * 0.12 + (count - 1) * 0.5;
   const value = (recon ? 3.25 : strength + matchup - (stationary && !aim ? 2 : 0)) - card.cost * 0.65;

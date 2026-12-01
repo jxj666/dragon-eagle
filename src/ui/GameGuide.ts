@@ -3,7 +3,7 @@ import type { Team, UnitDef } from '../config';
 import { AIR_DEFENSE_DEPLOYMENT_TIME, INFANTRY_SQUAD_COST, MAX_UNIT_COST, MAX_UNIT_STARS, MIN_HELICOPTER_STARS, RECON_STARS } from '../data/EditorData';
 import { CARD_TYPE_LABELS, EFFECT_CARDS, getCardType, MISSILE_BLAST_DIAMETER, isEffectCard } from '../data/EffectCards';
 import type { CardDef, CardType } from '../data/EffectCards';
-import { AIRCRAFT_PATROL_RADIUS, detectionMultiplier, GROUND_ATTACK_ALTITUDE_OFFSET, INFANTRY_DEPLOYMENT_COUNT, isAirDefenseInfantry, isGroundAttackFighter, isPatrolAircraft, pieceFamily, targetsOnlyAir } from '../models/PieceDesign';
+import { AIRCRAFT_PATROL_RADIUS, detectionMultiplier, GROUND_ATTACK_ALTITUDE_OFFSET, INFANTRY_DEPLOYMENT_COUNT, isAirDefenseInfantry, isAntiTankInfantry, isGroundAttackFighter, isPatrolAircraft, pieceFamily, targetsOnlyAir } from '../models/PieceDesign';
 import type { CardArtwork } from './CardArtwork';
 import { icon } from './Icons';
 import { getCardDisplayName } from './CardIdentity';
@@ -120,7 +120,7 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement, ar
             <h3>${localized("查看战场", "Viewing the Battlefield")}</h3>
             <ul class="guide-quick-steps">
               <li>${localized("拖动可平移战场，用鼠标滚轮或双指捏合缩放。使用小地图旁的「视角」切换角度。", "Drag to pan. Scroll or pinch to zoom. Use the angle control next to the minimap to change the view.")}</li>
-              <li>${localized("小地图上，菱形是主基地，圆圈是普通城镇。", "On the minimap, diamonds mark HQs and circles mark ordinary towns.")}</li>
+              <li>${localized("小地图上，菱形是主基地，圆圈是普通城镇，虚线框是镜头范围。", "On the minimap, diamonds mark HQs, circles mark ordinary towns, and the dashed outline shows the camera view.")}</li>
               <li>${localized("鼠标悬停可看单位和地标名称，手机可在未选牌时轻点模型。", "Hover to see unit or landmark names. On touchscreens, tap a model with no card selected.")}</li>
             </ul>
           </div>
@@ -133,8 +133,8 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement, ar
               `Select a unit card and choose a destination. If you place a ground unit on a town or HQ, the marker moves just outside the site. Units enter from your side and travel to that spot. Mobile units usually act independently after reaching it or taking fire. Units are immune to damage for ${BATTLE.spawnProtection}s after entering.`,
             )}</p>
             <p>${localized(
-              `普通步兵卡默认消耗 ${INFANTRY_SQUAD_COST} 个行动点，派出 ${INFANTRY_DEPLOYMENT_COUNT} 名步兵，分别前往落点及附近空地。反坦克步兵、狙击兵和防空步兵每张牌默认消耗 1 个行动点，派出 1 人。`,
-              `A standard infantry card costs ${INFANTRY_SQUAD_COST} AP and deploys ${INFANTRY_DEPLOYMENT_COUNT} soldiers around the destination. Anti-tank infantry, snipers and air defense infantry cost 1 AP and deploy one soldier each.`,
+              `所有步兵卡默认从 1 星解锁。普通步兵卡消耗 ${INFANTRY_SQUAD_COST} 个行动点，派出 ${INFANTRY_DEPLOYMENT_COUNT} 名步兵，分别前往落点及附近空地。反坦克步兵、狙击兵和防空步兵每张牌默认消耗 1 个行动点，派出 1 人。ZBL-08、斯特赖克、04A 和 M2 步战车从 2 星解锁。`,
+              `All infantry cards unlock at level 1 by default. A standard infantry card costs ${INFANTRY_SQUAD_COST} AP and deploys ${INFANTRY_DEPLOYMENT_COUNT} soldiers around the destination. Anti-tank infantry, snipers, and air defense infantry cost 1 AP and deploy one soldier each. The ZBL-08, Stryker, Type 04A, and M2 unlock at level 2.`,
             )}</p>
             <p>${localized(
               "开局时整张战场地图都已探索。当前视野内保持清晰，视野以外覆盖半透明灰雾。敌方棋子只在当前视野内显示。",
@@ -172,8 +172,8 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement, ar
               `The M777 and stationary air defense units set up and hold position on arrival. The HQ-16F and Patriot are 3-star medium-range units. The HQ-9 and Typhon are 5-star long-range units. Air defense setup takes ${AIR_DEFENSE_DEPLOYMENT_TIME.min}–${AIR_DEFENSE_DEPLOYMENT_TIME.max}s.`,
             )}</p>
             <p>${localized(
-              "普通棋子发现射程和射高内的可见敌军时停下交战。可自主移动的棋子优先向较近的城镇或敌军移动。到达城镇后，会绕开建筑接近城镇附近可攻击的敌军。",
-              "Units stop to fight visible enemies within range and below their target ceiling. Mobile ground units head toward nearby towns or enemy units, moving around buildings to engage targets near a town.",
+              "普通棋子发现射程和射高内的可见敌军时停下交战。可自主移动的棋子优先向较近的城镇或敌军移动，持续受阻时会在附近寻找绕行路线。",
+              "Units stop to fight visible enemies within range and below their target ceiling. Mobile units head toward nearby towns or enemies and look for a local detour when blocked.",
             )}</p>
             <p>${localized(
               "默认步枪和机枪射击间隔较短、单发伤害较低。坦克炮和榴弹炮单发伤害较高，射击间隔也较长。各类武器有不同的开火与命中音效。",
@@ -184,8 +184,8 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement, ar
               `Standard units with a setup time stop to prepare before firing and take the same time to pack up. Each shot multiplies penetration by a random factor between ${BATTLE.minPenetrationMultiplier} and ${BATTLE.maxPenetrationMultiplier}. A shot does its listed damage if penetration meets the target’s armor, or 1 damage otherwise.`,
             )}</p>
             <p>${localized(
-              "反坦克步兵优先攻击地面装甲单位。狙击兵优先攻击步兵，命中步兵时直接造成面板伤害，对其他目标仍按普通破甲规则结算。",
-              "Anti-tank infantry prioritize ground armor. Snipers prioritize infantry and deal their listed damage against them. Other targets use the standard penetration rule.",
+              "反坦克步兵优先攻击地面装甲单位，索敌和追击时跳过所有步兵。狙击兵的默认破甲高于普通步兵，优先攻击步兵，命中时直接造成面板伤害。其他目标按普通破甲规则结算。",
+              "Anti-tank infantry prioritize ground armor and skip infantry when choosing whom to attack or pursue. Snipers have higher base penetration than standard infantry. They prioritize infantry and deal their listed damage against them. Other targets use the standard penetration rule.",
             )}</p>
           </div>
           <div>
@@ -233,8 +233,8 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement, ar
               `Choose ${BASE_PROGRESSION.startLevel}–${BASE_PROGRESSION.maxLevel} starting stars before the match, with 1 star selected by default. Numbers on the large tents show HQ levels. Upgrading to 2, 3, 4 or 5 stars costs ${BASE_PROGRESSION.upgradeCosts.join(', ')} AP respectively. Each upgrade draws a new hand for free.`,
             )}</p>
             <p>${localized(
-              "每张牌先从不高于基地等级、且至少有一张可用牌的星级中等概率选星级，再从该星级的卡牌中等概率选牌。1 级只发 1 星牌，2 级在两档都有牌时各占 50%，依次类推。",
-              "Each draw chooses equally among available star tiers up to your HQ level, then chooses an eligible card at that tier. Level 1 draws only 1-star cards. At level 2, each tier has a 50% chance if both are available.",
+              "1 级只发 1 星牌。2–5 级时，每张牌有 50% 的概率抽到当前基地星级，其余 50% 由有牌的较低星级均分。当前星级缺牌时，低星档位均分全部概率。只有一档有牌时，全部从该档抽取。同星级内的卡牌等概率出现。",
+              "At level 1, all draws are 1-star cards. At levels 2–5, each draw has a 50% chance to match the HQ level, and available lower tiers split the other 50%. If the current tier is empty, lower tiers split the full chance. A single available tier gets all draws. Cards within a tier have equal odds.",
             )}</p>
             <p>${localized(`直升机最低为 ${MIN_HELICOPTER_STARS} 星，主基地达到对应等级后才会抽到。`, `Helicopters start at ${MIN_HELICOPTER_STARS} stars and appear in draws once the HQ reaches their tier.`)}</p>
           </div>
@@ -242,8 +242,8 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement, ar
             <h3>${localized("地图与行动点", "Maps and Action Points")}</h3>
             <p>${localized("开战界面默认选择小型地图和简单的敌人。难度越高，敌人越频繁地出牌，也更倾向于选择适合当前战况的牌。", "The default setup is a small map and an easy opponent. Higher difficulties play more often and favor cards better suited to the situation.")}</p>
             <p>${localized(
-              `每个半场按城镇数划分为等大的区域，每块在远离边沿的位置随机生成一座城镇。任意两座城镇的中心至少相距 ${TOWN_MIN_SPACING} 个世界单位。城镇视野半径为 ${TOWN_VISION_RADIUS}。`,
-              `Each side is divided into equal town regions. One town appears away from the edges of each region. Town centers are at least ${TOWN_MIN_SPACING} units apart. A town’s vision radius is ${TOWN_VISION_RADIUS}.`,
+              `每个半场按城镇数划分为等大的区域，每块在远离边沿的位置随机生成一座城镇。任意两座城镇的中心至少相距 ${TOWN_MIN_SPACING} 个世界单位。城镇视野半径为 ${TOWN_VISION_RADIUS}。浅坡、树林、农房和羊群仅作场景装饰。`,
+              `Each side is divided into equal town regions. One town appears away from the edges of each region. Town centers are at least ${TOWN_MIN_SPACING} units apart. A town’s vision radius is ${TOWN_VISION_RADIUS}. Gentle slopes, groves, farmhouses, and sheep are scenery.`,
             )}</p>
             <p>${localized(
               `小型、中型、大型地图每个半场分别有 ${ARENA_MAPS.small.largeTownsPerSide}、${ARENA_MAPS.medium.largeTownsPerSide}、${ARENA_MAPS.large.largeTownsPerSide} 座大型市镇。大型市镇采用 3 × 3 格布局，旗杆居中。`,
@@ -278,7 +278,7 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement, ar
               "Drag with either mouse button to pan. Hold Shift and drag with the left button to rotate. Scroll to zoom. Select a card and click the battlefield to deploy it.",
             )}</p>
             <p>${localized("小地图下方的「视图居中」回到地图中心，「主基地居中」聚焦己方主基地。", "Center map returns to the map center. Center HQ focuses on your headquarters.")}</p>
-            <p>${localized("左上角小地图的下方是己方半场。菱形标记主基地，空心圆标记普通城镇，方框标记大型市镇。敌方棋子进入当前视野时才显示。", "Your half is at the bottom of the minimap. Diamonds mark HQs, circles mark ordinary towns, and squares mark large towns. Enemy units appear only within current vision.")}</p>
+            <p>${localized("左上角小地图的下方是己方半场。菱形标记主基地，空心圆标记普通城镇，方框标记大型市镇。虚线框标示镜头范围，随平移、缩放和视角变化。敌方棋子进入当前视野时才显示。", "Your half is at the bottom of the minimap. Diamonds mark HQs, circles mark ordinary towns, and squares mark large towns. The dashed camera outline follows pans, zooms, and angle changes. Enemy units appear only within current vision.")}</p>
             <p>${localized("鼠标悬停在棋子上可查看单位名称。触屏上未选牌时，轻点棋子查看名称。", "Hover over a unit to see its name. On touchscreens, tap it with no card selected.")}</p>
             <p>${localized(
               "右上角的「全屏」可切换显示模式。移动设备进入全屏后会尝试锁定横屏，浏览器限制方向锁定时可手动横屏。",
@@ -290,8 +290,8 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement, ar
       </section>
       <section id="guide-cards" class="guide-cards" hidden>
         <p>${localized(
-          `每手 ${HAND_SIZE} 张牌，用完补满，也可消耗 ${HAND_REROLL_COST} 行动点刷新。主基地升级时免费换牌，发牌按当前等级开放的星级均分概率。单张卡牌最多花费 ${MAX_UNIT_COST} 行动点。`,
-          `Each hand holds ${HAND_SIZE} cards. It refills when empty, or you can refresh it for ${HAND_REROLL_COST} AP. HQ upgrades refresh your hand for free. Each card draw gives eligible star tiers equal odds. A card costs at most ${MAX_UNIT_COST} AP.`,
+          `每手 ${HAND_SIZE} 张牌，用完补满，也可消耗 ${HAND_REROLL_COST} 行动点刷新。主基地升级时免费换牌。当前星级和低星档都有牌时，当前星级占 50%，可用低星档均分其余 50%。单张卡牌最多花费 ${MAX_UNIT_COST} 行动点。`,
+          `Each hand holds ${HAND_SIZE} cards. It refills when empty, or you can refresh it for ${HAND_REROLL_COST} AP. HQ upgrades refresh your hand for free. When the current and lower tiers have cards, the current tier gets 50% of draws and available lower tiers split the rest. A card costs at most ${MAX_UNIT_COST} AP.`,
         )}</p>
         <p>${localized("点击卡牌查看游戏参数、武器简介和 3D 模型。", "Select a card to view its game stats, equipment overview and 3D model.")}</p>
         <details class="guide-stat-legend">
@@ -490,6 +490,7 @@ function unitStats(card: UnitDef): GuideStat[] {
   if (card.damage === 0) fields.unshift(['bow', ['无攻击', 'Unarmed']]);
   else if (isGroundAttackFighter(card.model)) fields.unshift(['bow', ['仅对地', 'Ground only']]);
   else if (targetsOnlyAir(card)) fields.unshift(['bow', isAirDefenseInfantry(card.model) ? ['仅直升机', 'Helicopters only'] : ['仅对空', 'Air only']]);
+  else if (isAntiTankInfantry(card.model)) fields.unshift(['bow', ['步兵除外', 'Excludes infantry']]);
   return fields;
 }
 

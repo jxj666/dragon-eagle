@@ -1,6 +1,6 @@
 import { HAND_SIZE } from '../config';
 
-/** 每张牌先等概率抽一个已解锁的星级，再抽该星级中的兵种。 */
+/** 当前基地星级占一半概率，其余概率由可用的低星档位均分。 */
 export function drawHand<Card extends { stars: number }>(deck: readonly Card[], baseLevel: number): Card[] {
   const ranks = new Map<number, Card[]>();
   for (const card of deck) {
@@ -9,10 +9,15 @@ export function drawHand<Card extends { stars: number }>(deck: readonly Card[], 
     if (rank) rank.push(card);
     else ranks.set(card.stars, [card]);
   }
-  const eligible = [...ranks.values()];
-  if (!eligible.length) return [];
+  const currentRank = ranks.get(baseLevel);
+  ranks.delete(baseLevel);
+  const lowerRanks = [...ranks.values()];
+  if (!currentRank && lowerRanks.length === 0) return [];
+
   return Array.from({ length: HAND_SIZE }, () => {
-    const rank = eligible[Math.floor(Math.random() * eligible.length)];
+    const rank = currentRank && (lowerRanks.length === 0 || Math.random() < 0.5)
+      ? currentRank
+      : lowerRanks[Math.floor(Math.random() * lowerRanks.length)];
     return rank[Math.floor(Math.random() * rank.length)];
   });
 }

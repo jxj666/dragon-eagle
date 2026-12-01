@@ -40,7 +40,7 @@ const BASE_ARENA_DEPTH = 36;
 
 export const ARENA_MAPS = {
   small: { name: '小型', width: BASE_ARENA_WIDTH * MAP_SCALE, depth: BASE_ARENA_DEPTH * MAP_SCALE, townRows: 1, townColumns: 3, largeTownsPerSide: 1, baseVision: 10, elixirCap: 20 },
-  medium: { name: '中型', width: 48 * MAP_SCALE, depth: 54 * MAP_SCALE, townRows: 2, townColumns: 3, largeTownsPerSide: 2, baseVision: 15, elixirCap: 20 },
+  medium: { name: '中型', width: 48 * MAP_SCALE, depth: 54 * MAP_SCALE, townRows: 2, townColumns: 3, largeTownsPerSide: 2, baseVision: 15, elixirCap: 25 },
   large: { name: '大型', width: 72 * MAP_SCALE, depth: 80 * MAP_SCALE, townRows: 3, townColumns: 4, largeTownsPerSide: 3, baseVision: 20, elixirCap: 30 },
 } as const;
 

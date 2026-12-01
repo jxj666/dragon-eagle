@@ -41,7 +41,10 @@ export interface UnitDef {
   moveDir?: number; // 移动方向偏好：0 = 左，1 = 右（若存在「移动」行）
 }
 
-const STORAGE_KEY = 'long-eagle-editor-v26';
+const STORAGE_KEY = 'long-eagle-editor-v29';
+const V28_STORAGE_KEY = 'long-eagle-editor-v28';
+const V27_STORAGE_KEY = 'long-eagle-editor-v27';
+const V26_STORAGE_KEY = 'long-eagle-editor-v26';
 const V25_STORAGE_KEY = 'long-eagle-editor-v25';
 const V24_STORAGE_KEY = 'long-eagle-editor-v24';
 const V23_STORAGE_KEY = 'long-eagle-editor-v23';
@@ -69,16 +72,29 @@ const V2_STORAGE_KEY = 'long-eagle-editor-v2';
 const STRYKER_NAME = '“斯特赖克”装甲车';
 const PGZ_09_NAME = 'PGZ-09式双管35mm自行高炮';
 const V15_AIR_DEFENSE_INFANTRY = ['前卫-12（QW-12）便携式防空导弹', 'FIM-92“毒刺”（Stinger）便携式防空导弹'];
-const V15_NEW_PIECES = [
-  'QBU-203型7.62毫米高精度狙击步枪', 'MK22先进狙击步枪（ASR）',
-  ...V15_AIR_DEFENSE_INFANTRY,
-];
+const SNIPER_INFANTRY = ['QBU-203型7.62毫米高精度狙击步枪', 'MK22先进狙击步枪（ASR）'];
+const V15_NEW_PIECES = [...SNIPER_INFANTRY, ...V15_AIR_DEFENSE_INFANTRY];
 const V14_NEW_PIECES = ['红箭-12（HJ-12）', 'FGM-148“标枪”'];
 const V19_NEW_PIECES = ['歼-10', 'F-16'];
 const V23_NEW_PIECES = ['歼侦-8F 侦察机', 'U-2 高空侦察机'];
 const V24_NEW_PIECES = ['歼-10-对地', 'F-16-对地'];
 const V25_NEW_PIECES = ['歼-20', 'F-22', '歼-35A', 'F-35A', 'F-15', '歼-11', 'F-14', '歼-8', '歼-7'];
 const V26_NEW_PIECES = ['歼轰-7A 飞豹', 'F-117A 夜鹰'];
+const V26_PREVIOUS_BALANCE: Readonly<Record<string, Readonly<Record<string, number>>>> = {
+  '猛士三代': { speed: 4 },
+  '悍马': { speed: 4 },
+  'ZBL-08式轮式步兵战车': { hp: 20 },
+  '“斯特赖克”装甲车': { hp: 20 },
+  'M10“布克”战车': { hp: 31, range: 5 },
+  'M777榴弹炮': { deploymentTime: 9 },
+  'AH-1Z 蝰蛇': { attackSpeed: 0.75, range: 7.5, visionRange: 8 },
+  '625型弹炮结合近程防空系统': { attackSpeed: 1.3 },
+  'M163 火神防空车': { attackSpeed: 2 },
+  'PGZ-09式双管35mm自行高炮': { attackSpeed: 1.6 },
+  '红旗-17防空导弹': { attackSpeed: 1.8 },
+  'AN/TWQ-1 复仇者': { attackSpeed: 0.9 },
+  '歼轰-7A 飞豹': { attackSpeed: 0.34 },
+};
 const V20_NEW_PIECES = [
   '红旗-16F（HQ-16F）中远程防空反导导弹', 'MIM-104“爱国者”（Patriot）防空导弹',
   '红旗-9（HQ-9）', '“台风”中程打击系统-标准6',
@@ -298,14 +314,17 @@ export function normalizeTable(t: EditorTable): EditorTable {
 
 /** 读取本地保存的单表；损坏时回退默认值 */
 export function loadEditorTable(): EditorTable {
-  for (const key of [STORAGE_KEY, V25_STORAGE_KEY, V24_STORAGE_KEY, V23_STORAGE_KEY, V22_STORAGE_KEY, V21_STORAGE_KEY, V20_STORAGE_KEY, V19_STORAGE_KEY, V18_STORAGE_KEY, V17_STORAGE_KEY, V16_STORAGE_KEY, V15_STORAGE_KEY, V14_STORAGE_KEY, V13_STORAGE_KEY, V12_STORAGE_KEY, V11_STORAGE_KEY, V10_STORAGE_KEY, V9_STORAGE_KEY, V8_STORAGE_KEY, V7_STORAGE_KEY, V6_STORAGE_KEY, V5_STORAGE_KEY, V4_STORAGE_KEY, V3_STORAGE_KEY, V2_STORAGE_KEY]) {
+  for (const key of [STORAGE_KEY, V28_STORAGE_KEY, V27_STORAGE_KEY, V26_STORAGE_KEY, V25_STORAGE_KEY, V24_STORAGE_KEY, V23_STORAGE_KEY, V22_STORAGE_KEY, V21_STORAGE_KEY, V20_STORAGE_KEY, V19_STORAGE_KEY, V18_STORAGE_KEY, V17_STORAGE_KEY, V16_STORAGE_KEY, V15_STORAGE_KEY, V14_STORAGE_KEY, V13_STORAGE_KEY, V12_STORAGE_KEY, V11_STORAGE_KEY, V10_STORAGE_KEY, V9_STORAGE_KEY, V8_STORAGE_KEY, V7_STORAGE_KEY, V6_STORAGE_KEY, V5_STORAGE_KEY, V4_STORAGE_KEY, V3_STORAGE_KEY, V2_STORAGE_KEY]) {
     try {
       const raw = localStorage.getItem(key);
       if (!raw) continue;
       const parsed = JSON.parse(raw) as unknown;
       if (isValidTable(parsed)) {
         const table = normalizeTable(parsed);
-        const beforeStrikeAircraft = key !== STORAGE_KEY;
+        const beforeSniperBalance = key !== STORAGE_KEY;
+        const beforeStarBalance = beforeSniperBalance && key !== V28_STORAGE_KEY;
+        const beforeBalance = beforeStarBalance && key !== V27_STORAGE_KEY;
+        const beforeStrikeAircraft = beforeBalance && key !== V26_STORAGE_KEY;
         const beforeFighterRoster = beforeStrikeAircraft && key !== V25_STORAGE_KEY;
         const beforeGroundAttack = beforeFighterRoster && key !== V24_STORAGE_KEY;
         const beforeRecon = beforeGroundAttack && key !== V23_STORAGE_KEY;
@@ -356,6 +375,16 @@ export function loadEditorTable(): EditorTable {
             else if (V15_AIR_DEFENSE_INFANTRY.includes(name)) applyDefaultBalance(table, name, { deploymentTime: 0.5 });
           }
           deployment[col] = clampDeploymentTime(Number(deployment[col]), true);
+        }
+        if (beforeBalance) {
+          for (const [name, previous] of Object.entries(V26_PREVIOUS_BALANCE)) applyDefaultBalance(table, name, previous);
+        }
+        if (beforeStarBalance) {
+          for (const name of [...V14_NEW_PIECES, ...V15_NEW_PIECES]) applyDefaultBalance(table, name, { stars: 2 });
+          for (const name of ['ZBL-08式轮式步兵战车', STRYKER_NAME]) applyDefaultBalance(table, name, { stars: 1 });
+        }
+        if (beforeSniperBalance) {
+          for (const name of SNIPER_INFANTRY) applyDefaultBalance(table, name, { armorPen: 1 });
         }
         return table;
       }

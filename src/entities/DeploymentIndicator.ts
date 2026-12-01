@@ -34,7 +34,7 @@ export class DeploymentIndicator {
   private readonly blastRing = new THREE.RingGeometry(0.91, 1, 64).rotateX(-Math.PI / 2);
   private readonly patrolRing = new THREE.RingGeometry(0.978, 1, 72).rotateX(-Math.PI / 2);
   private readonly ring = new THREE.Mesh(this.blastRing, this.ringMaterial);
-  private readonly spreadRing = new THREE.Mesh(this.patrolRing, this.spreadMaterial);
+  private readonly spreadRing = new THREE.Mesh(this.patrolRing.clone(), this.spreadMaterial);
   private readonly arrow = new THREE.Mesh(new THREE.LatheGeometry([
     new THREE.Vector2(0, 0),
     new THREE.Vector2(0.69, 1.11),
@@ -51,6 +51,7 @@ export class DeploymentIndicator {
   constructor(scene: THREE.Scene) {
     this.spreadRing.renderOrder = 109;
     this.ring.renderOrder = 110;
+    this.spreadRing.frustumCulled = this.ring.frustumCulled = false;
     this.arrow.renderOrder = 111;
     this.group.add(this.spreadRing, this.ring, this.arrow);
     this.group.visible = false;
@@ -68,7 +69,7 @@ export class DeploymentIndicator {
     this.group.visible = false;
   }
 
-  update(dt: number, preview: Placement | null): void {
+  update(dt: number, preview: Placement | null, heightAt: (x: number, z: number) => number): void {
     this.remaining = Math.max(0, this.remaining - dt);
     if (this.remaining === 0) this.confirmation = null;
     const placement = preview ?? this.confirmation;
@@ -78,18 +79,18 @@ export class DeploymentIndicator {
     const { team, destination, blastDiameter, patrolRadius, maxDeviation = 0 } = placement;
     const drop = Math.min(1, (confirmationTime - this.remaining) / 0.23);
     this.phase += dt;
-    this.group.position.set(destination.x, 0.10, destination.z);
+    this.group.position.set(destination.x, heightAt(destination.x, destination.z) + 0.10, destination.z);
     this.arrow.rotation.y = this.phase * 1.4;
     this.arrow.position.y = preview ? 0.40 + 0.16 * Math.sin(this.phase * 6.5) : 0.86 * (1 - drop) ** 3;
     const radius = patrolRadius ?? (blastDiameter !== undefined ? blastDiameter / 2 : undefined);
     this.ring.visible = radius !== undefined;
     if (radius !== undefined) {
       this.ring.geometry = patrolRadius === undefined ? this.blastRing : this.patrolRing;
-      this.ring.scale.setScalar(radius);
+      this.drapeRing(this.ring, radius, heightAt);
     }
     this.spreadRing.visible = blastDiameter !== undefined && maxDeviation > 0;
     if (blastDiameter !== undefined && maxDeviation > 0) {
-      this.spreadRing.scale.setScalar(blastDiameter / 2 + maxDeviation);
+      this.drapeRing(this.spreadRing, blastDiameter / 2 + maxDeviation, heightAt);
     }
     const color = teamColors[team];
     this.arrowMaterial.color.setHex(color);
@@ -100,5 +101,15 @@ export class DeploymentIndicator {
     this.ringMaterial.opacity = patrolRadius === undefined ? opacity : opacity * 0.64;
     this.spreadMaterial.opacity = opacity * 0.38;
     this.arrowMaterial.opacity = opacity * 0.85;
+  }
+
+  private drapeRing(ring: THREE.Mesh<THREE.RingGeometry>, radius: number, heightAt: (x: number, z: number) => number): void {
+    ring.scale.set(radius, 1, radius);
+    const { x, y, z } = this.group.position;
+    const points = ring.geometry.getAttribute('position');
+    for (let i = 0; i < points.count; i++) {
+      points.setY(i, heightAt(x + points.getX(i) * radius, z + points.getZ(i) * radius) - y + 0.10);
+    }
+    points.needsUpdate = true;
   }
 }

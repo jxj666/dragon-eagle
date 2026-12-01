@@ -46,12 +46,15 @@ export class Projectile {
     private readonly showLaunch: boolean,
     targetVisible: boolean,
     private readonly onImpact?: () => void,
+    terrainHeightCorrection = 0,
   ) {
     this.style = styles[kind];
     this.usesMissileModel = kind === 'rocket' || kind === 'airMissile';
     this.to = target.getHitPosition();
     this.path.subVectors(this.to, from);
-    this.flightTime = Math.max(0.09, this.path.length() / this.style.speed);
+    // The visible trajectory follows the models, while hit timing uses logical altitudes.
+    const distance = Math.hypot(this.path.x, this.path.y + terrainHeightCorrection, this.path.z);
+    this.flightTime = Math.max(0.09, distance / this.style.speed);
     this.tracer = new THREE.Mesh(this.usesMissileModel ? rocketGeometry : tracerGeometry, new THREE.MeshBasicMaterial({
       color: this.usesMissileModel ? 0xe8e4d0 : this.style.color,
       transparent: true,

@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { ArenaMap, Team, getArenaViewScale } from '../config';
 import type { GroundPoint } from './Arena';
+import { MAX_TERRAIN_RELIEF, type ArenaTerrain } from './ArenaTerrain';
 
 interface PointerPosition {
   x: number;
@@ -264,18 +265,28 @@ export class OrbitCamera {
   }
 
   /** 把屏幕坐标投射到地面（用于部署单位） */
-  raycastToGround(clientX: number, clientY: number, canvas: HTMLCanvasElement): THREE.Vector3 | null {
+  raycastToGround(clientX: number, clientY: number, canvas: HTMLCanvasElement, terrain: ArenaTerrain): THREE.Vector3 | null {
     const rect = canvas.getBoundingClientRect();
     const ndc = new THREE.Vector2(
       ((clientX - rect.left) / rect.width) * 2 - 1,
       -((clientY - rect.top) / rect.height) * 2 + 1,
     );
-    const ray = new THREE.Raycaster();
+    const raycaster = new THREE.Raycaster();
     this.camera.updateMatrixWorld();
-    ray.setFromCamera(ndc, this.camera);
-    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    raycaster.setFromCamera(ndc, this.camera);
+    const ray = raycaster.ray;
+    if (ray.direction.y >= 0) return null;
+
+    // Search only the shallow vertical band around the board, using the same heights as the mesh.
+    let near = (MAX_TERRAIN_RELIEF - ray.origin.y) / ray.direction.y;
+    let far = (-MAX_TERRAIN_RELIEF - ray.origin.y) / ray.direction.y;
     const hit = new THREE.Vector3();
-    if (ray.ray.intersectPlane(plane, hit)) return hit;
-    return null;
+    for (let step = 0; step < 14; step++) {
+      const distance = (near + far) / 2;
+      ray.at(distance, hit);
+      if (hit.y > terrain.heightAt(hit.x, hit.z)) near = distance;
+      else far = distance;
+    }
+    return ray.at((near + far) / 2, hit);
   }
 }

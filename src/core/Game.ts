@@ -13,11 +13,13 @@ import { EconomySystem } from '../systems/EconomySystem';
 import { AISystem } from '../systems/AISystem';
 import { HUD } from '../ui/HUD';
 import { CardArtwork } from '../ui/CardArtwork';
-import { buildArenaDecor, buildArenaOutline, buildGround } from '../models/ModelFactory';
+import { buildArenaDecor, buildArenaOutline, buildGround, buildGroundGeometry } from '../models/ModelFactory';
 import type { WeaponKind } from '../models/PieceDesign';
 import { DeploymentIndicator } from '../entities/DeploymentIndicator';
 import type { Tower } from '../entities/Tower';
 import type { Unit } from '../entities/Unit';
+
+const groundSize = 400 * MAP_SCALE;
 
 export class Game {
   private canvas: HTMLCanvasElement;
@@ -26,7 +28,8 @@ export class Game {
   private camera: OrbitCamera;
   private readonly sun = new THREE.DirectionalLight(0xfff2df, 1.4);
   private readonly arenaOutline = buildArenaOutline(ARENA_MAPS.small.width, ARENA_MAPS.small.depth);
-  private decor = buildArenaDecor(ARENA_MAPS.small.width, ARENA_MAPS.small.depth);
+  private readonly ground: THREE.Mesh;
+  private decor = new THREE.Group();
   private arena: ArenaMap = ARENA_MAPS.small;
   private events = new EventBus();
   private readonly audio = new GameAudio();
@@ -74,14 +77,11 @@ export class Game {
     );
     this.camera.faceTeam(this.playerTeam, this.arena);
 
-    // 地面
-    const ground = buildGround(400 * MAP_SCALE);
-    this.scene.add(ground);
-
-    this.scene.add(this.arenaOutline, this.decor);
-
     // 系统
     this.battle = new BattleSystem(this.scene, this.events, this.arena);
+    this.ground = buildGround(groundSize, this.battle.terrain);
+    this.scene.add(this.ground, this.arenaOutline);
+    this.refreshArenaDecor();
     this.deploymentIndicator = new DeploymentIndicator(this.scene);
     this.economy = new EconomySystem(this.events);
     this.ai = new AISystem(this.events);
@@ -212,7 +212,7 @@ export class Game {
     const card = this.hud.getSelectedCard();
     if (touch) this.inspectedTarget = card ? null : this.hud.pickTargetAt(x, y, this.battle.towers, true);
     if (!card) return;
-    const hit = this.camera.raycastToGround(x, y, this.canvas);
+    const hit = this.camera.raycastToGround(x, y, this.canvas, this.battle.terrain);
     if (!hit) return;
     const placement = this.planCardPlacement(card, hit);
     if (this.hud.tryDeploy(hit.x, hit.z) && placement) this.deploymentIndicator.confirm(placement);
@@ -224,10 +224,10 @@ export class Game {
       const card = this.hud.getSelectedCard();
       const pointer = this.deploymentPointer;
       if (card && pointer) {
-        const hit = this.camera.raycastToGround(pointer.x, pointer.y, this.canvas);
+        const hit = this.camera.raycastToGround(pointer.x, pointer.y, this.canvas, this.battle.terrain);
         if (hit) preview = this.planCardPlacement(card, hit);
       }
-      this.deploymentIndicator.update(dt, preview);
+      this.deploymentIndicator.update(dt, preview, this.battle.terrain.heightAt);
     } else {
       this.deploymentIndicator.clear();
     }
@@ -257,19 +257,29 @@ export class Game {
   private selectMap(arena: ArenaMap): void {
     if (arena === this.arena) return;
 
-    this.scene.remove(this.decor);
-    for (const part of this.decor.children) {
-      if (part instanceof THREE.InstancedMesh) part.dispose();
-    }
-    this.decor = buildArenaDecor(arena.width, arena.depth);
-    this.scene.add(this.decor);
     this.arena = arena;
     this.arenaOutline.scale.set(arena.width / ARENA_MAPS.small.width, 1, arena.depth / ARENA_MAPS.small.depth);
     this.updateArenaLighting();
     this.battle.reset(arena);
+    this.refreshTerrain();
     this.economy.reset(arena.elixirCap);
     this.camera.faceTeam(this.playerTeam, arena);
     this.updateScore();
+  }
+
+  private refreshTerrain(): void {
+    this.ground.geometry.dispose();
+    this.ground.geometry = buildGroundGeometry(groundSize, this.battle.terrain);
+    this.refreshArenaDecor();
+  }
+
+  private refreshArenaDecor(): void {
+    this.scene.remove(this.decor);
+    for (const part of this.decor.children) {
+      if (part instanceof THREE.InstancedMesh) part.dispose();
+    }
+    this.decor = buildArenaDecor(this.arena, this.battle.towers, this.battle.terrain);
+    this.scene.add(this.decor);
   }
 
   private updateArenaLighting(): void {
@@ -300,6 +310,7 @@ export class Game {
     this.audio.stopMusic();
     this.deploymentIndicator.clear();
     this.battle.reset();
+    this.refreshTerrain();
     this.sun.shadow.needsUpdate = true;
     this.economy.reset();
     this.ai.reset();
@@ -353,6 +364,7 @@ export class Game {
       }
     }
     this.updateDeploymentIndicator(dt);
+    this.hud.updateMinimapViewport();
 
     // 血条投影（暂停时也保持显示）
     const pointer = this.deploymentPointer;

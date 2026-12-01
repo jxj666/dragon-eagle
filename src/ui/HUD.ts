@@ -2,6 +2,7 @@
 // 手牌、点数、血条、阵营选择、暂停和编辑器入口。
 
 import * as THREE from 'three';
+import { version as appVersion } from '../../package.json';
 import { ARENA_MAPS, ArenaMap, BASE_PROGRESSION, DEFAULT_AI_DIFFICULTY, ELIXIR, HAND_REROLL_COST, getBaseUpgradeCost, getCardDefs, MatchResult, Team } from '../config';
 import type { AIDifficulty, ArenaSize } from '../config';
 import { EventBus } from '../core/EventBus';
@@ -186,7 +187,7 @@ export class HUD {
     const mapPanel = document.createElement('section');
     mapPanel.className = 'tactical-map';
     bindTranslation(mapPanel, 'aria-label', '战场地图', 'Battlefield map');
-    this.minimap = new Minimap(mapPanel);
+    this.minimap = new Minimap(mapPanel, this.camera);
     const audioButton = ctrl.querySelector<HTMLButtonElement>('#btn-audio')!;
     const updateAudioButton = () => {
       if (audio.muted) bindTranslation(audioButton, 'title', '开启音效', 'Unmute audio');
@@ -398,7 +399,10 @@ export class HUD {
         </fieldset>
       </div>
     `;
-    this.root.appendChild(intro);
+    const version = document.createElement('span');
+    version.className = 'intro-version';
+    version.textContent = `v${appVersion}`;
+    this.root.append(intro, version);
     for (const [id, map] of maps) {
       intro.querySelector(`input[name="arena-size"][value="${id}"]`)!.addEventListener('change', () => {
         this.events.emit<ArenaMap>('map-selected', map);
@@ -823,6 +827,10 @@ export class HUD {
 
   updateMinimap(arena: ArenaMap, state: MinimapState): void {
     if (!this.root.classList.contains('choosing-team')) this.minimap.update(arena, state, this.playerTeam);
+  }
+
+  updateMinimapViewport(): void {
+    if (!this.root.classList.contains('choosing-team')) this.minimap.updateViewport();
   }
 
   private updatePauseButton(paused: boolean): void {

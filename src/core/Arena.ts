@@ -38,6 +38,7 @@ const OFFSETS = [25, -25, 50, -50, 75, -75, 100, -100, 125, -125]
     const angle = degrees * Math.PI / 180;
     return { cos: Math.cos(angle), sin: Math.sin(angle) };
   });
+const collisionGap = 0.002;
 
 /** 沿一条射线计算棋子在碰到边界或其他棋子之前可移动的距离。 */
 function clearance(mover: Footprint, dx: number, dz: number, limit: number, obstacles: readonly Footprint[], arena: ArenaMap): number {
@@ -47,6 +48,7 @@ function clearance(mover: Footprint, dx: number, dz: number, limit: number, obst
   let distance = limit;
   if (dx !== 0) distance = Math.min(distance, (dx > 0 ? right - x : -right - x) / dx);
   if (dz !== 0) distance = Math.min(distance, (dz > 0 ? far - z : -far - z) / dz);
+  if (distance <= 0) return 0;
 
   for (const obstacle of obstacles) {
     if (obstacle === mover) continue;
@@ -54,10 +56,12 @@ function clearance(mover: Footprint, dx: number, dz: number, limit: number, obst
     const oz = obstacle.pos.z - z;
     const forward = ox * dx + oz * dz;
     if (forward <= 0) continue;
-    const side = ox * dz - oz * dx;
     const radius = mover.radius + obstacle.radius;
+    if (forward - radius - collisionGap >= distance) continue;
+    const side = ox * dz - oz * dx;
     if (Math.abs(side) >= radius) continue;
-    distance = Math.min(distance, forward - Math.sqrt(radius ** 2 - side ** 2) - 0.002);
+    distance = Math.min(distance, forward - Math.sqrt(radius ** 2 - side ** 2) - collisionGap);
+    if (distance <= 0) return 0;
   }
   return Math.max(0, distance);
 }
@@ -92,9 +96,13 @@ export function moveOnArena(
     return;
   }
 
+  // Only obstacles close enough to meet one of the probes can affect a detour.
+  const nearby = obstacles.filter((obstacle) =>
+    obstacle !== mover && overlaps(mover.pos, mover.radius + probe + collisionGap, obstacle));
+
   if (waitAtBlockedGoal) {
     // 固定落点被挡住时在附近等候，避免围着占用者兜圈。
-    const destinationBlockers = obstacles.filter((obstacle) => obstacle !== mover && overlaps(goal, mover.radius, obstacle));
+    const destinationBlockers = nearby.filter((obstacle) => overlaps(goal, mover.radius, obstacle));
     if (destinationBlockers.length > 0 && direct >= clearance(mover, forwardX, forwardZ, probe, destinationBlockers, arena) - 1e-8) {
       mover.pos.x += forwardX * Math.min(step, direct);
       mover.pos.z += forwardZ * Math.min(step, direct);
@@ -102,16 +110,88 @@ export function moveOnArena(
     }
   }
 
+  let fallbackX = forwardX;
+  let fallbackZ = forwardZ;
+  let fallbackStep = Math.min(step, direct);
   for (const { cos, sin } of OFFSETS) {
     const turn = sin * detourSide;
     const x = forwardX * cos - forwardZ * turn;
     const z = forwardX * turn + forwardZ * cos;
-    if (clearance(mover, x, z, probe, obstacles, arena) < probe - 1e-8) continue;
-    mover.pos.x += x * step;
-    mover.pos.z += z * step;
-    return;
+    const available = clearance(mover, x, z, probe, nearby, arena);
+    if (cos > 0 && available >= probe - 1e-8) {
+      mover.pos.x += x * step;
+      mover.pos.z += z * step;
+      return;
+    }
+    const candidateStep = Math.min(available, step);
+    if (candidateStep > fallbackStep + 1e-8) {
+      fallbackX = x;
+      fallbackZ = z;
+      fallbackStep = candidateStep;
+    }
   }
 
-  mover.pos.x += forwardX * Math.min(step, direct);
-  mover.pos.z += forwardZ * Math.min(step, direct);
+  // At a board edge or between obstacles, a short clear step can open the next turn.
+  mover.pos.x += fallbackX * fallbackStep;
+  mover.pos.z += fallbackZ * fallbackStep;
+}
+
+const detourNeighbors = [
+  [1, 0], [-1, 0], [0, 1], [0, -1],
+  [1, 1], [1, -1], [-1, 1], [-1, -1],
+] as const;
+
+/** Search nearby routes after steering stalls. Every edge uses the same swept-circle collision check. */
+export function findLocalDetour(
+  mover: Footprint, goal: GroundPoint, obstacles: readonly Footprint[], arena: ArenaMap,
+): GroundPoint[] {
+  const spacing = 0.55;
+  const halfSize = 10;
+  const size = halfSize * 2 + 1;
+  const start = halfSize * size + halfSize;
+  const extent = Math.SQRT2 * halfSize * spacing + mover.radius + collisionGap;
+  const nearby = obstacles.filter((o) => o !== mover && overlaps(mover.pos, extent, o));
+  if (!nearby.length) return [];
+
+  const parents = new Int16Array(size * size).fill(-1);
+  parents[start] = start;
+  const queue = [start];
+  const probe: Footprint = { pos: { x: mover.pos.x, z: mover.pos.z }, radius: mover.radius };
+  let best = start;
+  let bestDistance = groundDistanceSquared(mover.pos, goal);
+  for (let head = 0; head < queue.length; head++) {
+    const node = queue[head];
+    const col = node % size;
+    const row = Math.floor(node / size);
+    probe.pos.x = mover.pos.x + (col - halfSize) * spacing;
+    probe.pos.z = mover.pos.z + (row - halfSize) * spacing;
+    for (const [dx, dz] of detourNeighbors) {
+      const nextCol = col + dx;
+      const nextRow = row + dz;
+      if (nextCol < 0 || nextCol >= size || nextRow < 0 || nextRow >= size) continue;
+      const next = nextRow * size + nextCol;
+      if (parents[next] !== -1) continue;
+      const direction = dx !== 0 && dz !== 0 ? Math.SQRT1_2 : 1;
+      const length = spacing / direction;
+      if (clearance(probe, dx * direction, dz * direction, length, nearby, arena) < length - 1e-8) continue;
+      parents[next] = node;
+      queue.push(next);
+      const x = probe.pos.x + dx * spacing - goal.x;
+      const z = probe.pos.z + dz * spacing - goal.z;
+      const distance = x * x + z * z;
+      if (distance < bestDistance) {
+        best = next;
+        bestDistance = distance;
+      }
+    }
+  }
+
+  const route: GroundPoint[] = [];
+  for (let node = best; node !== start; node = parents[node]) {
+    route.push({
+      x: mover.pos.x + (node % size - halfSize) * spacing,
+      z: mover.pos.z + (Math.floor(node / size) - halfSize) * spacing,
+    });
+  }
+  return route.reverse();
 }
