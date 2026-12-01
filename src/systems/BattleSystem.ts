@@ -16,8 +16,26 @@ import { FogLayer, VisionCircle } from '../entities/FogLayer';
 import { MainCampModel } from '../models/MainCampModel';
 import { TownModel } from '../models/TownModel';
 import { buildUnitModel, MAIN_ROTOR_NAME, MUZZLE_NAME, TAIL_ROTOR_NAME } from '../models/UnitModels';
-import { pieceFamily } from '../models/PieceDesign';
+import { InfantryMotion } from '../models/InfantryMotion';
+import { pieceFamily, pieceWeapon } from '../models/PieceDesign';
 import { EventBus } from '../core/EventBus';
+import type { MinimapState } from '../ui/Minimap';
+
+export interface BattleMapState extends MinimapState {
+  readonly sites: ReadonlyArray<MinimapState['sites'][number] & {
+    radius: number;
+    occupyRadius: number;
+    occupyTeam: Team | null;
+    hp: number;
+  }>;
+  readonly units: ReadonlyArray<MinimapState['units'][number] & {
+    flying: boolean;
+    airDefense: boolean;
+    altitude: number;
+    maxTargetAltitude: number;
+    hp: number;
+  }>;
+}
 
 export interface DeploymentOrder {
   team: Team;
@@ -38,23 +56,39 @@ interface MissileStrikeOrder {
   card: EffectCardDef;
 }
 
-function siteLayout({ width, depth, townRows, townColumns }: ArenaMap) {
-  const layout = [{ x: 0, z: -depth / 2 + 1.5 * MAP_SCALE, isMainBase: true }];
-  const outerColumn = width / 2 - (3 * MAP_SCALE + width * 0.055);
-  const horizontalLimit = outerColumn + MAP_SCALE;
-  const frontRow = 4.1 * MAP_SCALE + depth * 0.025;
-  const rowGap = (depth / 2 - 8 * MAP_SCALE - frontRow) / Math.max(1, townRows - 1);
-  const columnGap = 2 * outerColumn / (townColumns - 1);
-  const horizontalJitter = Math.min(4 * MAP_SCALE, columnGap * 0.25);
-  for (let row = 0; row < townRows; row++) {
-    for (let column = 0; column < townColumns; column++) {
-      const columnX = -outerColumn + column * columnGap;
-      const minX = Math.max(-horizontalLimit, columnX - horizontalJitter);
-      const maxX = Math.min(horizontalLimit, columnX + horizontalJitter);
-      const x = minX + Math.random() * (maxX - minX);
-      const z = -frontRow - row * rowGap + (Math.random() - 0.5) * 2 * MAP_SCALE;
-      layout.push({ x, z, isMainBase: false });
+function siteLayout({ width, depth, townRows, townColumns }: ArenaMap, team: Team): GroundPoint[] {
+  const side = team === 'ally' ? -1 : 1;
+  const layout = [{ x: 0, z: side * (depth / 2 - 1.5 * MAP_SCALE) }];
+  const count = townRows * townColumns;
+  const sideMargin = 3 * MAP_SCALE;
+  const outerX = width / 2 - sideMargin;
+  const nearZ = 2.5 * MAP_SCALE;
+  const farZ = depth / 2 - sideMargin;
+  const requiredGap = OCCUPY.siteRadius * 2 + MAP_SCALE;
+  const preferredGap = Math.sqrt(2 * outerX * (farZ - nearZ) / count) * 0.48;
+
+  while (layout.length <= count) {
+    let best = { x: 0, z: 0 };
+    let bestDistance = 0;
+    const consider = (x: number, z: number) => {
+      const candidate = { x, z: side * z };
+      const distance = Math.min(...layout.map((site) => groundDistanceSquared(site, candidate)));
+      if (distance > bestDistance) {
+        best = candidate;
+        bestDistance = distance;
+      }
+    };
+    for (let i = 0; i < 24; i++) {
+      consider(THREE.MathUtils.lerp(-outerX, outerX, Math.random()), THREE.MathUtils.lerp(nearZ, farZ, Math.random()));
+      if (bestDistance >= preferredGap ** 2) break;
     }
+    // 即使随机样本扎堆，仍保留建筑、占领圈与主基地之间的空地。
+    if (bestDistance < requiredGap ** 2) {
+      for (let x = -outerX; x <= outerX; x += requiredGap) {
+        for (let z = nearZ; z <= farZ; z += requiredGap) consider(x, z);
+      }
+    }
+    layout.push(best);
   }
   return layout;
 }
@@ -66,15 +100,17 @@ export class BattleSystem {
   scene: THREE.Scene;
   events: EventBus;
   private readonly vision: Record<Team, VisionCircle[]> = { ally: [], enemy: [] };
-  private readonly visibleEnemies: Record<Team, Set<string>> = { ally: new Set(), enemy: new Set() };
+  private readonly visibleEnemies: Record<Team, Set<Unit>> = { ally: new Set(), enemy: new Set() };
   private fog: FogLayer;
   private environmentTime = 0;
+  private flagFrame = 0;
+  private readonly infantryMotions = new WeakMap<Unit, InfantryMotion>();
   private readonly aircraftRotors = new Map<Unit, { main?: THREE.Object3D; tail?: THREE.Object3D }>();
   private nextId = 1;
   private playerTeam: Team = 'ally';
   private finished = false;
   private readonly pendingDeployments: DeploymentOrder[] = [];
-  private missileStrikes: Array<{ order: MissileStrikeOrder; missile: MissileStrike }> = [];
+  private missileStrikes: Array<{ order: MissileStrikeOrder; missile: MissileStrike; audible: boolean }> = [];
 
   constructor(scene: THREE.Scene, events: EventBus, private arena: ArenaMap) {
     this.scene = scene;
@@ -87,13 +123,13 @@ export class BattleSystem {
 
   // ---------- 场景搭建 ----------
   private buildArena(): void {
-    const layout = siteLayout(this.arena);
     for (const team of ['ally', 'enemy'] as const) {
-      for (const [index, { x, z, isMainBase }] of layout.entries()) {
+      for (const [index, { x, z }] of siteLayout(this.arena, team).entries()) {
+        const isMainBase = index === 0;
         const mesh = isMainBase ? new MainCampModel(team) : new TownModel(team);
         mesh.faceViewer(this.playerTeam);
         const hp = isMainBase ? MAIN_BASE_HP : (pieceDB.get('building', 'flag-small')?.hp ?? 900);
-        const pos = new THREE.Vector3(x, 0, team === 'ally' ? z : -z);
+        const pos = new THREE.Vector3(x, 0, z);
         const tower = new Tower(`${team}-${isMainBase ? 'base' : 'town'}-${index}`, team, pos, mesh, hp, isMainBase);
         this.towers.push(tower);
         mesh.position.copy(pos);
@@ -151,11 +187,10 @@ export class BattleSystem {
     const edge = (team === 'ally' ? -1 : 1) * this.arena.depth / 2;
     const entry = new THREE.Vector3(x, 0, edge);
     const missile = new MissileStrike(entry, new THREE.Vector3(x, 0, z), order.card.id);
+    const audible = team === this.playerTeam || this.inVision(this.playerTeam, entry);
     this.scene.add(missile.mesh);
-    this.missileStrikes.push({ order, missile });
-    if (team === this.playerTeam || this.inVision(this.playerTeam, entry)) {
-      this.events.emit('combat-shot', 'artillery');
-    }
+    this.missileStrikes.push({ order, missile, audible });
+    if (audible) this.events.emit('missile-flight', { duration: missile.flightDuration });
     return true;
   }
 
@@ -180,6 +215,8 @@ export class BattleSystem {
     if (unit.flying) {
       this.fog.renderAboveFog(mesh);
       this.aircraftRotors.set(unit, { main: mesh.getObjectByName(MAIN_ROTOR_NAME), tail: mesh.getObjectByName(TAIL_ROTOR_NAME) });
+    } else if (pieceFamily(stats.model) === 'infantry') {
+      this.infantryMotions.set(unit, new InfantryMotion(mesh));
     }
     this.scene.add(mesh);
     this.units.push(unit);
@@ -201,8 +238,13 @@ export class BattleSystem {
   animateEnvironment(dt: number): void {
     this.environmentTime += dt;
     this.fog.animate(dt);
-    for (const tower of this.towers) tower.mesh.wave(this.environmentTime);
+    const flagFrame = Math.floor(this.environmentTime * 30);
+    if (flagFrame !== this.flagFrame) {
+      this.flagFrame = flagFrame;
+      for (const tower of this.towers) tower.mesh.wave(this.environmentTime);
+    }
     for (const [unit, { main, tail }] of this.aircraftRotors) {
+      if (!unit.mesh.visible) continue;
       if (main) main.rotation.y -= dt * 23;
       if (tail) tail.rotation.x += dt * 40;
       unit.mesh.position.y = unit.pos.y + Math.sin(this.environmentTime * 3.4 + unit.pos.x * 0.15) * 0.08;
@@ -218,7 +260,7 @@ export class BattleSystem {
     if (this.finished) return;
     // 统一推进保护计时，保证被攻击时的结果与单位更新顺序无关。
     for (const unit of this.units) unit.advanceSpawnProtection(dt);
-    this.updateVisibility();
+    this.updateVisibility(dt);
     this.updateTargets();
     const inFlightCount = this.projectiles.length;
     const fightingSites = this.updateUnits(dt);
@@ -237,7 +279,7 @@ export class BattleSystem {
    * - 对手单位在玩家视野外时隐藏
    * - 迷雾层渲染玩家方视野
    */
-  private updateVisibility(): void {
+  private updateVisibility(dt?: number): void {
     this.vision.ally.length = 0;
     this.vision.enemy.length = 0;
     this.visibleEnemies.ally.clear();
@@ -255,12 +297,12 @@ export class BattleSystem {
       addVision(u.team, u.pos, u.stats.visionRange);
     }
     // 迷雾渲染（玩家方视野）
-    this.fog.update(this.vision[this.playerTeam]);
+    this.fog.update(this.vision[this.playerTeam], dt);
     // 敌方棋子在玩家视野外隐藏（迷雾中不可见）
     for (const u of this.units) {
       const observer = u.team === 'ally' ? 'enemy' : 'ally';
       const visible = this.inVision(observer, u.pos);
-      if (visible) this.visibleEnemies[observer].add(u.id);
+      if (visible) this.visibleEnemies[observer].add(u);
       u.mesh.visible = u.team === this.playerTeam || visible;
     }
   }
@@ -336,8 +378,8 @@ export class BattleSystem {
 
       let bestEnemy: Unit | null = null;
       let bestEnemyD = Infinity;
-      for (const o of this.units) {
-        if (o.team === u.team || !o.alive() || !visible.has(o.id) || !u.canReachAltitude(o.pos.y)) continue;
+      for (const o of visible) {
+        if (!o.alive() || !u.canReachAltitude(o.pos.y)) continue;
         const d = groundDistanceSquared(u.pos, o.pos);
         if (d < bestEnemyD) {
           bestEnemyD = d;
@@ -413,15 +455,16 @@ export class BattleSystem {
     }
   }
 
-  private toTarget(o: Unit): AttackTarget;
+  private toTarget(o: Unit, attackerAltitude?: number): AttackTarget;
   private toTarget(o: Unit | Tower): UnitTarget;
-  private toTarget(o: Unit | Tower): UnitTarget {
+  private toTarget(o: Unit | Tower, attackerAltitude = 0): UnitTarget {
     const target = { id: o.id, pos: o.pos, radius: o.radius, alive: () => o.alive() };
     if (o instanceof Unit) {
       return {
         ...target, kind: 'unit', team: o.team,
         armor: o.stats.armor,
-        takeDamage: (damage) => o.takeDamage(damage),
+        ignoresHitReaction: o.ignoresAirAttack(attackerAltitude),
+        takeDamage: (damage) => o.takeDamage(damage, attackerAltitude),
         getHitPosition: () => o.mesh.localToWorld(new THREE.Vector3(0, 0.50, 0)),
       };
     }
@@ -438,33 +481,35 @@ export class BattleSystem {
 
   private readonly findAttackTarget = (shooter: Unit): AttackTarget | null => {
     const priority = shooter.stats.attackPriority;
+    const favorsHelicopters = priority === '空' && pieceFamily(shooter.stats.model) === 'helicopter';
     const visible = this.visibleEnemies[shooter.team];
     const rangeSquared = shooter.stats.range ** 2;
     let nearest: Unit | null = null;
     let nearestDistance = Infinity;
     let preferred: Unit | null = null;
     let preferredDistance = Infinity;
-    for (const unit of this.units) {
-      if (unit.team === shooter.team || !unit.alive() || !visible.has(unit.id) || !shooter.canReachAltitude(unit.pos.y)) continue;
+    for (const unit of visible) {
+      if (!unit.alive() || !shooter.canReachAltitude(unit.pos.y)) continue;
       const distance = groundDistanceSquared(shooter.pos, unit.pos);
       if (distance < nearestDistance) {
         nearest = unit;
         nearestDistance = distance;
       }
-      if (priority && unit.stats.pieceType === priority && distance <= rangeSquared && distance < preferredDistance) {
+      const preferredType = favorsHelicopters ? pieceFamily(unit.stats.model) === 'helicopter' : unit.stats.pieceType === priority;
+      if (priority && preferredType && distance <= rangeSquared && distance < preferredDistance) {
         preferred = unit;
         preferredDistance = distance;
       }
     }
     const aim = preferred ?? nearest;
-    if (aim && nearestDistance <= rangeSquared) return this.toTarget(aim);
+    if (aim && nearestDistance <= rangeSquared) return this.toTarget(aim, shooter.pos.y);
     if (shooter.stats.airDefense) return null;
 
     // 主基地是固定目标，只有射程内没有可见敌方棋子时才会攻击它。
     const base = this.enemyBase(shooter.team);
     const target = base && this.toTarget(base);
     if (target?.kind === 'base' && shooter.inAttackRange(target)) return target;
-    return aim && this.toTarget(aim);
+    return aim && this.toTarget(aim, shooter.pos.y);
   };
 
   private enemyBase(team: Team): Tower | undefined {
@@ -485,6 +530,9 @@ export class BattleSystem {
     for (const u of this.units) {
       if (!u.alive()) continue;
       const engagement = u.update(dt, obstacles.get(u.pos.y)!, this.findAttackTarget);
+      if (u.mesh.visible) {
+        this.infantryMotions.get(u)?.update(Math.sqrt(groundDistanceSquared(u.pos, u.mesh.position)), dt);
+      }
       u.mesh.position.copy(u.pos);
       if (!engagement) continue;
 
@@ -503,7 +551,7 @@ export class BattleSystem {
         }
         if (!u.flying && target.pos.y === 0) combat.groundFight = true;
         if (shooterInRange) combat.nearbyParticipants.add(u.id);
-        if (targetInRange) combat.nearbyParticipants.add(target.id);
+        if (targetInRange && !target.ignoresHitReaction) combat.nearbyParticipants.add(target.id);
       }
       if (engagement.fired) this.launchShot(u, target, engagement.damage);
     }
@@ -528,12 +576,12 @@ export class BattleSystem {
     }
 
     // 雾外枪口隐藏，落在可见目标上的命中特效仍会显示。
-    const family = pieceFamily(shooter.stats.model);
-    const shot = new Projectile(from, target, family, damage, shooter.mesh.visible, this.isHitVisible(target),
-      () => this.events.emit('combat-impact', family));
+    const weapon = pieceWeapon(shooter.stats.model);
+    const shot = new Projectile(from, target, weapon, damage, shooter.mesh.visible, this.isHitVisible(target),
+      () => this.events.emit('combat-impact', weapon));
     this.projectiles.push(shot);
     this.scene.add(shot.mesh);
-    if (shooter.mesh.visible) this.events.emit('combat-shot', family);
+    if (shooter.mesh.visible) this.events.emit('combat-shot', weapon);
   }
 
   private isHitVisible(target: AttackTarget): boolean {
@@ -557,12 +605,18 @@ export class BattleSystem {
   private updateMissileStrikes(dt: number, applyDamage = true): boolean {
     if (this.missileStrikes.length === 0) return false;
     let siteDestroyed = false;
-    this.missileStrikes = this.missileStrikes.filter(({ order, missile }) => {
+    this.missileStrikes = this.missileStrikes.filter((strike) => {
+      const { order, missile } = strike;
       const { impacted, finished } = missile.update(dt);
+      const remaining = missile.flightRemaining;
+      if (applyDamage && !strike.audible && remaining > 0 && this.inVision(this.playerTeam, missile.flightPosition)) {
+        strike.audible = true;
+        this.events.emit('missile-flight', { duration: remaining });
+      }
       if (impacted && applyDamage) {
         siteDestroyed = this.applyMissileImpact(order) || siteDestroyed;
         if (order.team === this.playerTeam || this.inVision(this.playerTeam, order.destination)) {
-          this.events.emit('combat-impact', 'artillery');
+          this.events.emit('missile-impact', undefined);
         }
       }
       if (finished) this.removeMissile(missile);
@@ -613,6 +667,29 @@ export class BattleSystem {
 
   getTowerCount(team: Team): number {
     return this.towers.filter((tower) => tower.team === team && tower.alive()).length;
+  }
+
+  getMinimapState(team: Team): BattleMapState {
+    const visible = this.visibleEnemies[team];
+    const sites = this.towers.filter((site) => site.alive()).map((site) => ({
+      pos: { x: site.pos.x, z: site.pos.z },
+      team: site.team,
+      radius: site.radius,
+      occupyRadius: site.occupyRadius,
+      occupyTeam: site.occupyTeam,
+      isMainBase: site.isMainBase,
+      hp: site.hp,
+    }));
+    const units = this.units.filter((unit) => unit.alive() && (unit.team === team || visible.has(unit))).map((unit) => ({
+      pos: { x: unit.pos.x, z: unit.pos.z },
+      team: unit.team,
+      flying: unit.flying,
+      airDefense: unit.stats.airDefense,
+      altitude: unit.pos.y,
+      maxTargetAltitude: unit.stats.maxTargetAltitude,
+      hp: unit.hp,
+    }));
+    return { sites, units, vision: this.vision[team] };
   }
 
   getMainBasePosition(team: Team): GroundPoint | undefined {

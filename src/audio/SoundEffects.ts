@@ -4,6 +4,8 @@ type Layer = {
   duration: number;
   volume: number;
   delay: number;
+  attack?: number;
+  decay?: number;
 } & (
   | { pitch: [start: number, end: number] }
   | { band: [low: number, high: number] }
@@ -19,13 +21,32 @@ const effects = {
   ui: [tone(630, 470, 0.055, 0.21), noise(900, 3500, 0.025, 0.10)],
   deploy: [tone(330, 250, 0.13, 0.32), tone(495, 510, 0.18, 0.21, 0.07), noise(230, 1700, 0.075, 0.22)],
   start: [tone(294, 294, 0.19, 0.27), tone(392, 392, 0.22, 0.25, 0.08), tone(587, 588, 0.31, 0.20, 0.18)],
-  infantryShot: [noise(520, 7200, 0.085, 0.85), tone(190, 105, 0.060, 0.24)],
-  vehicleShot: [noise(160, 5000, 0.15, 0.72), tone(146, 49, 0.18, 0.53), noise(210, 2200, 0.095, 0.18, 0.043)],
-  tankShot: [noise(80, 4000, 0.24, 0.71), tone(98, 38, 0.28, 0.62), noise(100, 1700, 0.13, 0.26, 0.062)],
-  artilleryShot: [tone(88, 29, 0.43, 0.62), noise(52, 3300, 0.39, 0.77), noise(80, 800, 0.24, 0.28, 0.11)],
-  infantryImpact: [noise(760, 4700, 0.09, 0.45), tone(660, 410, 0.068, 0.14)],
-  vehicleImpact: [noise(290, 2900, 0.13, 0.48), tone(190, 92, 0.12, 0.32)],
-  heavyImpact: [noise(190, 2700, 0.22, 0.55), tone(120, 39, 0.25, 0.56), noise(300, 4400, 0.1, 0.24, 0.047)],
+  rifleShot: [noise(850, 8300, 0.036, 0.83), tone(235, 101, 0.065, 0.44), noise(290, 2500, 0.12, 0.32, 0.018),
+    noise(1050, 7300, 0.03, 0.13, 0.031)],
+  machineGunShot: [noise(510, 5400, 0.054, 0.79), tone(169, 80, 0.066, 0.36), noise(450, 4900, 0.058, 0.67, 0.056),
+    noise(450, 4900, 0.071, 0.57, 0.111), tone(150, 65, 0.11, 0.28, 0.111), noise(120, 1800, 0.17, 0.25, 0.124)],
+  autocannonShot: [noise(420, 6600, 0.091, 0.76), tone(126, 55, 0.12, 0.60), noise(310, 4300, 0.088, 0.47, 0.080),
+    tone(102, 45, 0.15, 0.44, 0.080), noise(100, 980, 0.17, 0.31, 0.136)],
+  cannonShot: [noise(80, 4500, 0.22, 0.75), tone(94, 38, 0.27, 0.68), noise(70, 1450, 0.28, 0.42, 0.041),
+    tone(54, 34, 0.19, 0.16, 0.14)],
+  artilleryShot: [tone(80, 27, 0.57, 0.66), noise(45, 4400, 0.31, 0.83), noise(76, 2450, 0.37, 0.34, 0.092),
+    noise(46, 620, 0.52, 0.31, 0.13)],
+  rocketShot: [noise(270, 5200, 0.12, 0.64), { ...noise(190, 1550, 0.48, 0.55, 0.03), attack: 0.055, decay: 0.7 },
+    { ...tone(105, 275, 0.34, 0.27, 0.04), attack: 0.045 }],
+  rifleImpact: [noise(1120, 6200, 0.083, 0.65), tone(740, 440, 0.075, 0.19)],
+  machineGunImpact: [noise(570, 4900, 0.087, 0.56), tone(469, 285, 0.077, 0.21), noise(680, 4690, 0.086, 0.32, 0.047)],
+  autocannonImpact: [noise(240, 4220, 0.15, 0.57), tone(244, 101, 0.16, 0.44), noise(500, 6800, 0.13, 0.23, 0.051)],
+  cannonImpact: [noise(150, 4200, 0.24, 0.62), tone(116, 43, 0.32, 0.59), noise(130, 920, 0.32, 0.27, 0.091)],
+  artilleryImpact: [noise(90, 3400, 0.25, 0.69), tone(94, 32, 0.41, 0.62), noise(83, 930, 0.44, 0.36, 0.11),
+    noise(220, 3100, 0.12, 0.19, 0.14)],
+  rocketImpact: [noise(170, 5600, 0.22, 0.70), tone(153, 53, 0.33, 0.50), noise(110, 1700, 0.36, 0.41, 0.072),
+    noise(400, 5800, 0.16, 0.18, 0.089)],
+  missileFlight: [noise(65, 3100, 0.25, 0.69), tone(114, 56, 0.27, 0.45),
+    { ...noise(90, 2100, 2.1, 0.62, 0.03), attack: 0.08, decay: 0.42 },
+    { ...tone(95, 156, 1.23, 0.12, 0.12), attack: 0.25, decay: 0.8 },
+    { ...noise(800, 4700, 0.70, 0.21, 1.36), attack: 0.28, decay: 0.52 }],
+  missileImpact: [noise(80, 6250, 0.30, 0.89), tone(84, 30, 0.56, 0.71), noise(65, 1160, 0.55, 0.55, 0.082),
+    noise(330, 3600, 0.28, 0.29, 0.17), tone(47, 28, 0.49, 0.18, 0.19)],
   neutral: [tone(392, 380, 0.17, 0.23), tone(294, 284, 0.23, 0.20, 0.10)],
   capture: [tone(392, 400, 0.20, 0.24), tone(494, 494, 0.24, 0.24, 0.07), tone(659, 668, 0.34, 0.20, 0.14)],
   loseSite: [tone(360, 325, 0.20, 0.23), tone(249, 220, 0.30, 0.25, 0.09)],
@@ -45,11 +66,12 @@ export function synthesizeSound(effect: SoundEffect): Float32Array<ArrayBuffer> 
   layers.forEach((layer, index) => {
     const offset = Math.round(layer.delay * SOUND_SAMPLE_RATE);
     const count = Math.ceil(layer.duration * SOUND_SAMPLE_RATE);
-    const attack = ('pitch' in layer ? 0.006 : 0.002) * SOUND_SAMPLE_RATE;
+    const attack = (layer.attack ?? ('pitch' in layer ? 0.006 : 0.002)) * SOUND_SAMPLE_RATE;
+    const decay = layer.decay ?? 2;
     const wave = createWave(layer, index);
     for (let i = 0; i < count; i++) {
       const progress = i / (count - 1);
-      const envelope = Math.min(1, i / attack) * (1 - progress) ** 2 * layer.volume;
+      const envelope = Math.min(1, i / attack) * (1 - progress) ** decay * layer.volume;
       samples[offset + i] += wave() * envelope;
     }
   });

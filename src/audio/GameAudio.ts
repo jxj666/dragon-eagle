@@ -1,21 +1,30 @@
-import type { pieceFamily } from '../models/PieceDesign';
+import type { Team } from '../config';
+import type { WeaponKind } from '../models/PieceDesign';
+import { synthesizeMarch } from './BackgroundMarch';
 import { SOUND_SAMPLE_RATE, synthesizeSound } from './SoundEffects';
 import type { SoundEffect } from './SoundEffects';
 
-export type CombatFamily = ReturnType<typeof pieceFamily>;
-
 const volume = 0.48;
+const musicVolume = 0.21;
 const soundPreference = 'dragon-eagle-audio-muted';
 const minInterval = { ui: 0.038, signal: 0, shot: 0.082, impact: 0.09 };
 
-const shotEffects: Record<CombatFamily, SoundEffect> = {
-  infantry: 'infantryShot', ifv: 'vehicleShot', tank: 'tankShot', artillery: 'artilleryShot', helicopter: 'vehicleShot', airDefense: 'vehicleShot',
+const shotEffects: Record<WeaponKind, SoundEffect> = {
+  rifle: 'rifleShot', machineGun: 'machineGunShot', autocannon: 'autocannonShot', cannon: 'cannonShot',
+  artillery: 'artilleryShot', rocket: 'rocketShot',
 };
-const impactEffects: Record<CombatFamily, SoundEffect> = {
-  infantry: 'infantryImpact', ifv: 'vehicleImpact', tank: 'heavyImpact', artillery: 'heavyImpact', helicopter: 'vehicleImpact', airDefense: 'heavyImpact',
+const impactEffects: Record<WeaponKind, SoundEffect> = {
+  rifle: 'rifleImpact', machineGun: 'machineGunImpact', autocannon: 'autocannonImpact', cannon: 'cannonImpact',
+  artillery: 'artilleryImpact', rocket: 'rocketImpact',
 };
 
 type Channel = keyof typeof minInterval;
+
+interface MusicVoice {
+  source: AudioBufferSourceNode;
+  gain: GainNode;
+  startedAt: number;
+}
 
 function readPreference(): boolean {
   try {
@@ -35,6 +44,12 @@ export class GameAudio {
   private readonly buffers = new Map<SoundEffect, AudioBuffer>();
   private readonly last = { ui: -Infinity, signal: -Infinity, shot: -Infinity, impact: -Infinity };
   private combatVoices = 0;
+  private readonly missileVoices = new Set<AudioBufferSourceNode>();
+  private readonly musicBuffers = new Map<Team, AudioBuffer>();
+  private musicTeam?: Team;
+  private musicVoice?: MusicVoice;
+  private musicOffset = 0;
+  private musicPaused = false;
 
   get muted(): boolean {
     return this.mutedState;
@@ -42,7 +57,11 @@ export class GameAudio {
 
   setMuted(muted: boolean): void {
     this.mutedState = muted;
-    if (muted) this.pending = undefined;
+    if (muted) {
+      this.pending = undefined;
+      this.releaseMusic(true);
+      this.stopMissileFlights();
+    }
     try {
       localStorage.setItem(soundPreference, muted ? '1' : '0');
     } catch {
@@ -75,13 +94,18 @@ export class GameAudio {
         this.master = master;
       }
       const context = this.context;
-      if (context.state === 'running' || context.state === 'closed' || this.resuming) return;
+      if (context.state === 'running') {
+        this.syncMusic();
+        return;
+      }
+      if (context.state === 'closed' || this.resuming) return;
       this.resuming = true;
       void context.resume().then(() => {
         const pending = this.pending;
         this.pending = undefined;
         this.resuming = false;
         if (pending) this.play(pending.effect, pending.channel);
+        this.syncMusic();
       }, () => {
         this.pending = undefined;
         this.resuming = false;
@@ -91,12 +115,57 @@ export class GameAudio {
     }
   }
 
-  shot(family: CombatFamily): void {
-    this.play(shotEffects[family], 'shot');
+  shot(kind: WeaponKind): void {
+    this.play(shotEffects[kind], 'shot');
   }
 
-  impact(family: CombatFamily): void {
-    this.play(impactEffects[family], 'impact');
+  impact(kind: WeaponKind): void {
+    this.play(impactEffects[kind], 'impact');
+  }
+
+  missileFlight(duration: number): void {
+    const context = this.context;
+    if (!context || context.state !== 'running' || !this.mixer || this.mutedState || this.musicPaused) return;
+    if (this.missileVoices.size >= 4 || !Number.isFinite(duration) || duration <= 0) return;
+    const voice = context.createBufferSource();
+    const buffer = this.soundBuffer(context, 'missileFlight');
+    voice.buffer = buffer;
+    voice.playbackRate.value = buffer.duration / duration;
+    voice.connect(this.mixer);
+    this.missileVoices.add(voice);
+    voice.onended = () => {
+      this.missileVoices.delete(voice);
+      voice.disconnect();
+    };
+    voice.start();
+  }
+
+  missileImpact(): void {
+    this.play('missileImpact');
+  }
+
+  startMusic(team: Team): void {
+    this.stopMusic();
+    this.musicTeam = team;
+    this.unlock();
+  }
+
+  setMusicPaused(paused: boolean): void {
+    this.musicPaused = paused;
+    if (paused) {
+      this.releaseMusic(true);
+      this.stopMissileFlights();
+    } else {
+      this.syncMusic();
+    }
+  }
+
+  stopMusic(): void {
+    this.releaseMusic(false);
+    this.stopMissileFlights();
+    this.musicTeam = undefined;
+    this.musicOffset = 0;
+    this.musicPaused = false;
   }
 
   play(effect: SoundEffect, channel: Channel = 'signal'): void {
@@ -110,16 +179,8 @@ export class GameAudio {
     const now = context.currentTime;
     if (now - this.last[channel] < minInterval[channel] || (combat && this.combatVoices >= 7)) return;
 
-    let buffer = this.buffers.get(effect);
-    if (!buffer) {
-      const samples = synthesizeSound(effect);
-      buffer = context.createBuffer(1, samples.length, SOUND_SAMPLE_RATE);
-      buffer.copyToChannel(samples, 0);
-      this.buffers.set(effect, buffer);
-    }
-
     const voice = context.createBufferSource();
-    voice.buffer = buffer;
+    voice.buffer = this.soundBuffer(context, effect);
     if (combat) {
       voice.playbackRate.value = 0.94 + Math.random() * 0.12;
       this.combatVoices++;
@@ -131,5 +192,67 @@ export class GameAudio {
     };
     this.last[channel] = now;
     voice.start();
+  }
+
+  private soundBuffer(context: AudioContext, effect: SoundEffect): AudioBuffer {
+    let buffer = this.buffers.get(effect);
+    if (!buffer) {
+      const samples = synthesizeSound(effect);
+      buffer = context.createBuffer(1, samples.length, SOUND_SAMPLE_RATE);
+      buffer.copyToChannel(samples, 0);
+      this.buffers.set(effect, buffer);
+    }
+    return buffer;
+  }
+
+  private stopMissileFlights(): void {
+    for (const voice of this.missileVoices) {
+      voice.stop();
+      voice.disconnect();
+    }
+    this.missileVoices.clear();
+  }
+
+  private syncMusic(): void {
+    const context = this.context;
+    const team = this.musicTeam;
+    if (!context || context.state !== 'running' || !this.mixer || !team) return;
+    if (this.musicPaused || this.mutedState || this.musicVoice) return;
+
+    let buffer = this.musicBuffers.get(team);
+    if (!buffer) {
+      const samples = synthesizeMarch(team);
+      buffer = context.createBuffer(1, samples.length, SOUND_SAMPLE_RATE);
+      buffer.copyToChannel(samples, 0);
+      this.musicBuffers.set(team, buffer);
+    }
+    const source = context.createBufferSource();
+    const gain = context.createGain();
+    const startedAt = context.currentTime;
+    source.buffer = buffer;
+    source.loop = true;
+    gain.gain.value = 0;
+    gain.gain.setTargetAtTime(musicVolume, startedAt, 0.032);
+    source.connect(gain);
+    gain.connect(this.mixer);
+    source.onended = () => {
+      source.disconnect();
+      gain.disconnect();
+    };
+    this.musicVoice = { source, gain, startedAt };
+    source.start(startedAt, this.musicOffset);
+  }
+
+  private releaseMusic(remember: boolean): void {
+    const current = this.musicVoice;
+    this.musicVoice = undefined;
+    if (!current || !this.context) return;
+    const now = this.context.currentTime;
+    if (remember && current.source.buffer) {
+      this.musicOffset = (this.musicOffset + now - current.startedAt) % current.source.buffer.duration;
+    }
+    current.gain.gain.cancelScheduledValues(now);
+    current.gain.gain.setTargetAtTime(0, now, 0.011);
+    current.source.stop(now + 0.05);
   }
 }

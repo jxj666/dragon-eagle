@@ -9,8 +9,7 @@ interface Placement {
 }
 
 const confirmationTime = 0.85;
-const ringRadius = 1.12;
-const teamColors: Record<Team, number> = { ally: 0xffad93, enemy: 0xaadfff };
+const teamColors: Record<Team, number> = { ally: 0xff0000, enemy: 0x0000ff };
 
 export class DeploymentIndicator {
   private readonly group = new THREE.Group();
@@ -26,10 +25,11 @@ export class DeploymentIndicator {
     depthWrite: false,
     roughness: 0.55,
     flatShading: true,
-    emissiveIntensity: 0.18,
+    emissiveIntensity: 0.34,
+    toneMapped: false,
   });
   private readonly ring = new THREE.Mesh(
-    new THREE.TorusGeometry(ringRadius, 0.091, 8, 48).rotateX(-Math.PI / 2),
+    new THREE.RingGeometry(0.91, 1, 64).rotateX(-Math.PI / 2),
     this.ringMaterial,
   );
   private readonly arrow = new THREE.Mesh(new THREE.LatheGeometry([
@@ -44,7 +44,6 @@ export class DeploymentIndicator {
   private confirmation: Placement | null = null;
   private remaining = 0;
   private phase = 0;
-  private arenaScale = 1;
 
   constructor(scene: THREE.Scene) {
     this.ring.renderOrder = 110;
@@ -52,10 +51,6 @@ export class DeploymentIndicator {
     this.group.add(this.ring, this.arrow);
     this.group.visible = false;
     scene.add(this.group);
-  }
-
-  setScale(scale: number): void {
-    this.arenaScale = scale;
   }
 
   confirm(placement: Placement): void {
@@ -80,14 +75,16 @@ export class DeploymentIndicator {
     const drop = Math.min(1, (confirmationTime - this.remaining) / 0.23);
     this.phase += dt;
     this.group.position.set(destination.x, 0.10, destination.z);
-    this.group.scale.setScalar(blastDiameter ? blastDiameter / (2 * ringRadius) : this.arenaScale);
     this.arrow.rotation.y = this.phase * 1.4;
     this.arrow.position.y = preview ? 0.40 + 0.16 * Math.sin(this.phase * 6.5) : 0.86 * (1 - drop) ** 3;
-    this.ring.scale.setScalar(preview || blastDiameter ? 1 : 1 + Math.sin(drop * Math.PI) * 0.15);
-    const color = blastDiameter ? 0xffba76 : teamColors[team];
+    this.ring.visible = blastDiameter !== undefined;
+    if (blastDiameter !== undefined) this.ring.scale.setScalar(blastDiameter / 2);
+    const color = teamColors[team];
     this.arrowMaterial.color.setHex(color);
     this.arrowMaterial.emissive.setHex(color);
     this.ringMaterial.color.setHex(color);
-    this.arrowMaterial.opacity = this.ringMaterial.opacity = preview ? 0.92 : Math.min(1, this.remaining / 0.28);
+    const opacity = preview ? 0.92 : Math.min(1, this.remaining / 0.28);
+    this.ringMaterial.opacity = opacity;
+    this.arrowMaterial.opacity = opacity * 0.85;
   }
 }

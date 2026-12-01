@@ -10,6 +10,7 @@ import { EFFECT_CARDS } from './data/EffectCards';
 import type { CardDef } from './data/EffectCards';
 
 export type Team = 'ally' | 'enemy';
+export type AIDifficulty = 'easy' | 'normal' | 'hard';
 
 export interface MatchResult {
   winner: Team | null;

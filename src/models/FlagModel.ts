@@ -88,7 +88,8 @@ export class FlagModel extends THREE.Group {
       }),
     );
     this.cloth.position.set(poleRadius, poleHeight - 0.14 - height / 2, 0);
-    this.cloth.frustumCulled = false;
+    // The fixed bounds contain all wave poses so off-screen flags can be culled.
+    this.cloth.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(width / 2, 0, 0), Math.hypot(width / 2, height));
     this.cloth.castShadow = king;
     this.cloth.receiveShadow = true;
     const position = this.cloth.geometry.getAttribute('position') as THREE.BufferAttribute;

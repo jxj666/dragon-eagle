@@ -1,0 +1,537 @@
+#hud.tactical-hud.choosing-team :is(.tactical-map, .tactical-console) {
+  display: none;
+}
+
+#hud.tactical-hud:not(.choosing-team) {
+  --hud-top: max(12px, env(safe-area-inset-top, 0px));
+  --hud-right: max(14px, env(safe-area-inset-right, 0px));
+  --hud-bottom: max(10px, env(safe-area-inset-bottom, 0px));
+  --hud-left: max(14px, env(safe-area-inset-left, 0px));
+  --hud-tool: 38px;
+  --hud-map-size: clamp(122px, 13vw, 174px);
+  --hud-deck-size: 732px;
+  --hud-keyline: color-mix(in srgb, var(--tactical-line) 72%, var(--tactical-ink));
+  --hud-plate: linear-gradient(155deg, var(--tactical-raised), var(--tactical-panel) 52%, var(--tactical-ink));
+  --hud-shadow: 0 7px 24px #0b0e0b6b, inset 0 1px #e4d7ad12;
+  --card-width: clamp(67px, 9.2vw, 83px);
+  --card-height: calc(var(--card-width) * 1.13);
+  --hand-gap: 6px;
+  color: var(--tactical-text);
+}
+
+#hud.tactical-hud:not(.choosing-team) :is(#top-bar, #ctrl-bar, .tactical-map, .tactical-console) {
+  border: 1px solid var(--tactical-line);
+  border-radius: 4px;
+  background: var(--hud-plate);
+  box-shadow: var(--hud-shadow);
+}
+
+#hud.tactical-hud:not(.choosing-team) #top-bar {
+  top: var(--hud-top);
+  left: 50%;
+  z-index: 6;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 0;
+  min-height: var(--hud-tool);
+  padding: 3px;
+  transform: translateX(-50%);
+  backdrop-filter: none;
+  pointer-events: none;
+}
+
+#hud.tactical-hud:not(.choosing-team) .team-label {
+  --side-color: var(--tactical-red);
+  display: flex;
+  min-width: 105px;
+  padding: 3px 9px;
+  gap: 7px;
+  justify-content: center;
+  border: 1px solid color-mix(in srgb, var(--side-color) 39%, var(--tactical-panel));
+  border-radius: 2px;
+  color: var(--side-color);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--side-color) 15%, var(--tactical-ink)), var(--tactical-panel));
+  font-size: 13px;
+}
+
+#hud.tactical-hud:not(.choosing-team) .team-label.enemy {
+  --side-color: var(--tactical-blue);
+}
+
+#hud.tactical-hud[data-player-team="ally"]:not(.choosing-team) .team-label.ally,
+#hud.tactical-hud[data-player-team="enemy"]:not(.choosing-team) .team-label.enemy {
+  box-shadow: inset 0 -2px var(--side-color);
+}
+
+#hud.tactical-hud:not(.choosing-team) .team-label .ui-icon {
+  display: block;
+  color: var(--side-color);
+  font-size: 19px;
+}
+
+#hud.tactical-hud:not(.choosing-team) .tower-score {
+  min-width: 1.6ch;
+  color: var(--tactical-text);
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  letter-spacing: 0;
+  text-align: center;
+}
+
+#hud.tactical-hud:not(.choosing-team) .score-title {
+  display: inline-flex;
+  padding: 0 11px;
+  color: var(--tactical-muted);
+  font-size: 11px;
+}
+
+#hud.tactical-hud:not(.choosing-team) .score-title .ui-icon {
+  display: inline-block;
+  color: var(--tactical-brass);
+}
+
+#hud.tactical-hud:not(.choosing-team) #ctrl-bar {
+  top: var(--hud-top);
+  right: var(--hud-right);
+  z-index: 7;
+  gap: 3px;
+  padding: 3px;
+}
+
+#hud.tactical-hud:not(.choosing-team) :is(#ctrl-bar, #view-controls, #hand-actions) button {
+  position: relative;
+  inset: auto;
+  justify-content: center;
+  width: auto;
+  min-height: var(--hud-tool);
+  padding: 0 10px;
+  border: 1px solid var(--hud-keyline);
+  border-radius: 2px;
+  color: var(--tactical-text);
+  background: linear-gradient(180deg, var(--tactical-raised), var(--tactical-panel));
+  font-size: 12px;
+  box-shadow: inset 0 1px #e4d7ad12;
+  white-space: nowrap;
+  backdrop-filter: none;
+  touch-action: manipulation;
+}
+
+#hud.tactical-hud:not(.choosing-team) :is(#ctrl-bar, #view-controls) button {
+  width: var(--hud-tool);
+  min-width: var(--hud-tool);
+  padding: 0;
+  font-size: 17px;
+}
+
+#hud.tactical-hud:not(.choosing-team) :is(#ctrl-bar, #view-controls, #hand-actions) button > .ui-icon {
+  color: var(--tactical-brass);
+}
+
+#hud.tactical-hud:not(.choosing-team) :is(#ctrl-bar, #view-controls, #hand-actions) button:hover:not(:disabled, .disabled) {
+  border-color: var(--tactical-brass);
+  background: color-mix(in srgb, var(--tactical-raised) 77%, var(--tactical-brass));
+}
+
+#hud.tactical-hud:not(.choosing-team) :is(#ctrl-bar, #view-controls, #hand-actions) button:focus-visible {
+  outline: 2px solid var(--tactical-brass);
+  outline-offset: 2px;
+}
+
+#hud.tactical-hud:not(.choosing-team) #ctrl-bar #btn-audio[aria-pressed="false"] > .ui-icon {
+  color: var(--tactical-muted);
+  opacity: 0.62;
+}
+
+#hud.tactical-hud:not(.choosing-team) #ctrl-bar #btn-exit:hover {
+  border-color: var(--tactical-red);
+}
+
+#hud.tactical-hud:not(.choosing-team) :is(#ctrl-bar, #view-controls) button > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+#hud.tactical-hud:not(.choosing-team) .tactical-map {
+  position: absolute;
+  top: var(--hud-top);
+  left: var(--hud-left);
+  z-index: 6;
+  display: grid;
+  width: var(--hud-map-size);
+  padding: 5px;
+  gap: 4px;
+}
+
+#hud.tactical-hud:not(.choosing-team) .tactical-map-heading {
+  padding: 1px 3px;
+  color: var(--tactical-muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+#hud.tactical-hud:not(.choosing-team) #battle-minimap {
+  position: static;
+  display: block;
+  width: 100%;
+  border: 1px solid var(--hud-keyline);
+  border-radius: 1px;
+  background: var(--tactical-ink);
+}
+
+#hud.tactical-hud:not(.choosing-team) #view-controls {
+  position: static;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 4px;
+}
+
+#hud.tactical-hud:not(.choosing-team) #view-controls button {
+  width: 100%;
+  min-width: 0;
+  min-height: 30px;
+}
+
+#hud.tactical-hud:not(.choosing-team) .tactical-console {
+  position: absolute;
+  bottom: var(--hud-bottom);
+  left: 50%;
+  z-index: 7;
+  width: min(var(--hud-deck-size), calc(100% - var(--hud-left) - var(--hud-right)));
+  max-width: 100%;
+  padding: 4px;
+  transform: translateX(-50%);
+  pointer-events: auto;
+}
+
+#hud.tactical-hud:not(.choosing-team) .tactical-console-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 37px;
+  padding: 0 2px 4px;
+  border-bottom: 1px solid var(--hud-keyline);
+}
+
+#hud.tactical-hud:not(.choosing-team) #elixir-wrap {
+  position: static;
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 7px;
+  width: auto;
+  min-width: 0;
+  padding: 0 6px;
+  transform: none;
+}
+
+#hud.tactical-hud:not(.choosing-team) #elixir-wrap > .ui-icon {
+  color: var(--tactical-brass);
+  font-size: 21px;
+}
+
+#hud.tactical-hud:not(.choosing-team) .tactical-resource-track {
+  display: grid;
+  width: 100%;
+  max-width: 284px;
+  gap: 3px;
+}
+
+#hud.tactical-hud:not(.choosing-team) #elixir-text {
+  position: static;
+  display: block;
+  color: #e5c995;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  text-shadow: none;
+  white-space: nowrap;
+}
+
+#hud.tactical-hud:not(.choosing-team) #elixir-bar {
+  height: 6px;
+  border: 1px solid var(--tactical-line);
+  border-radius: 0;
+  background: var(--tactical-ink);
+}
+
+#hud.tactical-hud:not(.choosing-team) #elixir-fill {
+  background: linear-gradient(90deg, #9d7b43, #deb879);
+  border-radius: 0;
+}
+
+#hud.tactical-hud:not(.choosing-team) #hand-actions {
+  position: static;
+  display: flex;
+  flex-direction: row;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  transform: none;
+}
+
+#hud.tactical-hud:not(.choosing-team) #hand-actions button {
+  min-height: 32px;
+  padding: 0 7px;
+}
+
+#hud.tactical-hud:not(.choosing-team) #hand-actions button:is(:disabled, .disabled) {
+  opacity: 0.52;
+}
+
+#hud.tactical-hud:not(.choosing-team) #hand-actions #btn-test-mode[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--tactical-brass) 30%, var(--tactical-panel));
+  border-color: var(--tactical-brass);
+  color: var(--tactical-text);
+}
+
+#hud.tactical-hud:not(.choosing-team) #hand-actions .upgrade-level {
+  color: #e5c995;
+}
+
+#hud.tactical-hud:not(.choosing-team) #hand-actions #btn-reroll > span {
+  position: static;
+  width: auto;
+  height: auto;
+  clip-path: none;
+}
+
+#hud.tactical-hud:not(.choosing-team) #card-hand {
+  position: static;
+  display: flex;
+  width: 100%;
+  max-width: none;
+  padding: 5px 3px 1px;
+  transform: none;
+  justify-content: safe center;
+  overflow-x: auto;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x;
+}
+
+#hud.tactical-hud:not(.choosing-team) .card {
+  --card-dark: #263729;
+  --card-trim: #70826b;
+  border-radius: 2px;
+  box-shadow: none;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+#hud.tactical-hud:not(.choosing-team) .card.card-tank { --card-trim: #89958c; }
+#hud.tactical-hud:not(.choosing-team) .card.card-ifv { --card-trim: #818a67; }
+#hud.tactical-hud:not(.choosing-team) .card.card-helicopter { --card-trim: #8e9aa5; }
+#hud.tactical-hud:not(.choosing-team) .card.card-airDefense { --card-trim: #819d88; }
+#hud.tactical-hud:not(.choosing-team) .card.card-effect { --card-trim: #bba27d; }
+
+#hud.tactical-hud:not(.choosing-team) .card::after {
+  background: linear-gradient(to top, #10150ff5 4%, #14180fd4 19%, #191c1422 50%, transparent 69%);
+}
+
+#hud.tactical-hud:not(.choosing-team) .card:is(:hover, .selected) {
+  transform: none;
+  border-color: var(--tactical-brass);
+}
+
+#hud.tactical-hud:not(.choosing-team) .card.selected::after {
+  box-shadow: inset 0 0 0 2px #dfb97cc9;
+}
+
+#hud.tactical-hud:not(.choosing-team) .card:focus-visible {
+  outline: 2px solid var(--tactical-brass);
+  outline-offset: -3px;
+}
+
+#hud.tactical-hud:not(.choosing-team) .card.disabled {
+  opacity: 0.6;
+  filter: none;
+}
+
+#hud.tactical-hud:not(.choosing-team) .card :is(.card-stars, .card-cost) {
+  border-color: #ae9b6b9b;
+  border-radius: 2px;
+  background: #22231bd9;
+  color: #ebd7ad;
+}
+
+#hud.tactical-hud:not(.choosing-team) .card .card-name {
+  color: var(--tactical-text);
+  font-size: 10px;
+}
+
+#hud.tactical-hud:not(.choosing-team) #toast {
+  top: calc(var(--hud-top) + var(--hud-tool) + 16px);
+  z-index: 8;
+  width: max-content;
+  max-width: calc(100% - var(--hud-left) - var(--hud-right));
+  border: 1px solid var(--tactical-line);
+  border-radius: 3px;
+  color: var(--tactical-text);
+  background: var(--tactical-ink);
+  box-shadow: var(--hud-shadow);
+}
+
+#hud.tactical-hud:not(.choosing-team) .world-label .hp-bar {
+  border-color: #c7c7ac9e;
+  border-radius: 1px;
+  background: #151912;
+  opacity: 0.7;
+}
+
+#hud.tactical-hud:not(.choosing-team) .world-label.ally .hp-fill { background: var(--tactical-red); }
+#hud.tactical-hud:not(.choosing-team) .world-label.enemy .hp-fill { background: var(--tactical-blue); }
+
+#hud.tactical-hud:not(.choosing-team) :is(#pause-overlay, #gameover-overlay) {
+  background: #0b0f0ccd;
+}
+
+#hud.tactical-hud:not(.choosing-team) :is(.pause-box, .gameover-box) {
+  max-width: calc(100% - 28px);
+  padding: clamp(20px, 5vw, 42px);
+  border: 1px solid var(--tactical-line);
+  border-top: 2px solid var(--tactical-brass);
+  border-radius: 4px;
+  color: var(--tactical-text);
+  background: var(--hud-plate);
+  box-shadow: var(--hud-shadow);
+  backdrop-filter: none;
+}
+
+#hud.tactical-hud:not(.choosing-team) :is(.pause-box, .gameover-box) h2 {
+  font-size: clamp(22px, 4vw, 33px);
+}
+
+#hud.tactical-hud:not(.choosing-team) :is(.pause-box, .gameover-box) button {
+  padding: 10px clamp(8px, 2vw, 20px);
+  border: 1px solid var(--tactical-brass);
+  border-radius: 3px;
+  color: var(--tactical-text);
+  background: color-mix(in srgb, var(--tactical-brass) 25%, var(--tactical-panel));
+  font-size: clamp(12px, 2vw, 15px);
+}
+
+#hud.tactical-hud:not(.choosing-team) :is(.pause-box, .gameover-box) button:hover {
+  transform: none;
+  background: color-mix(in srgb, var(--tactical-brass) 40%, var(--tactical-panel));
+}
+
+#hud.tactical-hud:not(.choosing-team) #btn-home {
+  border-color: var(--tactical-line);
+  background: var(--tactical-raised);
+}
+
+@media (max-width: 820px), (pointer: coarse) {
+  #hud.tactical-hud:not(.choosing-team) {
+    --hud-top: max(7px, env(safe-area-inset-top, 0px));
+    --hud-right: max(8px, env(safe-area-inset-right, 0px));
+    --hud-left: max(8px, env(safe-area-inset-left, 0px));
+    --hud-bottom: max(6px, env(safe-area-inset-bottom, 0px));
+    --hud-map-size: clamp(104px, 17vw, 144px);
+    --hud-tool: 37px;
+    --card-width: clamp(63px, 16.5vw, 76px);
+  }
+
+  #hud.tactical-hud:not(.choosing-team) .team-label {
+    min-width: 64px;
+    gap: 5px;
+    padding: 3px 6px;
+  }
+
+  #hud.tactical-hud:not(.choosing-team) .tower-score { font-size: 16px; }
+  #hud.tactical-hud:not(.choosing-team) .score-title { padding: 0 6px; }
+  #hud.tactical-hud:not(.choosing-team) #toast { text-align: center; }
+}
+
+@media (max-width: 660px) {
+  #hud.tactical-hud:not(.choosing-team) #top-bar {
+    left: var(--hud-left);
+    transform: none;
+  }
+
+  #hud.tactical-hud:not(.choosing-team) .tactical-map {
+    top: calc(var(--hud-top) + var(--hud-tool) + 8px);
+  }
+}
+
+@media (max-width: 520px) {
+  #hud.tactical-hud:not(.choosing-team) {
+    --hud-tool: 34px;
+    --hud-map-size: clamp(91px, 25vw, 114px);
+  }
+
+  #hud.tactical-hud:not(.choosing-team) .team-label {
+    min-width: 38px;
+    gap: 3px;
+    padding: 2px 4px;
+  }
+
+  #hud.tactical-hud:not(.choosing-team) .team-label .ui-icon,
+  #hud.tactical-hud:not(.choosing-team) .score-title span {
+    display: none;
+  }
+
+  #hud.tactical-hud:not(.choosing-team) .score-title { padding: 0 4px; }
+  #hud.tactical-hud:not(.choosing-team) #elixir-wrap { gap: 4px; padding: 0 3px; }
+  #hud.tactical-hud:not(.choosing-team) #elixir-wrap > .ui-icon { font-size: 15px; }
+  #hud.tactical-hud:not(.choosing-team) #elixir-text { font-size: 11px; }
+
+  #hud.tactical-hud:not(.choosing-team) #hand-actions :is(#btn-reroll, #btn-test-mode) {
+    width: 34px;
+    padding: 0;
+    font-size: 15px;
+  }
+
+  #hud.tactical-hud:not(.choosing-team) #hand-actions :is(#btn-reroll, #btn-test-mode) > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 375px) {
+  #hud.tactical-hud:not(.choosing-team) {
+    --hud-tool: 32px;
+  }
+
+  #hud.tactical-hud:not(.choosing-team) #hand-actions .upgrade-cost {
+    display: none;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  #hud.tactical-hud:not(.choosing-team) {
+    --hud-tool: 34px;
+    --hud-map-size: clamp(79px, 24vh, 128px);
+    --card-width: clamp(46px, 16vh, 67px);
+  }
+
+  #hud.tactical-hud:not(.choosing-team) .tactical-map-heading {
+    display: none;
+  }
+
+  #hud.tactical-hud:not(.choosing-team) #view-controls button {
+    min-height: 26px;
+  }
+
+  #hud.tactical-hud:not(.choosing-team) .card :is(.card-stars, .card-cost) {
+    top: 2px;
+    min-width: 0;
+    padding: 1px 2px;
+    font-size: 9px;
+  }
+
+  #hud.tactical-hud:not(.choosing-team) .card .card-name {
+    bottom: 3px;
+    left: 3px;
+    font-size: 9px;
+  }
+}

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TEAM_COLORS, Team } from '../config';
 import { PieceDesign, pieceFamily } from './PieceDesign';
+import { INFANTRY_HIP_HEIGHT, INFANTRY_LEFT_LEG_NAME, INFANTRY_RIGHT_LEG_NAME, INFANTRY_UPPER_BODY_NAME } from './InfantryMotion';
 
 type Point = [number, number, number];
 type ArmorSection = [width: number, rear: number, front: number];
@@ -75,6 +76,24 @@ class Parts {
     }
     return model;
   }
+
+  buildVertexColoredMesh(material: THREE.MeshStandardMaterial): THREE.Mesh {
+    const geometries: THREE.BufferGeometry[] = [];
+    for (const [hex, parts] of this.groups) {
+      const color = new THREE.Color(hex);
+      for (const part of parts) {
+        const colors = new THREE.Float32BufferAttribute(new Float32Array(part.getAttribute('position').count * 3), 3);
+        for (let vertex = 0; vertex < colors.count; vertex++) colors.setXYZ(vertex, color.r, color.g, color.b);
+        part.setAttribute('color', colors);
+        geometries.push(part);
+      }
+    }
+    const mesh = new THREE.Mesh(mergeGeometries(geometries), material);
+    for (const geometry of geometries) geometry.dispose();
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    return mesh;
+  }
 }
 
 const rubber = 0x242c2b;
@@ -91,9 +110,11 @@ const surfaceFinishes = new Map<number, THREE.MeshStandardMaterialParameters>([
   [lamps, { roughness: 0.44, emissive: lamps, emissiveIntensity: 0.12 }],
   [skin, { roughness: 0.91 }],
 ]);
+const infantryLegMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82 });
 
 function infantry(accent: number, eagle: boolean): THREE.Group {
   const p = new Parts();
+  const model = new THREE.Group();
   const cloth = eagle ? 0x928762 : 0x698466;
   const vest = eagle ? 0x615843 : 0x465747;
   const trim = eagle ? 0xb8a87c : 0x9bad78;
@@ -101,19 +122,24 @@ function infantry(accent: number, eagle: boolean): THREE.Group {
   for (const side of [-1, 1]) {
     const x = side * 0.095;
     const z = side * 0.055;
-    p.box(rubber, [0.135, 0.095, 0.24], [x, 0.057, z + 0.04]);
-    p.box(steel, [0.146, 0.028, 0.25], [x, 0.022, z + 0.04]);
-    p.tube(cloth, 0.068, [x, 0.095, z], [x, 0.40, 0], 0.087);
-    p.box(vest, [0.12, 0.105, 0.063], [x, 0.22, z + 0.052]);
-    p.box(trim, [0.103, 0.04, 0.035], [x, 0.255, z + 0.075]);
-    p.box(steel, [0.095, 0.023, 0.032], [x, 0.06, z + 0.147]);
-    p.box(vest, [0.029, 0.133, 0.068], [side * 0.157, 0.285, z]);
+    const legParts = new Parts();
+    legParts.box(rubber, [0.135, 0.095, 0.24], [0, 0.057 - INFANTRY_HIP_HEIGHT, z + 0.04]);
+    legParts.box(steel, [0.146, 0.028, 0.25], [0, 0.022 - INFANTRY_HIP_HEIGHT, z + 0.04]);
+    legParts.tube(cloth, 0.068, [0, 0.095 - INFANTRY_HIP_HEIGHT, z], [0, 0.40 - INFANTRY_HIP_HEIGHT, 0], 0.087);
+    legParts.box(vest, [0.12, 0.105, 0.063], [0, 0.22 - INFANTRY_HIP_HEIGHT, z + 0.052]);
+    legParts.box(trim, [0.103, 0.04, 0.035], [0, 0.255 - INFANTRY_HIP_HEIGHT, z + 0.075]);
+    legParts.box(steel, [0.095, 0.023, 0.032], [0, 0.06 - INFANTRY_HIP_HEIGHT, z + 0.147]);
+    legParts.box(vest, [0.029, 0.133, 0.068], [side * 0.062, 0.285 - INFANTRY_HIP_HEIGHT, z]);
+    legParts.box(vest, [0.100, 0.026, 0.021], [0, 0.100 - INFANTRY_HIP_HEIGHT, z + 0.137]);
+    legParts.box(trim, [0.060, 0.031, 0.014], [0, 0.13 - INFANTRY_HIP_HEIGHT, z + 0.134], -0.31);
+    const leg = legParts.buildVertexColoredMesh(infantryLegMaterial);
+    leg.name = side < 0 ? INFANTRY_LEFT_LEG_NAME : INFANTRY_RIGHT_LEG_NAME;
+    leg.position.set(x, INFANTRY_HIP_HEIGHT, 0);
+    model.add(leg);
     p.sphere(cloth, [0.095, 0.105, 0.095], [side * 0.208, 0.622, 0]);
     p.box(vest, [0.066, 0.041, 0.107], [side * 0.246, 0.694, 0.014], -0.28);
     p.box(accent, [0.025, 0.069, 0.091], [side * 0.284, 0.644, 0.008]);
     p.box(trim, [0.050, 0.105, 0.019], [side * 0.105, 0.615, 0.153], -0.20);
-    p.box(vest, [0.100, 0.026, 0.021], [x, 0.100, z + 0.137]);
-    p.box(trim, [0.060, 0.031, 0.014], [x, 0.13, z + 0.134], -0.31);
   }
 
   p.armor(cloth, [0.29, -0.105, 0.105], [0.38, -0.125, 0.125], 0.34, 0.66);
@@ -172,7 +198,14 @@ function infantry(accent: number, eagle: boolean): THREE.Group {
   p.tube(rubber, 0.029, [0.151, 0.585, eagle ? 0.528 : 0.478], [0.151, 0.585, eagle ? 0.57 : 0.52]);
   p.box(rubber, [0.049, 0.034, 0.18], [0.151, 0.642, 0.212]);
   p.box(eagle ? glass : steel, [0.047, 0.046, eagle ? 0.09 : 0.051], [0.151, 0.663, 0.238]);
-  return p.build([0.151, 0.585, eagle ? 0.57 : 0.52]);
+  const body = p.build([0.151, 0.585, eagle ? 0.57 : 0.52]);
+  const upperBody = new THREE.Group();
+  upperBody.name = INFANTRY_UPPER_BODY_NAME;
+  upperBody.position.y = INFANTRY_HIP_HEIGHT;
+  body.position.y = -INFANTRY_HIP_HEIGHT;
+  upperBody.add(body);
+  model.add(upperBody);
+  return model;
 }
 
 function grabHandle(p: Parts, x: number, y: number, z: number, width: number): void {
@@ -855,14 +888,21 @@ function helicopter(design: keyof typeof helicopterProfiles, accent: number): TH
   }
 
   // Side markings and short winglets keep each aircraft readable at battlefield scale.
+  const tandem = profile.canopy === 'tandem';
+  const span = tandem ? 0.36 : 0.24;
+  const wingRoot = width * (tandem ? 0.5 : 0.555);
+  const podX = wingRoot + span * 0.63;
+  const podY = 0.325;
+  const podFront = 0.124;
   for (const side of [-1, 1]) {
-    const tandem = profile.canopy === 'tandem';
-    const outside = side * width * (tandem ? 0.5 : 0.555);
-    const span = tandem ? 0.36 : 0.24;
+    const outside = side * wingRoot;
     p.box(accent, [0.021, 0.074, 0.151], [outside, 0.477, -0.07]);
     p.box(hull, [span, 0.038, tandem ? 0.31 : 0.23], [outside + side * span / 2, 0.398, -0.10]);
     p.box(trim, [0.064, 0.042, 0.15], [outside + side * (span - 0.044), 0.41, -0.095]);
     p.sphere(lamps, [0.026, 0.023, 0.023], [outside + side * span, 0.411, -0.022]);
+    p.tube(hull, 0.067, [side * podX, podY, -0.245], [side * podX, podY, podFront]);
+    p.tube(trim, 0.071, [side * podX, podY, podFront - 0.026], [side * podX, podY, podFront]);
+    p.tube(steel, 0.050, [side * podX, podY, podFront], [side * podX, podY, podFront + 0.008]);
 
     // Exterior trim gives every profile a recognizable side view.
     switch (design) {
@@ -934,7 +974,7 @@ function helicopter(design: keyof typeof helicopterProfiles, accent: number): TH
   p.tube(steel, 0.05, [0, roof - 0.04, -0.106], [0, rotorY, -0.106]);
   const muzzleZ = front + 0.042;
   p.tube(steel, 0.031, [0, 0.338, front * 0.77], [0, 0.338, muzzleZ], 0.021);
-  const model = p.build([0, 0.338, muzzleZ]);
+  const model = p.build([podX, podY, podFront + 0.016]);
   const mainRotor = buildMainRotor(profile.rotor, profile.blades, profile.mastCap, trim);
   mainRotor.position.set(0, rotorY, -0.106);
   const tailRotor = buildTailRotor(profile.shrouded ? 0.122 : 0.162, profile.shrouded);

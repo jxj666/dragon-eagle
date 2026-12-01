@@ -1,34 +1,131 @@
+dialog.game-guide {
+  border-color: var(--tactical-line, #565847);
+  border-radius: 4px;
+  background:
+    repeating-linear-gradient(129deg, #e4dabe03 0 1px, transparent 1px 7px),
+    var(--tactical-panel, #20241d);
+  color: var(--tactical-text, #eee8d9);
+  box-shadow: 0 20px 64px #090b09da, inset 0 0 0 1px #e4dabe10;
+  color-scheme: dark;
+}
+
+dialog.game-guide::backdrop {
+  background: #0a0c0ad9;
+}
+
+dialog.game-guide .guide-header {
+  position: relative;
+  min-width: 0;
+  background: linear-gradient(100deg, #34382b, #23271f 65%);
+}
+
+dialog.game-guide .guide-header::before {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  background: linear-gradient(90deg, var(--tactical-brass, #bda477), #bda47724 78%);
+  content: '';
+}
+
+dialog.game-guide .guide-header h2 {
+  font-weight: 750;
+  letter-spacing: 0.055em;
+}
+
+dialog.game-guide button,
+.game-guide .guide-filters select {
+  border: 1px solid var(--tactical-line, #565847);
+  border-radius: 3px;
+  background: var(--tactical-raised, #2a2e24);
+  color: var(--tactical-text, #eee8d9);
+  box-shadow: inset 0 1px #eee8d912;
+}
+
+dialog.game-guide button:hover {
+  border-color: var(--tactical-brass, #bda477);
+  background: #383b2c;
+}
+
+dialog.game-guide button:focus-visible,
+.game-guide .guide-filters select:focus-visible {
+  outline: 2px solid #d6bc8a;
+  outline-offset: 2px;
+}
+
+dialog.game-guide .guide-nav {
+  border-bottom-color: var(--tactical-line, #565847);
+  background: #242820;
+}
+
+dialog.game-guide .guide-nav button[aria-pressed='true'] {
+  border-color: var(--tactical-brass, #bda477);
+  background: #4e4330;
+  color: #f0dec0;
+  box-shadow: inset 0 -2px var(--tactical-brass, #bda477);
+}
+
+dialog.game-guide .guide-content {
+  min-height: 0;
+  color: var(--tactical-muted, #b9b5a1);
+  scrollbar-color: #89816a var(--tactical-ink, #111411);
+  line-height: 1.65;
+}
+
+dialog.game-guide .guide-content h3 {
+  margin-bottom: 7px;
+  color: var(--tactical-text, #eee8d9);
+  font-weight: 700;
+  letter-spacing: 0.025em;
+}
+
+.game-guide .guide-rules > div {
+  padding: 11px clamp(12px, 2.5vw, 20px) 13px;
+  border: 1px solid var(--tactical-line, #565847);
+  border-left: 2px solid #797251;
+  background: #2b2f25;
+}
+
+.game-guide .guide-rules p + p,
+.game-guide .guide-cards > p + p {
+  margin-top: 6px;
+}
+
+.game-guide .guide-map-table :is(th, td) {
+  border-bottom-color: var(--tactical-line, #565847);
+}
+
+.game-guide .guide-map-table :is(thead, tbody tr:nth-child(even)) {
+  background: #34382d;
+}
+
+.game-guide .guide-map-table th {
+  color: #e1ceb0;
+}
+
 .guide-filters {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
   align-items: end;
   gap: 8px;
-  max-width: 580px;
+  max-width: 680px;
+  padding: 10px;
+  border: 1px solid var(--tactical-line, #565847);
+  background: #272b22;
 }
 
 .guide-filters label {
   display: grid;
   gap: 4px;
   min-width: 0;
-  color: #c9d6e8;
-  font-size: 13px;
+  color: var(--tactical-muted, #b9b5a1);
+  font-size: 12px;
 }
 
 .guide-filters select {
   width: 100%;
   min-height: 44px;
-  border: 1px solid #677993;
-  border-radius: 9px;
-  background: #293953;
-  color: #f6f8fc;
-  color-scheme: dark;
   padding-inline: 8px;
   font: inherit;
-}
-
-.guide-filters select:focus-visible {
-  outline: 2px solid #f2e1ac;
-  outline-offset: 2px;
 }
 
 .game-guide .guide-filter-reset {
@@ -38,8 +135,8 @@
 
 .guide-filter-status {
   margin-top: 8px;
-  color: #c9d6e8;
-  font-size: 13px;
+  color: var(--tactical-muted, #b9b5a1);
+  font-size: 12px;
 }
 
 @media (max-width: 480px) {
@@ -48,15 +145,72 @@
   }
 }
 
-.guide-card {
+.game-guide .guide-stat-legend {
+  border-bottom: 1px solid var(--tactical-line, #565847);
+  color: #d8c3a2;
+}
+
+.game-guide .guide-stat-legend summary:focus-visible {
+  outline: 2px solid #d6bc8a;
+  outline-offset: 2px;
+}
+
+.game-guide .guide-stat-legend :is(summary, li) .ui-icon {
+  color: var(--tactical-brass, #bda477);
+}
+
+.game-guide .guide-catalog section {
+  --catalog-accent: var(--tactical-red, #da846e);
+}
+
+.game-guide .guide-catalog section[data-team='enemy'] {
+  --catalog-accent: var(--tactical-blue, #a3c3d7);
+}
+
+dialog.game-guide .guide-catalog h3 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 14px;
+  color: var(--catalog-accent, #bda477);
+}
+
+.game-guide .guide-catalog h3::after {
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, var(--tactical-line, #565847), transparent);
+  content: '';
+}
+
+.game-guide .guide-card {
   position: relative;
+  border-color: var(--tactical-line, #565847);
+  border-radius: 3px;
+  background: #2f3329;
   cursor: pointer;
 }
 
-.guide-card:hover,
-.guide-card:focus-within {
-  border-color: #b99155;
-  background: #2d415d;
+.game-guide .guide-card:hover,
+.game-guide .guide-card:focus-within {
+  border-color: var(--catalog-accent, #bda477);
+  background: #383c30;
+}
+
+.game-guide .guide-card img {
+  border: 1px solid #74715b;
+  border-radius: 2px;
+}
+
+.game-guide .guide-card h4 {
+  color: var(--tactical-text, #eee8d9);
+}
+
+.game-guide .guide-card dt {
+  color: #b5b29d;
+}
+
+.game-guide .guide-card dt :is(.ui-icon--bolt, .ui-icon--star) {
+  color: #ddbf87;
 }
 
 .guide-card header {
@@ -68,8 +222,8 @@
   width: 6px;
   height: 6px;
   margin-right: 4px;
-  border-top: 1px solid #bdcbe0;
-  border-right: 1px solid #bdcbe0;
+  border-top: 1px solid var(--catalog-accent, #bda477);
+  border-right: 1px solid var(--catalog-accent, #bda477);
   transform: rotate(45deg);
 }
 
@@ -82,6 +236,7 @@
   border: 0;
   border-radius: inherit;
   background: transparent;
+  box-shadow: none;
   padding: 0;
 }
 
@@ -100,16 +255,16 @@
 }
 
 .guide-unit-details {
-  --model-accent: #aa6269;
+  --model-accent: var(--tactical-red, #da846e);
   width: min(820px, calc(100vw - 28px));
 }
 
 .guide-unit-details[data-team='enemy'] {
-  --model-accent: #6e96bd;
+  --model-accent: var(--tactical-blue, #a3c3d7);
 }
 
-.guide-unit-details .guide-header {
-  border-bottom: 1px solid #465976;
+.game-guide.guide-unit-details .guide-header {
+  border-bottom: 1px solid var(--tactical-line, #565847);
 }
 
 .guide-unit-details .guide-header h2 {
@@ -134,9 +289,12 @@
   width: 100%;
   height: clamp(194px, 34dvh, 302px);
   overflow: hidden;
-  border: 1px solid #526480;
-  border-radius: 12px;
-  background: radial-gradient(ellipse at 50% 64%, color-mix(in srgb, var(--model-accent), #293953 63%), #27364c 57%, #172235 100%);
+  border: 1px solid var(--tactical-line, #565847);
+  border-radius: 3px;
+  background:
+    linear-gradient(#c6bca316 1px, transparent 1px) center / 22px 22px,
+    linear-gradient(90deg, #c6bca316 1px, transparent 1px) center / 22px 22px,
+    radial-gradient(ellipse at 50% 55%, color-mix(in srgb, var(--model-accent), #2b3027 80%), #272c25 58%, #171c17 100%);
   user-select: none;
 }
 
@@ -150,7 +308,7 @@
 }
 
 .guide-model-view:focus-visible {
-  outline: 2px solid #f2e1ac;
+  outline: 2px solid #d6bc8a;
   outline-offset: 2px;
 }
 
@@ -175,7 +333,7 @@
 .guide-unit-model figcaption {
   padding-top: 6px;
   text-align: center;
-  color: #c3d0e3;
+  color: var(--tactical-muted, #b9b5a1);
   font-size: 12px;
 }
 
@@ -194,8 +352,9 @@
   column-gap: 6px;
   row-gap: 1px;
   padding: 7px 8px;
-  border-radius: 6px;
-  background: #293951;
+  border: 1px solid #5e5c49;
+  border-radius: 2px;
+  background: #303429;
   font-size: 12px;
 }
 
@@ -203,12 +362,12 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  color: #c8d5e6;
+  color: var(--tactical-muted, #b9b5a1);
 }
 
 .guide-unit-stats dd {
   min-width: 0;
-  color: #f6f8fc;
+  color: var(--tactical-text, #eee8d9);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
@@ -216,7 +375,7 @@
 
 .guide-unit-overview {
   grid-column: 1 / -1;
-  border-top: 1px solid #465976;
+  border-top: 1px solid var(--tactical-line, #565847);
   padding-top: 12px;
 }
 
@@ -232,5 +391,9 @@
 
   .guide-unit-overview {
     grid-row: 2;
+  }
+
+  .guide-filters select {
+    font-size: 16px;
   }
 }

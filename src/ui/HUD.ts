@@ -3,6 +3,7 @@
 
 import * as THREE from 'three';
 import { ARENA_MAPS, ArenaMap, BASE_PROGRESSION, ELIXIR, HAND_REROLL_COST, getCardDefs, MatchResult, Team } from '../config';
+import type { AIDifficulty } from '../config';
 import { EventBus } from '../core/EventBus';
 import { drawHand } from '../core/Deck';
 import { isEffectCard, MISSILE_BLAST_DIAMETER } from '../data/EffectCards';
@@ -14,9 +15,12 @@ import { CardArtwork } from './CardArtwork';
 import { mountFullscreenButton } from './Fullscreen';
 import { mountGameGuide } from './GameGuide';
 import { icon } from './Icons';
+import { Minimap } from './Minimap';
+import type { MinimapState } from './Minimap';
 import { pieceFamily } from '../models/PieceDesign';
 import type { ElixirState } from '../systems/EconomySystem';
 import type { GameAudio } from '../audio/GameAudio';
+import './TacticalHUD.css';
 
 interface CardUI {
   def: CardDef;
@@ -27,11 +31,20 @@ interface WorldLabel {
   el: HTMLElement;
   fill: HTMLElement;
   isMainBase: boolean;
-  getPos: () => THREE.Vector3;
+  getPos: (out: THREE.Vector3) => THREE.Vector3;
   getHp: () => number;
   getMax: () => number;
   getVisible: () => boolean;
+  screenX: number;
+  screenY: number;
+  ratio: number;
 }
+
+const difficultyOptions: Record<AIDifficulty, string> = {
+  easy: '简单的敌人',
+  normal: '普通的敌人',
+  hard: '冷酷的敌人',
+};
 
 export class HUD {
   private root: HTMLElement;
@@ -53,11 +66,13 @@ export class HUD {
   private gameOverOverlay!: HTMLDivElement;
   private introEl: HTMLElement;
   private labels = new Map<string, WorldLabel>();
+  private readonly labelPosition = new THREE.Vector3();
   private rerollBtn!: HTMLButtonElement;
   private readonly testBtn: HTMLButtonElement;
   private readonly upgradeBtn: HTMLButtonElement;
   private readonly upgradeLevel: HTMLElement;
   private readonly upgradeCost: HTMLElement;
+  private readonly minimap: Minimap;
 
   constructor(
     root: HTMLElement,
@@ -71,16 +86,16 @@ export class HUD {
     this.events = events;
     this.camera = camera;
     this.onDeploy = onDeploy;
-    this.root.classList.add('choosing-team');
+    this.root.classList.add('tactical-hud', 'choosing-team');
 
     // 顶部栏
     const top = document.createElement('div');
     top.className = 'hud-panel';
     top.id = 'top-bar';
     top.innerHTML = `
-      <div class="team-label ally"><span class="dot"></span><span>龙</span><span class="tower-score" id="score-ally" title="据点总数（主基地与城镇）"></span></div>
-      <div class="score-title icon-label">${icon('battle')} <span>龙与鹰</span></div>
-      <div class="team-label enemy"><span class="tower-score" id="score-enemy" title="据点总数（主基地与城镇）"></span><span>鹰</span><span class="dot"></span></div>
+      <div class="team-label ally">${icon('dragon')} <span>龙</span><span class="tower-score" id="score-ally" title="据点总数（主基地与城镇）"></span></div>
+      <div class="score-title icon-label">${icon('flag')} <span>据点</span></div>
+      <div class="team-label enemy"><span class="tower-score" id="score-enemy" title="据点总数（主基地与城镇）"></span><span>鹰</span> ${icon('eagle')}</div>
     `;
     this.root.appendChild(top);
     this.scoreEls = {
@@ -92,9 +107,12 @@ export class HUD {
     const elixirWrap = document.createElement('div');
     elixirWrap.id = 'elixir-wrap';
     elixirWrap.innerHTML = `
-      <div id="elixir-bar"><div id="elixir-fill"></div><div id="elixir-text"></div></div>
+      ${icon('bolt')}
+      <div class="tactical-resource-track">
+        <div id="elixir-text"></div>
+        <div id="elixir-bar"><div id="elixir-fill"></div></div>
+      </div>
     `;
-    this.root.appendChild(elixirWrap);
     this.elixirFill = elixirWrap.querySelector('#elixir-fill')!;
     this.elixirText = elixirWrap.querySelector('#elixir-text')!;
 
@@ -123,7 +141,6 @@ export class HUD {
     this.testBtn.innerHTML = `${icon('bolt')} <span>测试</span>`;
     this.testBtn.addEventListener('click', () => this.events.emit('toggle-test-mode', undefined));
     handActions.append(this.upgradeBtn, rerollBtn, this.testBtn);
-    this.root.appendChild(handActions);
     rerollBtn.addEventListener('click', () => this.rerollCards());
     this.rerollBtn = rerollBtn;
 
@@ -141,6 +158,11 @@ export class HUD {
     this.pauseBtn = ctrl.querySelector<HTMLButtonElement>('#btn-pause')!;
     this.updatePauseButton(false);
     this.root.appendChild(ctrl);
+    const mapPanel = document.createElement('section');
+    mapPanel.className = 'tactical-map';
+    mapPanel.setAttribute('aria-label', '战场地图');
+    mapPanel.innerHTML = '<div class="tactical-map-heading">小地图</div>';
+    this.minimap = new Minimap(mapPanel);
     const audioButton = ctrl.querySelector<HTMLButtonElement>('#btn-audio')!;
     const updateAudioButton = () => {
       audioButton.title = audio.muted ? '开启音效' : '关闭音效';
@@ -163,7 +185,8 @@ export class HUD {
       <button class="icon-label" id="btn-view-center" type="button" title="回到地图中心">${icon('center')} <span>视图居中</span></button>
       <button class="icon-label" id="btn-view-main-base" type="button" title="聚焦己方主基地">${icon('flag')} <span>主基地居中</span></button>
     `;
-    this.root.appendChild(viewControls);
+    mapPanel.appendChild(viewControls);
+    this.root.appendChild(mapPanel);
     viewControls.querySelector('#btn-view-center')!.addEventListener('click', () => this.events.emit('view-center', undefined));
     viewControls.querySelector('#btn-view-main-base')!.addEventListener('click', () => this.events.emit('view-main-base', undefined));
 
@@ -219,7 +242,16 @@ export class HUD {
     // 手牌容器
     const hand = document.createElement('div');
     hand.id = 'card-hand';
-    this.root.appendChild(hand);
+    hand.setAttribute('role', 'group');
+    hand.setAttribute('aria-label', '手牌');
+    const consoleTools = document.createElement('div');
+    consoleTools.className = 'tactical-console-tools';
+    consoleTools.append(elixirWrap, handActions);
+    const commandConsole = document.createElement('section');
+    commandConsole.className = 'tactical-console';
+    commandConsole.setAttribute('aria-label', '作战控制台');
+    commandConsole.append(consoleTools, hand);
+    this.root.appendChild(commandConsole);
 
     // Toast
     this.toastEl = document.createElement('div');
@@ -229,35 +261,57 @@ export class HUD {
     mountFullscreenButton(this.root.parentElement!, ctrl.querySelector<HTMLButtonElement>('#btn-fullscreen')!,
       (message) => this.showToast(message));
 
-    // 引导面板
-    const intro = document.createElement('div');
+    // 对战设置
+    const intro = document.createElement('section');
     intro.id = 'intro-panel';
+    intro.setAttribute('aria-labelledby', 'intro-title');
     this.introEl = intro;
     const maps = Object.entries(ARENA_MAPS);
     intro.innerHTML = `
-      <h1 class="icon-label">${icon('dragon')} <span>龙与鹰</span> ${icon('eagle')}</h1>
-      <fieldset class="map-options">
-        <legend>地图大小</legend>
-        ${maps.map(([id, map]) => `
-          <label class="map-option">
-            <input type="radio" name="arena-size" value="${id}" ${id === 'small' ? 'checked' : ''}>
-            <span>${map.name}</span>
-            <small>每方 ${map.townRows * map.townColumns} 座城镇</small>
-            <small>${map.elixirCap} 行动点上限</small>
-          </label>
-        `).join('')}
-      </fieldset>
-      <p>选择阵营开始对战</p>
-      <div class="team-options">
-        <button class="icon-label" type="button" data-team="ally">${icon('dragon')} <span>龙</span></button>
-        <button class="icon-label" type="button" data-team="enemy">${icon('eagle')} <span>鹰</span></button>
+      <header class="intro-brand">
+        <div class="intro-insignia" aria-hidden="true">${icon('dragon')}${icon('eagle')}</div>
+        <h1 id="intro-title">龙与鹰</h1>
+        <button class="guide-trigger icon-label" type="button" aria-haspopup="dialog">${icon('book')} <span>玩法字典</span></button>
+      </header>
+      <div class="intro-config">
+        <fieldset class="map-options">
+          <legend>地图大小</legend>
+          ${maps.map(([id, map]) => `
+            <label class="map-option">
+              <input type="radio" name="arena-size" value="${id}" ${id === 'small' ? 'checked' : ''}>
+              <span class="map-option-name">${map.name}</span>
+              <small>每方 ${map.townRows * map.townColumns} 座城镇</small>
+              <small>${map.elixirCap} 行动点上限</small>
+            </label>
+          `).join('')}
+        </fieldset>
+        <fieldset class="map-options difficulty-options">
+          <legend>对手难度</legend>
+          ${Object.entries(difficultyOptions).map(([id, name]) => `
+            <label class="map-option">
+              <input type="radio" name="opponent-difficulty" value="${id}" ${id === 'normal' ? 'checked' : ''}>
+              <span>${name}</span>
+            </label>
+          `).join('')}
+        </fieldset>
+        <fieldset class="intro-factions">
+          <legend>选择阵营开战</legend>
+          <div class="team-options">
+            <button class="icon-label" type="button" data-team="ally">${icon('dragon')} <span>龙</span></button>
+            <button class="icon-label" type="button" data-team="enemy">${icon('eagle')} <span>鹰</span></button>
+          </div>
+        </fieldset>
       </div>
-      <button class="guide-trigger icon-label" type="button" aria-haspopup="dialog">${icon('book')} <span>玩法字典</span></button>
     `;
     this.root.appendChild(intro);
     for (const [id, map] of maps) {
-      intro.querySelector(`input[value="${id}"]`)!.addEventListener('change', () => {
+      intro.querySelector(`input[name="arena-size"][value="${id}"]`)!.addEventListener('change', () => {
         this.events.emit<ArenaMap>('map-selected', map);
+      });
+    }
+    for (const id of Object.keys(difficultyOptions) as AIDifficulty[]) {
+      intro.querySelector(`input[name="opponent-difficulty"][value="${id}"]`)!.addEventListener('change', () => {
+        this.events.emit<AIDifficulty>('difficulty-selected', id);
       });
     }
     intro.querySelector('[data-team="ally"]')!.addEventListener('click', () => this.events.emit<Team>('game-start', 'ally'));
@@ -388,7 +442,7 @@ export class HUD {
     const y = modelTop - unit.mesh.position.y + 0.20;
     this.addLabel(
       unit.id,
-      () => unit.mesh.position.clone().add(new THREE.Vector3(0, y, 0)),
+      (out) => out.set(unit.mesh.position.x, unit.mesh.position.y + y, unit.mesh.position.z),
       () => unit.hp,
       () => unit.stats.hp,
       unit.team,
@@ -400,7 +454,7 @@ export class HUD {
     if (!base.isMainBase || !base.team) return;
     this.addLabel(
       base.id,
-      () => new THREE.Vector3(base.pos.x, base.pos.y + 2.1, base.pos.z),
+      (out) => out.set(base.pos.x, base.pos.y + 2.1, base.pos.z),
       () => base.hp,
       () => base.maxHp,
       base.team,
@@ -411,7 +465,7 @@ export class HUD {
 
   private addLabel(
     id: string,
-    getPos: () => THREE.Vector3,
+    getPos: (out: THREE.Vector3) => THREE.Vector3,
     getHp: () => number,
     getMax: () => number,
     team: Team,
@@ -429,38 +483,41 @@ export class HUD {
       el.setAttribute('aria-valuenow', '100');
     }
     this.root.appendChild(el);
-    this.labels.set(id, { el, fill: el.querySelector('.hp-fill')!, isMainBase, getPos, getHp, getMax, getVisible });
+    this.labels.set(id, {
+      el, fill: el.querySelector('.hp-fill')!, isMainBase, getPos, getHp, getMax, getVisible,
+      screenX: NaN, screenY: NaN, ratio: 1,
+    });
   }
 
   /** 每帧更新：血条投影到屏幕 */
   updateProjected(): void {
     const width = this.root.clientWidth;
     const height = this.root.clientHeight;
-    const v = new THREE.Vector3();
+    const v = this.labelPosition;
     for (const label of this.labels.values()) {
       if (!label.getVisible()) {
         label.el.classList.add('hidden');
         continue;
       }
-      const p = label.getPos();
-      v.set(p.x, p.y, p.z).project(this.camera);
-      const sx = (v.x * 0.5 + 0.5) * width;
-      const sy = (-v.y * 0.5 + 0.5) * height;
-      const max = label.getMax();
-      const hp = Math.max(0, label.getHp());
-      const ratio = max > 0 ? Math.min(1, hp / max) : 0;
+      label.getPos(v).project(this.camera);
       if (v.z > 1) {
         label.el.classList.add('hidden');
         continue;
       }
       label.el.classList.remove('hidden');
-      label.el.style.left = `${sx}px`;
-      label.el.style.top = `${sy}px`;
-      label.fill.style.width = `${ratio * 100}%`;
-      if (label.isMainBase) {
-        const percent = String(Math.round(ratio * 100));
-        if (label.el.getAttribute('aria-valuenow') !== percent) label.el.setAttribute('aria-valuenow', percent);
+      const sx = Math.round((v.x + 1) * width) / 2;
+      const sy = Math.round((1 - v.y) * height) / 2;
+      if (label.screenX !== sx || label.screenY !== sy) {
+        label.screenX = sx;
+        label.screenY = sy;
+        label.el.style.transform = `translate(${sx}px, ${sy}px) translate(-50%, -100%)`;
       }
+      const max = label.getMax();
+      const ratio = max > 0 ? THREE.MathUtils.clamp(label.getHp() / max, 0, 1) : 0;
+      if (label.ratio === ratio) continue;
+      label.ratio = ratio;
+      label.fill.style.width = `${ratio * 100}%`;
+      if (label.isMainBase) label.el.setAttribute('aria-valuenow', String(Math.round(ratio * 100)));
     }
   }
 
@@ -508,6 +565,10 @@ export class HUD {
   updateScore(ally: number, enemy: number): void {
     this.scoreEls.ally.textContent = String(ally);
     this.scoreEls.enemy.textContent = String(enemy);
+  }
+
+  updateMinimap(arena: ArenaMap, state: MinimapState): void {
+    if (!this.root.classList.contains('choosing-team')) this.minimap.update(arena, state, this.playerTeam);
   }
 
   private updatePauseButton(paused: boolean): void {

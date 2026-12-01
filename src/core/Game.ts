@@ -1,9 +1,8 @@
 // ============ 游戏主类：编排渲染、系统与输入 ============
 
 import * as THREE from 'three';
-import { ARENA_MAPS, MAP_SCALE, ArenaMap, MatchResult, Team, getArenaViewScale, reloadUnitDefs } from '../config';
+import { ARENA_MAPS, MAP_SCALE, type AIDifficulty, ArenaMap, MatchResult, Team, getArenaViewScale, reloadUnitDefs } from '../config';
 import { GameAudio } from '../audio/GameAudio';
-import type { CombatFamily } from '../audio/GameAudio';
 import { EventBus } from './EventBus';
 import type { GroundPoint } from './Arena';
 import { OrbitCamera } from './OrbitCamera';
@@ -15,6 +14,7 @@ import { AISystem } from '../systems/AISystem';
 import { HUD } from '../ui/HUD';
 import { CardArtwork } from '../ui/CardArtwork';
 import { buildGround, buildTree, buildRock, buildBush, buildArenaOutline } from '../models/ModelFactory';
+import type { WeaponKind } from '../models/PieceDesign';
 import { DeploymentIndicator } from '../entities/DeploymentIndicator';
 import type { Tower } from '../entities/Tower';
 import type { Unit } from '../entities/Unit';
@@ -24,7 +24,7 @@ export class Game {
   private renderer: THREE.WebGLRenderer;
   private scene: THREE.Scene;
   private camera: OrbitCamera;
-  private readonly sun = new THREE.DirectionalLight(0xffffff, 1.4);
+  private readonly sun = new THREE.DirectionalLight(0xfff2df, 1.4);
   private readonly arenaOutline = buildArenaOutline(ARENA_MAPS.small.width, ARENA_MAPS.small.depth);
   private readonly decor = new THREE.Group();
   private arena: ArenaMap = ARENA_MAPS.small;
@@ -39,6 +39,8 @@ export class Game {
   private playerTeam: Team = 'ally';
   private started = false;
   private paused = false;
+  private minimapRefresh = 0;
+  private shadowRefresh = 0;
   private clock = new THREE.Clock();
 
   constructor(canvas: HTMLCanvasElement) {
@@ -46,7 +48,6 @@ export class Game {
 
     // 渲染器
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -54,10 +55,11 @@ export class Game {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x24383f);
 
-    const hemi = new THREE.HemisphereLight(0xe0f0ff, 0x82917a, 0.90);
+    const hemi = new THREE.HemisphereLight(0xe3e9e7, 0x888675, 0.90);
     const sun = this.sun;
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.autoUpdate = false;
     sun.shadow.normalBias = 0.025;
     this.updateArenaLighting();
     this.scene.add(hemi, sun);
@@ -122,8 +124,10 @@ export class Game {
     this.events.on('unit-spawned', (unit: Unit) => {
       if (unit.team === this.playerTeam) this.audio.play('deploy');
     });
-    this.events.on('combat-shot', (family: CombatFamily) => this.audio.shot(family));
-    this.events.on('combat-impact', (family: CombatFamily) => this.audio.impact(family));
+    this.events.on('combat-shot', (weapon: WeaponKind) => this.audio.shot(weapon));
+    this.events.on('combat-impact', (weapon: WeaponKind) => this.audio.impact(weapon));
+    this.events.on('missile-flight', ({ duration }: { duration: number }) => this.audio.missileFlight(duration));
+    this.events.on('missile-impact', () => this.audio.missileImpact());
     this.events.on('town-neutralized', () => this.audio.play('neutral'));
     this.events.on('town-captured', (town: Tower) => this.audio.play(town.team === this.playerTeam ? 'capture' : 'loseSite'));
     this.events.on('spend-elixir', (cost: number) => this.economy.spend(cost));
@@ -143,9 +147,11 @@ export class Game {
     this.updateScore();
     this.events.on('game-over', ({ winner }: MatchResult) => {
       this.started = false;
+      this.audio.stopMusic();
       if (winner !== null) this.audio.play(winner === this.playerTeam ? 'victory' : 'defeat');
     });
     this.events.on('map-selected', (arena: ArenaMap) => this.selectMap(arena));
+    this.events.on('difficulty-selected', (difficulty: AIDifficulty) => this.ai.setDifficulty(difficulty));
     this.events.on('game-start', (team: Team) => this.startMatch(team));
     this.events.on('view-center', () => this.camera.focusOn({ x: 0, z: 0 }));
     this.events.on('view-main-base', () => {
@@ -160,6 +166,7 @@ export class Game {
     });
     this.events.on('game-pause', (paused: boolean) => {
       this.paused = paused;
+      this.audio.setMusicPaused(paused);
     });
     this.events.on('game-restart', () => {
       // 再来一局：重置战场并直接开始
@@ -223,10 +230,13 @@ export class Game {
   private startMatch(team: Team): void {
     this.audio.unlock();
     this.audio.play('start');
+    this.audio.startMusic(team);
     this.playerTeam = team;
     this.battle.setPlayerTeam(team);
+    this.sun.shadow.needsUpdate = true;
     this.camera.faceTeam(team, this.arena);
     this.hud.showBattle(team);
+    this.refreshMinimap();
     for (const site of this.battle.towers) {
       if (site.isMainBase) this.hud.registerMainBaseLabel(site);
     }
@@ -243,7 +253,6 @@ export class Game {
       model.position.z *= scaleZ;
     }
     this.arena = arena;
-    this.deploymentIndicator.setScale(getArenaViewScale(arena));
     this.arenaOutline.scale.set(arena.width / ARENA_MAPS.small.width, 1, arena.depth / ARENA_MAPS.small.depth);
     this.updateArenaLighting();
     this.battle.reset(arena);
@@ -261,17 +270,25 @@ export class Game {
     shadowCamera.top = 25 * shadowScale;
     shadowCamera.bottom = -25 * shadowScale;
     shadowCamera.updateProjectionMatrix();
+    this.sun.shadow.needsUpdate = true;
   }
 
   private updateScore(): void {
     this.hud.updateScore(this.battle.getTowerCount('ally'), this.battle.getTowerCount('enemy'));
   }
 
+  private refreshMinimap(): void {
+    this.hud.updateMinimap(this.arena, this.battle.getMinimapState(this.playerTeam));
+    this.minimapRefresh = 0.1;
+  }
+
   private resetMatch(): void {
     this.started = false;
     this.paused = false;
+    this.audio.stopMusic();
     this.deploymentIndicator.clear();
     this.battle.reset();
+    this.sun.shadow.needsUpdate = true;
     this.economy.reset();
     this.ai.reset();
     this.hud.resetToIntro();
@@ -307,6 +324,17 @@ export class Game {
     const w = this.canvas.clientWidth;
     const h = this.canvas.clientHeight;
     if (w === 0 || h === 0) return;
+    const compact = w <= 820 || window.matchMedia('(pointer: coarse)').matches;
+    const ratio = Math.min(window.devicePixelRatio, compact ? 1.25 : 1.5);
+    if (ratio !== this.renderer.getPixelRatio()) this.renderer.setPixelRatio(ratio);
+    const shadow = this.sun.shadow;
+    const shadowSize = compact ? 1024 : 2048;
+    if (shadow.mapSize.width !== shadowSize) {
+      shadow.mapSize.set(shadowSize, shadowSize);
+      shadow.map?.dispose();
+      shadow.map = null;
+      shadow.needsUpdate = true;
+    }
     this.renderer.setSize(w, h, false);
     this.camera.resize(w / h);
   }
@@ -318,10 +346,20 @@ export class Game {
     if (this.started && !this.paused) {
       const opponent = this.opponentTeam;
       this.economy.update(dt, this.battle.getElixirBonus(this.playerTeam));
-      this.ai.update(dt, opponent, this.battle.getElixirBonus(opponent), this.arena, this.battle.getMainBasePosition(this.playerTeam));
+      this.ai.update(dt, opponent, this.battle.getElixirBonus(opponent), this.arena, () => this.battle.getMinimapState(opponent));
       this.battle.update(dt);
+      this.minimapRefresh -= dt;
+      if (this.minimapRefresh <= 0 || !this.started) this.refreshMinimap();
     }
-    if (!this.paused) this.battle.animateEnvironment(dt);
+    if (!this.paused) {
+      this.battle.animateEnvironment(dt);
+      const shadowInterval = 1 / 30;
+      this.shadowRefresh += dt;
+      if (this.shadowRefresh >= shadowInterval) {
+        this.shadowRefresh %= shadowInterval;
+        if (this.started) this.sun.shadow.needsUpdate = true;
+      }
+    }
     this.updateDeploymentIndicator(dt);
 
     // 血条投影（暂停时也保持显示）

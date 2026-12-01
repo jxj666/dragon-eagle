@@ -1,16 +1,21 @@
 import * as THREE from 'three';
 import type { AttackTarget } from './Unit';
+import type { WeaponKind } from '../models/PieceDesign';
 
 const styles = {
-  infantry: { color: 0xffd792, speed: 18, trail: 0.45, radius: 0.047, arc: 0, flash: 0.34, impact: 0.36, impactTime: 0.13 },
-  ifv: { color: 0xffb364, speed: 14, trail: 0.60, radius: 0.069, arc: 0.12, flash: 0.52, impact: 0.55, impactTime: 0.18 },
-  tank: { color: 0xff955b, speed: 10, trail: 0.74, radius: 0.090, arc: 0.27, flash: 0.74, impact: 0.85, impactTime: 0.24 },
+  rifle: { color: 0xffd792, speed: 20, trail: 0.38, radius: 0.040, arc: 0, flash: 0.30, impact: 0.31, impactTime: 0.11 },
+  machineGun: { color: 0xffc67b, speed: 20, trail: 0.60, radius: 0.049, arc: 0, flash: 0.41, impact: 0.43, impactTime: 0.14 },
+  autocannon: { color: 0xffb364, speed: 18, trail: 0.65, radius: 0.069, arc: 0.12, flash: 0.52, impact: 0.55, impactTime: 0.18 },
+  cannon: { color: 0xff955b, speed: 10, trail: 0.74, radius: 0.090, arc: 0.27, flash: 0.74, impact: 0.85, impactTime: 0.24 },
   artillery: { color: 0xffa96c, speed: 14, trail: 1.0, radius: 0.095, arc: 1.5, flash: 0.8, impact: 0.9, impactTime: 0.27 },
-  helicopter: { color: 0xffffc4, speed: 24, trail: 0.67, radius: 0.056, arc: 0.08, flash: 0.49, impact: 0.56, impactTime: 0.17 },
-  airDefense: { color: 0xa7eeff, speed: 30, trail: 0.88, radius: 0.067, arc: 0.32, flash: 0.56, impact: 0.64, impactTime: 0.19 },
+  rocket: { color: 0xffac71, speed: 24, trail: 1.30, radius: 0.075, arc: 0.20, flash: 0.51, impact: 0.68, impactTime: 0.22 },
 };
 
 const tracerGeometry = new THREE.SphereGeometry(1, 10, 6);
+const rocketGeometry = new THREE.LatheGeometry([
+  new THREE.Vector2(0, -1), new THREE.Vector2(0.86, -1),
+  new THREE.Vector2(1, -0.74), new THREE.Vector2(1, 0.52), new THREE.Vector2(0, 1),
+], 8);
 const up = new THREE.Vector3(0, 1, 0);
 
 function glowTexture(): THREE.DataTexture {
@@ -34,8 +39,8 @@ const glow = glowTexture();
 /** 弹体跟随目标的位置，在进入命中特效的同一帧结算伤害。 */
 export class Projectile {
   readonly mesh = new THREE.Group();
-  private readonly style: (typeof styles)[keyof typeof styles];
-  private readonly tracer: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>;
+  private readonly style: (typeof styles)[WeaponKind];
+  private readonly tracer: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   private readonly tip: THREE.Sprite;
   private readonly burst: THREE.Sprite;
   private readonly flightTime: number;
@@ -49,7 +54,7 @@ export class Projectile {
   constructor(
     private readonly from: THREE.Vector3,
     readonly target: AttackTarget,
-    kind: keyof typeof styles,
+    private readonly kind: WeaponKind,
     private readonly damage: number,
     private readonly showLaunch: boolean,
     targetVisible: boolean,
@@ -59,8 +64,8 @@ export class Projectile {
     this.to = target.getHitPosition();
     this.path.subVectors(this.to, from);
     this.flightTime = Math.max(0.09, this.path.length() / this.style.speed);
-    this.tracer = new THREE.Mesh(tracerGeometry, new THREE.MeshBasicMaterial({
-      color: kind === 'infantry' ? 0xfff4c5 : 0xffdb9e,
+    this.tracer = new THREE.Mesh(kind === 'rocket' ? rocketGeometry : tracerGeometry, new THREE.MeshBasicMaterial({
+      color: kind === 'rocket' ? 0xe8e4d0 : styles[kind].color,
       transparent: true,
       depthWrite: false,
       toneMapped: false,
@@ -91,10 +96,18 @@ export class Projectile {
       this.direction.subVectors(this.head, this.tail);
       const length = this.direction.length();
       if (length > 0) this.tracer.quaternion.setFromUnitVectors(up, this.direction.multiplyScalar(1 / length));
-      this.tracer.position.copy(this.head).lerp(this.tail, 0.5);
-      this.tracer.scale.set(this.style.radius, Math.max(this.style.radius, length / 2), this.style.radius);
-      this.tip.position.copy(this.head);
-      this.tip.scale.setScalar(this.style.radius * 5.5);
+      const { radius } = this.style;
+      if (this.kind === 'rocket') {
+        this.tracer.position.copy(this.head);
+        this.tracer.scale.set(radius, radius * 3, radius);
+        this.tip.position.copy(this.head).lerp(this.tail, 0.35);
+        this.tip.scale.setScalar(radius * 11);
+      } else {
+        this.tracer.position.copy(this.head).lerp(this.tail, 0.5);
+        this.tracer.scale.set(radius, Math.max(radius, length / 2), radius);
+        this.tip.position.copy(this.head);
+        this.tip.scale.setScalar(radius * 5.5);
+      }
       this.burst.position.copy(this.from);
       this.burst.scale.setScalar(this.style.flash);
       this.burst.material.opacity = Math.max(0, 1 - this.elapsed / 0.095);

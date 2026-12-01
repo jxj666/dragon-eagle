@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { ArenaMap, getArenaViewScale } from '../config';
 
-const PIXELS_PER_UNIT = 4;
+const PIXELS_PER_UNIT = 2;
+const MASK_UPDATE_INTERVAL = 1 / 24;
+const CLOUD_NOISE_SIZE = 128;
 const VISION_FEATHER_RATIO = 0.22;
 const MAX_VISION_FEATHER = 2.2;
 const ARENA_FEATHER = 6;
@@ -22,6 +24,22 @@ function createMask() {
   texture.minFilter = THREE.LinearFilter;
   texture.generateMipmaps = false;
   return { context, texture };
+}
+
+function createCloudNoise(): THREE.DataTexture {
+  const samples = new Uint8Array(CLOUD_NOISE_SIZE ** 2);
+  let seed = 0xc13b682a;
+  for (let index = 0; index < samples.length; index++) {
+    seed ^= seed << 13;
+    seed ^= seed >>> 17;
+    seed ^= seed << 5;
+    samples[index] = seed & 255;
+  }
+  const texture = new THREE.DataTexture(samples, CLOUD_NOISE_SIZE, CLOUD_NOISE_SIZE, THREE.RedFormat);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.minFilter = texture.magFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
 }
 
 function clearMask(context: CanvasRenderingContext2D): void {
@@ -45,6 +63,7 @@ const vertexShader = /* glsl */ `
 
 const fragmentShader = /* glsl */ `
   uniform sampler2D uVision;
+  uniform sampler2D uCloudNoise;
   uniform vec2 uArenaSize;
   uniform float uArenaFeather;
   uniform vec2 uMaskOrigin;
@@ -66,17 +85,17 @@ const fragmentShader = /* glsl */ `
     vec2 cell = floor(p);
     vec2 f = fract(p);
     f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(cell), hash(cell + vec2(1, 0)), f.x),
-               mix(hash(cell + vec2(0, 1)), hash(cell + vec2(1, 1)), f.x), f.y);
+    return texture2D(uCloudNoise, (cell + f + 0.5) / ${CLOUD_NOISE_SIZE}.0).r;
   }
 
-  vec3 starfield(vec3 ray) {
+  vec2 starGrid(vec3 ray) {
     // Map world directions to an octahedron so the stars turn with the camera.
     vec2 sky = ray.xz / (abs(ray.x) + abs(ray.y) + abs(ray.z));
     if (ray.y > 0.0) sky = (1.0 - abs(sky.yx)) * (step(vec2(0.0), sky) * 2.0 - 1.0);
-    vec2 grid = sky * 86.0;
-    vec2 dx = dFdx(grid);
-    vec2 dy = dFdy(grid);
+    return sky * 86.0;
+  }
+
+  vec3 starfield(vec2 grid, vec2 dx, vec2 dy) {
     vec2 cell = floor(grid);
     float seed = hash(cell + vec2(13.0, 79.0));
     vec2 offset = 0.22 + 0.56 * vec2(hash(cell + 7.0), hash(cell + 19.0));
@@ -96,32 +115,39 @@ const fragmentShader = /* glsl */ `
     vec3 ray = normalize(vRay);
     float groundDistance = cameraPosition.y / max(0.01, -ray.y);
     vec2 world = cameraPosition.xz + ray.xz * min(groundDistance, uFogDistance);
-    vec2 maskUv = (world - uMaskOrigin) / uMaskSize;
-    float mask = texture2D(uVision, maskUv).r;
     float ground = 1.0 - smoothstep(uFogDistance * 0.83, uFogDistance, groundDistance);
     vec2 edge = max(abs(world) - uArenaSize * 0.5, 0.0);
     float distanceFromArena = length(edge);
-    float beyondArena = smoothstep(0.0, uArenaFeather, distanceFromArena);
-    float reveal = smoothstep(0.0, 1.0, mask) * ground * (1.0 - beyondArena);
-    float exterior = mix(1.0, smoothstep(0.0, 20.0 * uBackdropScale, distanceFromArena), ground);
-
-    vec2 drift = world * 0.085 + vec2(uTime * 0.035, -uTime * 0.014);
-    float clouds = 0.66 * noise(drift) + 0.25 * noise(drift * 2.2 + 13.0)
-                   + 0.09 * noise(drift * 4.5 - 7.0);
-    vec3 cloudsColor = mix(uDeep, uMist, smoothstep(0.15, 0.86, clouds));
-    vec3 battlefieldFog = mix(uShade, cloudsColor, 0.23);
-    vec3 mist = mix(battlefieldFog, cloudsColor, exterior);
-    float density = mix(0.63, 0.81, exterior) + (clouds - 0.5) * mix(0.06, 0.18, exterior);
     float shallowView = 1.0 - smoothstep(0.07, 0.45, -ray.y);
     float outerFade = smoothstep(5.0, mix(29.0, 50.0, shallowView), distanceFromArena / uBackdropScale);
     float night = max(outerFade, 1.0 - ground);
-    vec3 sky = uNight + starfield(ray) * smoothstep(0.77, 1.0, night);
 
-    // Composite the opaque night against the translucent fog in a single pass.
-    float mistWeight = density * (1.0 - reveal) * (1.0 - night);
-    float opacity = mistWeight + night;
-    vec3 dimmedMist = mix(mist, uNight, night * 0.70);
-    vec3 color = (dimmedMist * mistWeight + sky * night) / max(opacity, 0.0001);
+    // Keep derivatives in uniform control flow. Only the night sky needs star shading.
+    vec2 grid = starGrid(ray);
+    vec2 gridDx = dFdx(grid);
+    vec2 gridDy = dFdy(grid);
+    vec3 sky = uNight;
+    if (night > 0.77) sky += starfield(grid, gridDx, gridDy) * smoothstep(0.77, 1.0, night);
+
+    float opacity = 1.0;
+    vec3 color = sky;
+    if (night < 1.0) {
+      vec2 maskUv = (world - uMaskOrigin) / uMaskSize;
+      float mask = texture2D(uVision, maskUv).r;
+      float beyondArena = smoothstep(0.0, uArenaFeather, distanceFromArena);
+      float reveal = smoothstep(0.0, 1.0, mask) * ground * (1.0 - beyondArena);
+      float exterior = mix(1.0, smoothstep(0.0, 20.0 * uBackdropScale, distanceFromArena), ground);
+      vec2 drift = world * 0.085 + vec2(uTime * 0.035, -uTime * 0.014);
+      float clouds = 0.66 * noise(drift) + 0.25 * noise(drift * 2.2 + 13.0)
+                     + 0.09 * noise(drift * 4.5 - 7.0);
+      vec3 cloudsColor = mix(uDeep, uMist, smoothstep(0.15, 0.86, clouds));
+      vec3 mist = mix(mix(uShade, cloudsColor, 0.23), cloudsColor, exterior);
+      float density = mix(0.63, 0.81, exterior) + (clouds - 0.5) * mix(0.06, 0.18, exterior);
+      float mistWeight = density * (1.0 - reveal) * (1.0 - night);
+      opacity = mistWeight + night;
+      vec3 dimmedMist = mix(mist, uNight, night * 0.70);
+      color = (dimmedMist * mistWeight + sky * night) / max(opacity, 0.0001);
+    }
     gl_FragColor = vec4(color, opacity);
     #include <colorspace_fragment>
   }
@@ -132,8 +158,10 @@ export class FogLayer {
   private readonly vision = createMask();
   private readonly airborneMaterials = new WeakMap<THREE.MeshStandardMaterial, THREE.MeshStandardMaterial>();
   private previousCircles: string | null = null;
+  private maskTime = 0;
   private readonly uniforms = {
     uVision: { value: this.vision.texture },
+    uCloudNoise: { value: createCloudNoise() },
     uArenaSize: { value: new THREE.Vector2() },
     uArenaFeather: { value: ARENA_FEATHER },
     uMaskOrigin: { value: new THREE.Vector2() },
@@ -206,7 +234,13 @@ export class FogLayer {
     this.uniforms.uBackdropScale.value = scale;
   }
 
-  update(circles: readonly VisionCircle[]): void {
+  update(circles: readonly VisionCircle[], dt?: number): void {
+    if (dt === undefined) this.maskTime = 0;
+    else {
+      this.maskTime += dt;
+      if (this.maskTime < MASK_UPDATE_INTERVAL) return;
+      this.maskTime %= MASK_UPDATE_INTERVAL;
+    }
     const signature = circles.map(({ x, z, radius }) =>
       `${Math.round(x * PIXELS_PER_UNIT * 2)},${Math.round(z * PIXELS_PER_UNIT * 2)},${radius}`,
     ).join(';');

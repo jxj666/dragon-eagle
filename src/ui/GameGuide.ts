@@ -58,12 +58,15 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement, ar
       <section id="guide-rules" class="guide-rules">
         <div>
           <h3>部署与交战</h3>
-          <p>选一张单位牌，再点击战场指定落点。圆圈标出落点，竖直箭头指向圆心。棋子从己方边缘入场，向落点行军。普通棋子抵达落点或途中被命中后会自主行动。入场后的前 ${BATTLE.spawnProtection} 秒免疫伤害。</p>
+          <p>选一张单位牌，再点击战场指定落点。固定尺寸的竖直箭头指向落点，龙方为红色，鹰方为蓝色。棋子从己方边缘入场，普通棋子通常在抵达落点或途中被命中后自主行动。入场后的前 ${BATTLE.spawnProtection} 秒免疫伤害。</p>
           <p>开局时整张战场地图都已探索。当前视野内保持清晰，视野以外覆盖半透明灰雾。敌方棋子只在当前视野内显示。</p>
           <p>射程按水平距离计算，射高是能攻击的目标高度上限。默认直升机的飞行高度和射高均为 10，可以对地和对空。普通地面棋子的默认射高为 0，会略过超过射高的敌机，继续移动或攻击其他可交战的目标。</p>
+          <p>普通地面棋子被高于自身射高的直升机命中时，照常部署、推进、占领或对地交战。伤害和入场保护仍按原规则结算。</p>
           <p>直升机可飞越据点和地面棋子，也能在城镇上方停留并占领城镇。</p>
+          <p>直升机发射火箭弹，默认优先攻击视野和攻击范围内的敌方直升机，其次攻击其他可交战目标。移动仍按敌军与据点的距离判断。</p>
           <p>防空棋子被命中后仍向指定落点移动，抵达后原地驻守，只攻击视野、射程及射高内的空中敌军。防空棋子的数值以单车抗衡三架直升机为设计目标。</p>
           <p>普通棋子发现射程和射高内的可见敌军时停下交战。可自主移动的棋子会比较可争夺城镇与可追击敌军的距离，城镇更近或一样近时优先向城镇移动。</p>
+          <p>默认步枪和机枪射击间隔较短、单发伤害较低。坦克炮和榴弹炮单发伤害较高，射击间隔也较长。各类武器有不同的开火与命中音效。</p>
           <p>有部署时间的棋子停下架设，完成后开火。失去攻击目标后，用相同时间收起。每次开火按破甲基数的 ${BATTLE.minPenetrationMultiplier}–${BATTLE.maxPenetrationMultiplier} 倍随机计算。命中时，破甲达到目标装甲则造成面板伤害，低于目标装甲则造成 1 点伤害。</p>
         </div>
         <div>
@@ -71,12 +74,12 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement, ar
           <p>已完成部署的地面棋子、直升机和防空棋子都能争夺城镇。占领范围按与城镇中心的水平距离计算。防空棋子在落点驻守，落点在占领范围内即可参与争夺。选中防空卡后直接点击城镇，系统会将落点设在占领范围内的建筑外侧。</p>
           <p>敌方城镇经过 ${OCCUPY.townStageTime} 秒转为灰旗中立，再经过 ${OCCUPY.townStageTime} 秒归己方。己方城镇提供视野和行动点加成。</p>
           <p>可自主移动的棋子守位时，只有可攻击的敌军距离小于 ${OCCUPY.townEngageDistance} 个世界单位且比据点更近，才会移动接敌。</p>
-          <p>普通地面棋子占领时会略过超过射高的敌机，未波及这些棋子的空战或防空交火也不会打断计时。占领范围受到争夺、发生地面交战，或者范围内的普通地面进攻方卷入交战时，当前阶段的占领计时归零。仅由直升机或防空棋子占领时，范围内发生交战也会使计时归零。</p>
+          <p>附近空战或防空交火未波及普通地面棋子时，占领照常计时。普通地面棋子只受到高于自身射高的敌方直升机攻击时也是如此。占领范围受到争夺、发生地面交战，或者范围内的普通地面进攻方与可反击的敌机交战时，当前阶段的占领计时归零。仅由直升机或防空棋子占领时，范围内发生交战也会使计时归零。</p>
           <p>每方主基地有 ${MAIN_BASE_HP} 点生命值，归属固定。可攻击地面的棋子优先攻击射程内的敌军，其次攻击射程内的敌方主基地。摧毁敌方主基地即可获胜。</p>
         </div>
         <div>
           <h3>导弹效果牌</h3>
-          <p>主基地达到 ${EFFECT_CARDS.ally.stars} 级后可抽到导弹效果牌。花费 ${EFFECT_CARDS.ally.cost} 行动点指定落点，导弹从己方边缘飞向目标点，抵达后立即爆炸。东风-11 走高抛轨迹，战斧走低空轨迹。</p>
+          <p>主基地达到 ${EFFECT_CARDS.ally.stars} 级后可抽到导弹效果牌。花费 ${EFFECT_CARDS.ally.cost} 行动点指定落点，箭头下方的圆圈会标出爆炸范围。导弹从己方边缘飞向目标点，抵达后立即爆炸。东风-11 走高抛轨迹，战斧走低空轨迹。</p>
           <p>爆炸直径为 ${MISSILE_BLAST_DIAMETER} 个世界单位，对范围内的双方地面棋子、城镇和主基地造成 ${EFFECT_CARDS.ally.damage} 点固定伤害，直接扣减生命值。空中棋子保持安全，地面棋子的入场保护照常生效。双方主基地同时归零时为平局。</p>
         </div>
         <div>
@@ -86,7 +89,9 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement, ar
         </div>
         <div>
           <h3>地图与行动点</h3>
-          <p>开局有 ${ELIXIR.start} 个行动点，基础速度为每 ${1 / ELIXIR.regenPerSec} 秒获得 1 个行动点。每座己方控制的城镇为行动点获取增加 ${ELIXIR.bonusPerTown * 100}% 的基础速度，开局持有和之后占领的城镇都计入。城镇在各自半场的均分位置附近随机分布。</p>
+          <p>开战界面可选择简单、普通或冷酷的敌人，默认普通。难度越高，敌人越频繁地出牌，也更倾向于选择适合当前战况的牌。</p>
+          <p>双方城镇在各自半场独立随机分布，并与其他城镇、主基地和半场边界留有间隔。</p>
+          <p>开局有 ${ELIXIR.start} 个行动点，基础速度为每 ${1 / ELIXIR.regenPerSec} 秒获得 1 个行动点。每座己方控制的城镇为行动点获取增加 ${ELIXIR.bonusPerTown * 100}% 的基础速度，开局持有和之后占领的城镇都计入。</p>
           <table class="guide-map-table">
             <thead><tr><th scope="col">地图</th><th scope="col">尺寸（宽 × 深）</th><th scope="col">每方城镇</th><th scope="col">主基地与城镇视野半径</th><th scope="col">行动点上限</th></tr></thead>
             <tbody>
@@ -100,9 +105,10 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement, ar
           <h3>操作</h3>
           <p>移动端固定为 45° 俯视。单指向上下左右拖动可平移地图，双指捏合只调整缩放。手牌可以横向滑动，选中卡牌后轻点战场放置棋子。</p>
           <p>鼠标左键或右键拖动可平移地图，按住 Shift 并用左键拖动可旋转视角，滚轮缩放。选中卡牌后，单击战场部署棋子。</p>
-          <p>「视图居中」回到地图中心，「主基地居中」聚焦己方主基地。</p>
+          <p>小地图下方的「视图居中」回到地图中心，「主基地居中」聚焦己方主基地。</p>
+          <p>左上角小地图的下方是己方半场。菱形标记主基地，空心圆标记城镇。敌方棋子进入当前视野时才显示。</p>
           <p>右上角的「全屏」可切换显示模式。移动设备进入全屏后会尝试锁定横屏，浏览器限制方向锁定时可手动横屏。</p>
-          <p>点击右上角的扬声器图标可开启或关闭游戏音效。</p>
+          <p>对局按所选阵营播放不同的原创进行曲。右上角的扬声器按钮同时控制音效和背景音乐。</p>
           <p>对局中点击手牌上方的「测试」可使用无限行动点，再次点击恢复开启时的余额。新对局默认关闭测试模式。</p>
         </div>
       </section>
@@ -194,6 +200,7 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement, ar
     if (!groups.length) {
       groups = catalogTeams.map(([team, name]) => {
         const section = document.createElement('section');
+        section.dataset.team = team;
         const title = document.createElement('h3');
         title.id = `guide-catalog-${team}`;
         title.textContent = name;
@@ -277,7 +284,7 @@ function makeStats(card: CardDef, compact = true): HTMLDListElement {
     ['range', MISSILE_BLAST_DIAMETER, '', '爆炸直径'],
   ] : unitStats(card);
   for (const [symbol, value, suffix = '', label = statLabels[symbol]] of fields) {
-    if (compact && (value === 0 || value === '' || value === '0')) continue;
+    if (value === 0 || value === '0' || (compact && value === '')) continue;
     const field = document.createElement('div');
     if (compact) field.title = `${label} ${value}${suffix}`;
     const term = document.createElement('dt');

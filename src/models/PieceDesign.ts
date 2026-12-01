@@ -39,6 +39,18 @@ export function pieceFamily(design: PieceDesign) {
   return families[design];
 }
 
+export type WeaponKind = 'rifle' | 'machineGun' | 'autocannon' | 'cannon' | 'artillery' | 'rocket';
+
+export function pieceWeapon(design: PieceDesign): WeaponKind {
+  const family = pieceFamily(design);
+  if (family === 'helicopter' || design === 'hq17' || design === 'avenger') return 'rocket';
+  if (family === 'tank') return 'cannon';
+  if (family === 'artillery') return 'artillery';
+  if (family === 'infantry') return 'rifle';
+  if (design === 'zbl08' || design === 'stryker') return 'machineGun';
+  return 'autocannon';
+}
+
 export function resolvePieceDesign(name: string): PieceDesign {
   const key = name.normalize('NFKC').toLowerCase().replace(/[\s_-]+/g, '');
   if (/^(?:plb|type)?625e?(?!\d)/.test(key)) return 'type625';

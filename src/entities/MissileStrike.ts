@@ -49,6 +49,18 @@ export class MissileStrike {
   private readonly heading = new THREE.Vector3();
   private elapsed = 0;
 
+  get flightDuration(): number {
+    return this.style.flightTime;
+  }
+
+  get flightRemaining(): number {
+    return Math.max(0, this.flightDuration - this.elapsed);
+  }
+
+  get flightPosition(): Readonly<THREE.Vector3> {
+    return this.missile.position;
+  }
+
   constructor(start: THREE.Vector3, end: THREE.Vector3, private readonly variant: MissileVariant) {
     this.from = start.clone();
     this.target = end.clone();

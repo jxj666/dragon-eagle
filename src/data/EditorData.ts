@@ -41,7 +41,8 @@ export interface UnitDef {
   moveDir?: number; // 移动方向偏好：0 = 左，1 = 右（若存在「移动」行）
 }
 
-const STORAGE_KEY = 'long-eagle-editor-v11';
+const STORAGE_KEY = 'long-eagle-editor-v12';
+const V11_STORAGE_KEY = 'long-eagle-editor-v11';
 const V10_STORAGE_KEY = 'long-eagle-editor-v10';
 const V9_STORAGE_KEY = 'long-eagle-editor-v9';
 const V8_STORAGE_KEY = 'long-eagle-editor-v8';
@@ -96,6 +97,22 @@ const V10_BALANCE_STATS = {
   'AN/TWQ-1 复仇者': { armor: 7, speed: 2.35 },
   'M-SHORAD 近程防空系统': { speed: 2.15 },
 };
+const V11_WEAPON_STATS = {
+  '95式步枪列兵': { damage: 3, attackSpeed: 1 },
+  'M4A1卡宾枪步兵': { damage: 3, attackSpeed: 1 },
+  '59式中型坦克': { damage: 7, attackSpeed: 0.5 },
+  '15式轻型坦克': { damage: 8, attackSpeed: 0.5 },
+  '96主战坦克': { damage: 10, attackSpeed: 0.5 },
+  '99式主战坦克': { damage: 10, attackSpeed: 0.5 },
+  'M10“布克”战车': { damage: 8, attackSpeed: 0.5 },
+  'M1主战坦克': { damage: 10, attackSpeed: 0.5 },
+  'PCL-181型车载加榴炮': { damage: 10, attackSpeed: 0.5 },
+  'PLZ-05自行榴弹炮': { damage: 10, attackSpeed: 0.5 },
+  'M777榴弹炮': { damage: 8, attackSpeed: 0.5 },
+  'M109自行榴弹炮': { damage: 10, attackSpeed: 0.5 },
+  'ZBL-08式轮式步兵战车': { damage: 5, attackSpeed: 1 },
+  [STRYKER_NAME]: { damage: 5, attackSpeed: 1 },
+};
 const V6_RENAMED_PIECES = new Map([['列兵', '95式步枪列兵'], ['新兵', 'M4A1卡宾枪步兵']]);
 export const MAX_UNIT_COST = 5;
 export const MAX_UNIT_STARS = 5;
@@ -109,7 +126,7 @@ export const DEPLOYMENT_TIME_ROW = '部署时间';
 
 function attackDefaults(model: PieceDesign): { pieceType: string; attackPriority: string } {
   const family = pieceFamily(model);
-  if (family === 'helicopter') return { pieceType: '空', attackPriority: '兵' };
+  if (family === 'helicopter') return { pieceType: '空', attackPriority: '空' };
   if (family === 'airDefense') return { pieceType: '甲', attackPriority: '空' };
   return { pieceType: family === 'infantry' ? '兵' : '甲', attackPriority: family === 'tank' ? '甲' : '兵' };
 }
@@ -208,7 +225,7 @@ export function normalizeTable(t: EditorTable): EditorTable {
 
 /** 读取本地保存的单表；损坏时回退默认值 */
 export function loadEditorTable(): EditorTable {
-  for (const key of [STORAGE_KEY, V10_STORAGE_KEY, V9_STORAGE_KEY, V8_STORAGE_KEY, V7_STORAGE_KEY, V6_STORAGE_KEY, V5_STORAGE_KEY, V4_STORAGE_KEY, V3_STORAGE_KEY, V2_STORAGE_KEY]) {
+  for (const key of [STORAGE_KEY, V11_STORAGE_KEY, V10_STORAGE_KEY, V9_STORAGE_KEY, V8_STORAGE_KEY, V7_STORAGE_KEY, V6_STORAGE_KEY, V5_STORAGE_KEY, V4_STORAGE_KEY, V3_STORAGE_KEY, V2_STORAGE_KEY]) {
     try {
       const raw = localStorage.getItem(key);
       if (!raw) continue;
@@ -216,17 +233,20 @@ export function loadEditorTable(): EditorTable {
       if (isValidTable(parsed)) {
         const table = normalizeTable(parsed);
         if (key === STORAGE_KEY) return table;
-        if (key === V9_STORAGE_KEY || key === V8_STORAGE_KEY) {
-          migrateAirDefenseBalance(table, key === V8_STORAGE_KEY);
-        } else if (key !== V10_STORAGE_KEY) {
-          restoreMissingStatsForNewPieces(table);
-          if (key === V4_STORAGE_KEY) insertMissingPieces(table, V5_NEW_PIECES);
-          if (key === V3_STORAGE_KEY || key === V2_STORAGE_KEY) migrateLegacyTable(table, key === V2_STORAGE_KEY);
-          if (key !== V7_STORAGE_KEY && key !== V6_STORAGE_KEY) migrateV6Table(table);
-          if (key !== V7_STORAGE_KEY) insertMissingPieces(table, V7_NEW_PIECES);
-          insertMissingPieces(table, V8_NEW_PIECES);
+        if (key !== V11_STORAGE_KEY) {
+          if (key === V9_STORAGE_KEY || key === V8_STORAGE_KEY) {
+            migrateAirDefenseBalance(table, key === V8_STORAGE_KEY);
+          } else if (key !== V10_STORAGE_KEY) {
+            restoreMissingStatsForNewPieces(table);
+            if (key === V4_STORAGE_KEY) insertMissingPieces(table, V5_NEW_PIECES);
+            if (key === V3_STORAGE_KEY || key === V2_STORAGE_KEY) migrateLegacyTable(table, key === V2_STORAGE_KEY);
+            if (key !== V7_STORAGE_KEY && key !== V6_STORAGE_KEY) migrateV6Table(table);
+            if (key !== V7_STORAGE_KEY) insertMissingPieces(table, V7_NEW_PIECES);
+            insertMissingPieces(table, V8_NEW_PIECES);
+          }
+          for (const [name, previous] of Object.entries(V10_BALANCE_STATS)) applyDefaultBalance(table, name, previous);
         }
-        for (const [name, previous] of Object.entries(V10_BALANCE_STATS)) applyDefaultBalance(table, name, previous);
+        migrateWeaponBalance(table);
         return table;
       }
     } catch {
@@ -292,6 +312,14 @@ function migrateAirDefenseBalance(table: EditorTable, fromV8: boolean): void {
     const previous = fromV8 ? { ...tierStats, ...statsV8 } : tierStats;
     if (previous) applyDefaultBalance(table, name, previous);
   }
+}
+
+function migrateWeaponBalance(table: EditorTable): void {
+  for (const [name, previous] of Object.entries(V11_WEAPON_STATS)) applyDefaultBalance(table, name, previous);
+  const priority = table.rows.findIndex((row) => row.trim() === ATTACK_PRIORITY_ROW);
+  table.columns.forEach((name, column) => {
+    if (pieceFamily(resolvePieceDesign(name)) === 'helicopter') table.cells[priority][column] = '空';
+  });
 }
 
 /** 仅改动仍使用原默认值的格子，保留已编辑的属性与牌组。 */

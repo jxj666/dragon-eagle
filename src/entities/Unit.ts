@@ -13,6 +13,7 @@ export type AttackTarget = Target & {
   pos: THREE.Vector3;
   team: Team;
   armor: number;
+  ignoresHitReaction?: boolean;
   takeDamage: (damage: number) => void;
   getHitPosition: () => THREE.Vector3;
 };
@@ -67,9 +68,9 @@ export class Unit implements Footprint {
     this.spawnProtection = remaining > 1e-9 ? remaining : 0;
   }
 
-  takeDamage(damage: number): void {
-    // 防空棋子必须抵达部署点，普通棋子被命中会提前结束行军。
-    if (!this.stats.airDefense) this.deploymentGoal = null;
+  takeDamage(damage: number, attackerAltitude = 0): void {
+    // 防空棋子和无法还击空中攻击者的地面棋子继续向部署点行军。
+    if (!this.stats.airDefense && !this.ignoresAirAttack(attackerAltitude)) this.deploymentGoal = null;
     if (this.spawnProtection === 0) this.hp -= damage;
   }
 
@@ -157,6 +158,10 @@ export class Unit implements Footprint {
 
   canReachAltitude(altitude: number): boolean {
     return altitude <= this.stats.maxTargetAltitude && (!this.stats.airDefense || altitude > 0);
+  }
+
+  ignoresAirAttack(altitude: number): boolean {
+    return altitude > 0 && !this.flying && !this.stats.airDefense && !this.canReachAltitude(altitude);
   }
 
   private attack(aim: AttackTarget | null): Engagement | undefined {

@@ -10,7 +10,7 @@
 | 引擎 | Three.js 0.170（WebGL，PCF 软阴影） |
 | 构建 | Vite 6 |
 | 包管理 | pnpm（hoisted 布局） |
-| 资源 | 全部程序化生成，零外部美术资源 |
+| 资源 | 3D 模型和音效由代码生成，首页背景和图标随项目分发 |
 
 ## 快速开始
 
@@ -24,7 +24,7 @@ pnpm typecheck  # 仅类型检查
 
 ## 静态快照
 
-`static/` 保存当前游戏的静态构建。将目录内容放到任意静态 HTTP 服务的根目录或子目录，即可通过 `index.html` 启动游戏，无需安装运行时依赖。更新快照时，在项目根目录运行 `pnpm build --base ./ --outDir static`。
+`static/` 保存单独更新的离线分发快照。将目录内容放到静态 HTTP 服务的根目录或子目录，即可通过 `index.html` 启动游戏。需要收录最新源码时，在项目根目录运行 `pnpm build --base ./ --outDir static`。
 
 ## GitHub Pages 发布
 
@@ -33,6 +33,8 @@ pnpm typecheck  # 仅类型检查
 ## 游戏规则
 
 点击手牌图案，在连续战场上指定落点。棋子从己方边缘对齐落点入场，抵达后自主推进。摧毁对方主基地即可获胜。详细规则见[规则目录](rules/README.md)，其中包含[玩法](rules/gameplay.md)、[移动](rules/movement.md)和[攻击](rules/combat.md)。
+
+继续开发时可查阅[开发核心思路](rules/development.md)，其中记录了系统职责、关键行为和回归检查项。
 
 ## 棋子参数数据库
 
@@ -60,7 +62,7 @@ dragon-eagle/
     ├── config.ts                 # 全局配置 + 兵种数据派生
     ├── data/
     │   ├── PieceDatabase.ts      # 通用棋子参数数据库
-    │   └── EditorData.ts         # 龙/鹰双表微数据库、属性解析、导出
+    │   └── EditorData.ts         # 龙鹰共用参数表、属性解析、导出
     ├── core/
     │   ├── Game.ts               # 主类：渲染、系统编排、主循环
     │   ├── EventBus.ts           # 事件总线
@@ -88,5 +90,5 @@ dragon-eagle/
 A: pnpm 10+ 默认阻止依赖执行构建脚本（安全策略）。esbuild 的 postinstall 仅为自检，其二进制来自平台包，忽略脚本不影响使用。
 
 **Q: 数据保存在哪？**
-A: 编辑器的棋子参数保存在浏览器 localStorage（key: `long-eagle-editor-v6`），刷新不丢失。旧表可自动载入并保留自定义数值。
+A: 编辑器的棋子参数保存在浏览器 localStorage，刷新后继续使用。存储键和旧表迁移逻辑见 [EditorData.ts](src/data/EditorData.ts)。
 

@@ -25,6 +25,7 @@ import {
   loadEditorTable,
   saveEditorTable,
 } from '../data/EditorData';
+import './EditorPage.css';
 
 export class EditorPage {
   private root: HTMLElement;
