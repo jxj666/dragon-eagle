@@ -57,7 +57,7 @@ dialog.game-guide .guide-nav {
   background: #242820;
 }
 
-dialog.game-guide .guide-nav button[aria-pressed='true'] {
+dialog.game-guide :is(.guide-nav, .guide-rules-mode) button[aria-pressed='true'] {
   border-color: var(--tactical-brass, #bda477);
   background: #4e4330;
   color: #f0dec0;
@@ -78,11 +78,32 @@ dialog.game-guide .guide-content h3 {
   letter-spacing: 0.025em;
 }
 
-.game-guide .guide-rules > div {
+.guide-rules-mode {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.guide-rules-mode button {
+  min-height: 36px;
+  padding: 5px 14px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.game-guide .guide-rule-panels > div {
   padding: 11px clamp(12px, 2.5vw, 20px) 13px;
   border: 1px solid var(--tactical-line, #565847);
   border-left: 2px solid #797251;
   background: #2b2f25;
+}
+
+.guide-quick-steps {
+  padding-inline-start: 1.4em;
+}
+
+.guide-quick-steps li + li {
+  margin-top: 6px;
 }
 
 .game-guide .guide-rules p + p,
@@ -100,29 +121,6 @@ dialog.game-guide .guide-content h3 {
 
 .game-guide .guide-map-table th {
   color: #e1ceb0;
-}
-
-.guide-card-type-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 16px;
-  margin-block: 9px;
-  list-style: none;
-  font-size: 12px;
-}
-
-.guide-card-type-legend li {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.card-edge-swatch {
-  width: 16px;
-  height: 20px;
-  border: var(--card-edge, 1px solid) var(--card-edge-color, #82906f);
-  border-radius: 2px;
-  background: var(--tactical-ink);
 }
 
 .guide-filters {
@@ -207,7 +205,6 @@ dialog.game-guide .guide-catalog h3 {
 
 .game-guide .guide-card {
   position: relative;
-  border-color: var(--card-edge-color, #82906f);
   border-radius: 3px;
   background: #2f3329;
   cursor: pointer;
@@ -230,7 +227,7 @@ dialog.game-guide .guide-catalog h3 {
 
 .guide-card-type {
   display: block;
-  color: var(--card-edge-color, var(--tactical-muted));
+  color: var(--tactical-muted);
   font-size: 11px;
   line-height: 1.3;
 }
@@ -407,6 +404,21 @@ dialog.game-guide .guide-catalog h3 {
   grid-column: 1 / -1;
   border-top: 1px solid var(--tactical-line, #565847);
   padding-top: 12px;
+}
+
+.game-guide .guide-equipment-record {
+  margin-top: 8px;
+}
+
+.guide-equipment-record strong {
+  color: var(--tactical-text, #eee8d9);
+  margin-right: 6px;
+}
+
+.guide-equipment-record a {
+  margin-left: 5px;
+  color: #e2c48d;
+  text-underline-offset: 2px;
 }
 
 @media (max-width: 600px) {

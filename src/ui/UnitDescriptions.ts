@@ -1,18 +1,18 @@
 import { isEffectCard } from '../data/EffectCards';
 import type { CardDef, MissileVariant } from '../data/EffectCards';
-import { pieceFamily } from '../models/PieceDesign';
+import { pieceFamily, type PieceDesign } from '../models/PieceDesign';
 
 const descriptions = new Map([
   ['95式步枪列兵', '95式自动步枪是中国研制的无托式步枪。它的枪身轮廓紧凑，弹匣位于握把后方，早期型上方有醒目的提把。1997年，驻港部队进驻香港时携带的95式步枪进入公众视野。它也是中国从传统有托步枪转向无托设计的一代代表。'],
   ['M4A1卡宾枪步兵', 'M4A1是美国M4卡宾枪系列的改进型。该系列源自M16步枪家族，保留了相近的整体轮廓，枪身则更短。M4于1994年开始服役，美军于2011年启动向M4A1的改进计划。紧凑枪身和伸缩枪托是这一枪族常见的外观特征。'],
-  ['红箭-12（HJ-12）', '龙方的反坦克步兵。每张卡部署 1 人，使用反坦克导弹优先攻击地面装甲单位。'],
-  ['FGM-148“标枪”', '鹰方的反坦克步兵。每张卡部署 1 人，使用反坦克导弹优先攻击地面装甲单位。'],
-  ['QBU-203型7.62毫米高精度狙击步枪', '龙方的狙击兵。每张卡部署 1 人，优先攻击步兵，命中步兵时造成面板伤害，对其他单位按普通破甲规则结算。'],
-  ['MK22先进狙击步枪（ASR）', '鹰方的狙击兵。每张卡部署 1 人，优先攻击步兵，命中步兵时造成面板伤害，对其他单位按普通破甲规则结算。'],
-  ['前卫-12（QW-12）便携式防空导弹', '龙方的防空步兵。每张卡部署 1 人，抵达落点后驻守，攻击射程和射高内的直升机等空中目标。'],
-  ['FIM-92“毒刺”（Stinger）便携式防空导弹', '鹰方的防空步兵。每张卡部署 1 人，抵达落点后驻守，攻击射程和射高内的直升机等空中目标。'],
-  ['猛士三代', '龙方的一星轻装甲越野车。高车身和折面车头便于辨认，使用车顶机枪对付地面目标。'],
-  ['悍马', '鹰方的一星轻装甲越野车。低矮宽车身和倾斜尾部便于辨认，使用车顶机枪对付地面目标。'],
+  ['红箭-12（HJ-12）', '红箭-12是便携式反坦克导弹，属于中国北方工业的红箭系列。游戏中由单兵携行，优先攻击地面装甲单位。'],
+  ['FGM-148“标枪”', 'FGM-148「标枪」是美军的便携式反坦克导弹。游戏中每张卡派出一名反坦克步兵，优先攻击装甲单位。'],
+  ['QBU-203型7.62毫米高精度狙击步枪', '本卡采用 QBU-203 型 7.62 毫米狙击步枪的设定。游戏中狙击兵优先攻击步兵，对步兵使用面板伤害。'],
+  ['MK22先进狙击步枪（ASR）', 'MK22 ASR 是美军采用的模块化栓动狙击步枪。游戏中狙击兵优先攻击步兵，对步兵使用面板伤害。'],
+  ['前卫-12（QW-12）便携式防空导弹', '前卫-12是中国研制的便携式防空导弹。游戏中由防空步兵携带，遇到射程内的直升机时停下架设。'],
+  ['FIM-92“毒刺”（Stinger）便携式防空导弹', 'FIM-92「毒刺」是美军的便携式防空导弹。游戏中由防空步兵携带，架设后对直升机开火。'],
+  ['猛士三代', '猛士三代是军用越野车平台。卡牌采用轻装甲和车顶机枪配置，游戏中适合快速推进。'],
+  ['悍马', 'HMMWV「悍马」是多用途军用越野车平台。卡牌采用车顶机枪配置，游戏中适合快速推进。'],
   ['59式中型坦克', '59式是新中国早期能够成批制造的中型坦克，正式名称为1959年式中型坦克。同年国庆阅兵上，国产59式坦克首次公开亮相。低矮的履带车体与圆钝的铸造炮塔构成了它最容易辨认的外形，此后多款国产坦克沿用了相近的轮廓。'],
   ['15式轻型坦克', '15式是中国研制的履带式轻型坦克。2018年国防部确认该型坦克已列装，次年它在国庆七十周年阅兵的轻型装甲方队中亮相。同为履带坦克，15式在车身尺寸和整体重量上走的是轻型路线，外观以紧凑车身和棱角分明的炮塔为特征。'],
   ['96主战坦克', '96式是中国研制的履带式主战坦克，曾与99式和88B式坦克一同参加1999年国庆五十周年阅兵。宽履带和低矮车体是这一系列的外形特征。它的改进型96A后来也为公众所熟悉，曾参加2015年国际军事比赛的坦克两项。'],
@@ -39,9 +39,16 @@ const descriptions = new Map([
   ['M-SHORAD 近程防空系统', 'M-SHORAD是美国陆军以斯特赖克轮式装甲车为底盘研制的机动近程防空装备。车顶装置结合火炮、导弹和传感器，外形高于常见的斯特赖克步兵输送车。美国陆军于2024年以米切尔·斯托特中士为这款装备正式命名。'],
   ['AN/TWQ-1 复仇者', 'AN/TWQ-1“复仇者”是美国陆军采用的车载近程防空系统。四轮悍马车身保留前部驾驶室，后方是架高的近程防空装置，左右两侧的方形导弹箱最容易辨认。这个系列在20世纪80年代发展，后来部分车辆经过翻修并再次交付。'],
   ['M163 火神防空车', 'M163“火神”是美国陆军曾装备的履带式自行高射炮，车体来自M113装甲输送车。方正的车身和车顶较小的炮座形成高低分明的轮廓，转管火炮是它最明显的识别特征。在美军装备史上，它早于“复仇者”和后来的弹炮结合车辆。'],
+  ['歼-10', '歼-10是中国研制的战斗机，系列中有单座和双座型号。游戏中以选定位置为圆心盘旋，以空对空导弹攻击敌机。'],
+  ['F-16', 'F-16「战隼」是轻型多用途战斗机，气泡式座舱盖是外形特征。游戏中以选定位置为圆心盘旋，以空对空导弹攻击敌机。'],
+  ['红旗-16F（HQ-16F）中远程防空反导导弹', '红旗-16F属于红旗-16系列地空导弹装备。同系列的 HQ-16FE 是外贸型号。游戏中作为中程驻留防空单位，架设后攻击飞机和直升机。'],
+  ['MIM-104“爱国者”（Patriot）防空导弹', 'MIM-104「爱国者」是美军的陆基地空导弹系统，陆续发展出多个系列版本。游戏中作为中程驻留防空单位。'],
+  ['红旗-9（HQ-9）', '红旗-9是中国研制的地空导弹装备，系列中包括后续改进型号。游戏中作为远程驻留防空单位，可利用共享视野攻击空中目标。'],
+  ['“台风”中程打击系统-标准6', '「台风」是美陆军的中程能力系统（MRC），标准-6 是该系统采用的弹种之一。游戏中将这一组合设为远程驻留防空单位。'],
 ]);
 
 const customDescriptions: Record<ReturnType<typeof pieceFamily>, string> = {
+  fighter: '战斗机牌指定一个盘旋区域，飞行中可用导弹攻击射程内的空中单位。',
   infantry: '步枪和卡宾枪都属于单兵肩射武器。卡宾枪通常有较紧凑的轮廓。有托式枪械的枪托位于机匣后方，无托式枪械把机匣布置在握把和枪托之间。这些基本类别可以从握把、枪托和机匣在枪身上的相对位置辨认。',
   lightVehicle: '机枪越野车移动较快，车身防护较薄，优先攻击地面步兵。',
   tank: '坦克通常以履带底盘、装甲车体和炮塔为主要特征，常见分类包括轻型坦克、中型坦克与主战坦克。早期坦克常见圆钝的铸造炮塔，现代坦克也常见由多个平面构成的棱角炮塔，车身和炮塔的轮廓因型号而异。',
@@ -59,4 +66,57 @@ const missileDescriptions: Record<MissileVariant, string> = {
 export function getWeaponDescription(card: CardDef): string {
   if (isEffectCard(card)) return missileDescriptions[card.id];
   return descriptions.get(card.name.trim()) ?? customDescriptions[pieceFamily(card.model)];
+}
+
+export type EquipmentRecord = readonly [milestone: string, source?: string];
+
+const equipmentRecords: Partial<Record<PieceDesign | MissileVariant, EquipmentRecord>> = {
+  rifleman: ['1997 年驻港部队公开携行。', 'https://www.81.cn/2018zt/2018-11/02/content_9330274.htm'],
+  infantry: ['M4 系列于 1994 年开始服役。'],
+  hj12: ['2017 年在中国兵器「装甲与反装甲日」公开展出。', 'https://www.sastind.gov.cn/n10086200/n10086344/c10190381/content.html'],
+  javelin: ['1996 年美陆军首支部队列装。', 'https://history.redstone.army.mil/miss-javelin.html'],
+  mk22: ['2024 年美海军陆战队宣布该项目达到完全作战能力。', 'https://www.marcorsyscom.marines.mil/News/News-Article-Display/Article/3973236/mk22-program-reaches-foc-a-full-year-ahead-of-schedule/'],
+  qw12: ['2018 年中国航展已有公开报道。', 'https://www.mod.gov.cn/gfbw/qwfb/yw_214049/4828896.html'],
+  stinger: ['基本型于 1981 年达到初始作战能力。', 'https://history.redstone.army.mil/miss-stingeravenger.html'],
+  mengshi3: ['东风于 2016 年启动第三代猛士平台研发。', 'https://www.dfmc.com.cn/news/company/news_20221012_1727.html'],
+  humvee: ['1985 年美陆军开始接收。', 'https://www.army.mil/article/101572/out_on_a_limb'],
+  type59: ['1959 年国庆阅兵公开亮相。', 'https://photo.81.cn/touch/2019-09/06/content_9613655.htm'],
+  type15: ['2018 年中国国防部确认已列装。', 'https://www.mod.gov.cn/gfbw/xwfyr/lhzb/lxjzhzb/2018njzh_213664/2018n12y_213665/4833031.html'],
+  type96: ['1999 年国庆阅兵公开亮相。', 'https://www.mod.gov.cn/gfbw/tp_214132/jskj/4827567_4.html'],
+  type99: ['1999 年国庆阅兵公开亮相。', 'https://www.mod.gov.cn/gfbw/tp_214132/jskj/4827567_4.html'],
+  booker: ['2024 年美陆军举行首车交付仪式。', 'https://www.amc.army.mil/Portals/9/Documents/AMC%20Publications/Eye%20on%20AMC/Eye-on-AMC-24Apr24.pdf#page=1'],
+  abrams: ['M1 基本型于 1980 年开始列装美陆军。', 'https://home.army.mil/knox/about/history'],
+  zbd04a: ['2017 年建军九十周年阅兵公开亮相。', 'https://www.81.cn/gfbmap/content/21/2018-12/11/04/2018121104_pdf.pdf#page=1'],
+  bradley: ['M2 于 1981 年交付首辆量产车，1983 年进入部队服役。', 'https://history.army.mil/portals/143/Images/Publications/catalog/70-87-1.pdf#page=204'],
+  pcl181: ['2020 年中国军网报道已交付东部战区陆军。', 'https://www.81.cn/ChinaMilitary/rdxw_208665/9804758.html'],
+  plz05: ['2015 年胜利日阅兵公开亮相。'],
+  m777: ['制造商 2005 年报已记录向美、加部队交付。', 'https://www.baesystems.com/investors/dam/jcr%3Adea92b65-d5d4-4dea-b502-d9cdd5951e05/BAE-Systems-Annual-Report-2005.2025-02-28-16-18-39.pdf#page=21'],
+  m109: ['1963 年开始交付部队。'],
+  zbl08: ['2017 年建军九十周年阅兵公开亮相。', 'https://www.81.cn/gfbmap/content/21/2018-12/11/04/2018121104_pdf.pdf#page=1'],
+  stryker: ['2002 年首批车辆交付美陆军。', 'https://www.armyupress.army.mil/Journals/Military-Review/English-Edition-Archives/November-December-2017/Strykers-on-the-Mechanized-Battlefield/1000/'],
+  z9w: ['1999 年国庆阅兵公开亮相。'],
+  littleBird: ['2017 年已见于美陆军训练资料。', 'https://rdl.train.army.mil/catalog-ws/view/100.ATSC/9132D7F5-95A6-4723-A29E-B1D4B6F8E3CE-1456490341914/tc3_01x80.pdf#page=152'],
+  z19: ['2015 年胜利日阅兵公开亮相。'],
+  viper: ['2011 年达到初始作战能力。', 'https://www.aviation.marines.mil/Portals/11/2015%20Marine%20Aviation%20Plan%20Final_%2010%20Oct%202014_1110%20EDT.pdf#page=74'],
+  z10: ['2015 年胜利日阅兵公开亮相。'],
+  apache: ['首架量产型 AH-64A 于 1984 年由美陆军验收。', 'https://www.army.mil/article/86839/amc_developed_weapons_remain_vital_to_army'],
+  j10: ['2006 年正式列装中国空军航空兵。', 'https://www.mod.gov.cn/gfbw/gfjy_index/4861902.html'],
+  f16: ['1979 年首架作战型 F-16A 交付美国空军。', 'https://www.af.mil/About-Us/Fact-Sheets/Display/Article/104505/f-16-fighting-falcon/'],
+  m163: ['1968 年开始向美陆军交付。', 'https://media.defense.gov/2017/Mar/31/2001725225/-1/-1/0/B_0028_WERRELL_ARCHIE_TO_SAM.PDF#page=96'],
+  hq17: ['同系列外贸型 HQ-17AE 于 2021 年在中国航展公开展出。', 'https://www.sastind.gov.cn/history/n152/n6760282/n6760283/c6812660/content.html'],
+  avenger: ['1989 年美陆军首支部队列装。', 'https://history.redstone.army.mil/miss-stingeravenger.html'],
+  type625: ['同系列 625E 已见于 2025 年央视公开报道。', 'https://v.cctv.com/2025/01/26/VIDEjnrt4ZlMj2uKTGcq47Le250126.shtml'],
+  mshorad: ['2021 年美陆军公布首支接装部队。', 'https://www.army.mil/article/245530/m_shorad_system_bolsters_armys_air_defense_capabilities'],
+  hq16f: ['同系列外贸型 HQ-16FE 于 2022 年中国航展展出。', 'https://www.sastind.gov.cn/history/n152/n6760440/n6760441/c6841484/content.html'],
+  patriot: ['首枚「爱国者」导弹于 1981 年交付。', 'https://history.redstone.army.mil/miss-patriot.html'],
+  hq9: ['2009 年国庆阅兵公开亮相。', 'https://wcm1.cnr.cn/preview/en_US/js2014/ycdj/20191113/t20191113_524856735.html'],
+  typhon: ['美陆军于 2022 年接收首套 MRC 原型系统。', 'https://www.army.mil/article/262499/army_accepts_delivery_of_first_prototype_mrc_battery'],
+  df11: ['2016 年已见于中国军网火箭军装备图集。', 'https://photo.81.cn/tsjs/2016-01/07/content_6847119_9.htm'],
+  tomahawk: ['Block II TLAM-A 于 1984 年达到初始作战能力。', 'https://www.navy.mil/Resources/Fact-Files/Display-FactFiles/Article/2169229/tomahawk-cruise-missile/linkId/tomahawk-cruise-missile/'],
+};
+
+export function getEquipmentRecord(card: CardDef): EquipmentRecord {
+  const record = isEffectCard(card) ? equipmentRecords[card.id]
+    : descriptions.has(card.name.trim()) ? equipmentRecords[card.model] : undefined;
+  return record ?? ['未收录可核实的装备时间。'];
 }

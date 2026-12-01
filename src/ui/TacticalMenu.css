@@ -177,6 +177,10 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
+.start-level-options {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
 .map-option {
   position: relative;
   display: grid;
@@ -215,7 +219,7 @@
   box-shadow: inset 2px 0 #d1b57e;
 }
 
-.difficulty-options .map-option {
+:is(.difficulty-options, .start-level-options) .map-option {
   padding: 6px;
   text-align: center;
   font-size: 13px;

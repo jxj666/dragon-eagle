@@ -133,7 +133,7 @@
   background: color-mix(in srgb, var(--tactical-raised) 77%, var(--tactical-brass));
 }
 
-#hud.tactical-hud:not(.choosing-team) :is(#ctrl-bar, #view-controls, #hand-actions) button:focus-visible {
+#hud.tactical-hud:not(.choosing-team) :is(#ctrl-bar button, #view-controls button, #hand-actions button, #view-angle):focus-visible {
   outline: 2px solid var(--tactical-brass);
   outline-offset: 2px;
 }
@@ -195,6 +195,24 @@
   width: 100%;
   min-width: 0;
   min-height: 30px;
+}
+
+#hud.tactical-hud #view-angle {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 3px;
+  border: 1px solid var(--hud-keyline);
+  border-radius: 2px;
+  background: var(--tactical-raised);
+  color: var(--tactical-text);
+  color-scheme: dark;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  pointer-events: auto;
+  touch-action: manipulation;
+  cursor: pointer;
 }
 
 #hud.tactical-hud:not(.choosing-team) .tactical-console {
@@ -295,13 +313,6 @@
   color: #e5c995;
 }
 
-#hud.tactical-hud:not(.choosing-team) #hand-actions #btn-reroll > span {
-  position: static;
-  width: auto;
-  height: auto;
-  clip-path: none;
-}
-
 #hud.tactical-hud:not(.choosing-team) #card-hand {
   position: static;
   display: flex;
@@ -318,17 +329,10 @@
 
 #hud.tactical-hud:not(.choosing-team) .card {
   --card-dark: #263729;
-  --card-trim: #70826b;
   border-radius: 2px;
   box-shadow: none;
   transition: border-color 0.16s ease, box-shadow 0.16s ease;
 }
-
-#hud.tactical-hud:not(.choosing-team) .card.card-tank { --card-trim: #89958c; }
-#hud.tactical-hud:not(.choosing-team) .card:is(.card-ifv, .card-lightVehicle) { --card-trim: #818a67; }
-#hud.tactical-hud:not(.choosing-team) .card.card-helicopter { --card-trim: #8e9aa5; }
-#hud.tactical-hud:not(.choosing-team) .card.card-airDefense { --card-trim: #819d88; }
-#hud.tactical-hud:not(.choosing-team) .card.card-effect { --card-trim: #bba27d; }
 
 #hud.tactical-hud:not(.choosing-team) .card::after {
   background: linear-gradient(to top, #10150ff5 4%, #14180fd4 19%, #191c1422 50%, transparent 69%);
@@ -480,13 +484,13 @@
   #hud.tactical-hud:not(.choosing-team) #elixir-wrap > .ui-icon { font-size: 15px; }
   #hud.tactical-hud:not(.choosing-team) #elixir-text { font-size: 11px; }
 
-  #hud.tactical-hud:not(.choosing-team) #hand-actions :is(#btn-reroll, #btn-test-mode) {
+  #hud.tactical-hud:not(.choosing-team) #hand-actions #btn-test-mode {
     width: 34px;
     padding: 0;
     font-size: 15px;
   }
 
-  #hud.tactical-hud:not(.choosing-team) #hand-actions :is(#btn-reroll, #btn-test-mode) > span {
+  #hud.tactical-hud:not(.choosing-team) #hand-actions #btn-test-mode > span {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -499,10 +503,6 @@
 @media (max-width: 375px) {
   #hud.tactical-hud:not(.choosing-team) {
     --hud-tool: 32px;
-  }
-
-  #hud.tactical-hud:not(.choosing-team) #hand-actions .upgrade-cost {
-    display: none;
   }
 }
 

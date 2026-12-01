@@ -102,7 +102,7 @@ export function buildArenaOutline(width: number, depth: number): THREE.LineLoop 
     new THREE.Vector3(x, y, z), new THREE.Vector3(-x, y, z),
   ]);
   const outline = new THREE.LineLoop(
-    geometry, new THREE.LineBasicMaterial({ color: 0xa6a593, transparent: true, opacity: 0.28, depthWrite: false }),
+    geometry, new THREE.LineBasicMaterial({ color: 0xa6a593, transparent: true, opacity: 0.10, depthWrite: false }),
   );
   outline.renderOrder = 101;
   return outline;

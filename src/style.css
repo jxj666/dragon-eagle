@@ -190,14 +190,19 @@ body {
 }
 
 /* 手牌 */
-[data-card-type='stationary'] {
-  --card-edge: 2px dashed;
-  --card-edge-color: #9ebca7;
+.card,
+.guide-card {
+  border: 1px solid #82906f;
 }
 
-[data-card-type='effect'] {
-  --card-edge: 3px double;
-  --card-edge-color: #dfb478;
+:is(.card, .guide-card)[data-card-type='stationary'] {
+  border-width: 2px;
+  border-style: dashed;
+}
+
+:is(.card, .guide-card)[data-card-type='effect'] {
+  border-width: 3px;
+  border-style: double;
 }
 
 #card-hand {
@@ -217,12 +222,10 @@ body {
 
 .card {
   --card-dark: #253931;
-  --card-trim: #9fb383;
   flex: 0 0 var(--card-width);
   height: var(--card-height);
   border-radius: clamp(5px, 1vw, 11px);
   background: var(--card-dark);
-  border: var(--card-edge, 1px solid) var(--card-edge-color, var(--card-trim));
   box-shadow: 0 5px 10px #142323a0;
   padding: 0;
   cursor: pointer;
@@ -266,27 +269,22 @@ body {
 
 .card.card-tank {
   --card-dark: #263941;
-  --card-trim: #9db9be;
 }
 
 .card:is(.card-ifv, .card-lightVehicle) {
   --card-dark: #40382c;
-  --card-trim: #bba475;
 }
 
-.card.card-helicopter {
+.card:is(.card-helicopter, .card-fighter) {
   --card-dark: #2e3a48;
-  --card-trim: #aac5d7;
 }
 
 .card.card-airDefense {
   --card-dark: #24403f;
-  --card-trim: #a1c3b4;
 }
 
 .card.card-effect {
   --card-dark: #524133;
-  --card-trim: #e5aa63;
 }
 
 .card .card-stars {
@@ -347,17 +345,26 @@ body {
   bottom: 5px;
   left: 5px;
   right: 4px;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  overflow-wrap: anywhere;
+  display: grid;
+  gap: 2px;
   color: #fff8e7;
   font-size: clamp(9px, 1vw, 11px);
   font-weight: 750;
   line-height: 1.15;
   text-align: left;
   text-shadow: 0 1px 3px #05080a;
+}
+
+.card-designation {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-weapon-type {
+  color: #ebd8ac;
+  font-size: 0.88em;
+  overflow-wrap: anywhere;
 }
 
 /* 提示 toast */
@@ -469,7 +476,7 @@ body {
   font-size: 16px;
 }
 
-.guide-rules > div + div {
+.guide-rule-panels > div + div {
   margin-top: 14px;
 }
 
@@ -525,7 +532,6 @@ body {
 .guide-card {
   min-width: 0;
   background: #26364e;
-  border: var(--card-edge, 1px solid) var(--card-edge-color, #465976);
   border-radius: 9px;
   padding: 8px 6px;
 }
@@ -936,6 +942,24 @@ body {
   display: none;
 }
 
+.world-unit-name {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 5px);
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(50vw, 220px);
+  padding: 3px 8px;
+  border: 1px solid #9caaab60;
+  border-radius: 4px;
+  background: #162527ef;
+  color: #f5f6ef;
+  font-size: 12px;
+  line-height: 1.3;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
 .world-label .hp-bar {
   height: 3px;
   border-radius: 4px;
@@ -1225,6 +1249,7 @@ body {
   }
 
   #btn-upgrade-base,
+  #btn-reroll,
   #btn-test-mode {
     min-height: 40px;
     padding: 0 8px;
@@ -1233,8 +1258,7 @@ body {
   }
 
   #ctrl-bar button,
-  #view-controls button,
-  #btn-reroll {
+  #view-controls button {
     justify-content: center;
     width: 44px;
     min-height: 44px;
@@ -1244,7 +1268,7 @@ body {
   }
 
   /* Icon-only buttons keep their text in the accessibility tree. */
-  :is(#ctrl-bar button, #view-controls button, #btn-reroll) > span {
+  :is(#ctrl-bar button, #view-controls button) > span {
     position: absolute;
     width: 1px;
     height: 1px;

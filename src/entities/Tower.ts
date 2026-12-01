@@ -20,7 +20,7 @@ export class Tower {
   private occupyProgress = 0;
   constructor(
     id: string,
-    team: Team,
+    team: Team | null,
     readonly pos: THREE.Vector3,
     mesh: SiteModel,
     maxHp: number,

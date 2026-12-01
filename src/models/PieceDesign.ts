@@ -30,21 +30,30 @@ const families = {
   apache: 'helicopter',
   viper: 'helicopter',
   littleBird: 'helicopter',
+  j10: 'fighter',
+  f16: 'fighter',
   type625: 'airDefense',
   hq17: 'airDefense',
   pgz09: 'airDefense',
   mshorad: 'airDefense',
   avenger: 'airDefense',
   m163: 'airDefense',
+  hq16f: 'airDefense',
+  patriot: 'airDefense',
+  hq9: 'airDefense',
+  typhon: 'airDefense',
   artillery: 'artillery',
   tank: 'tank',
   ifv: 'ifv',
 } as const;
 
 export type PieceDesign = keyof typeof families;
+export type StationaryAirDefenseDesign = 'hq16f' | 'patriot' | 'hq9' | 'typhon';
 
 export const INFANTRY_MODEL_SCALE = 0.8;
 export const INFANTRY_DEPLOYMENT_COUNT = 3;
+export const FIGHTER_PATROL_RADIUS = 5;
+export const FIGHTER_ALTITUDE = 16;
 
 export function pieceFamily(design: PieceDesign) {
   return families[design];
@@ -66,20 +75,45 @@ export function isAirDefenseDesign(design: PieceDesign): boolean {
   return pieceFamily(design) === 'airDefense' || isAirDefenseInfantry(design);
 }
 
-export function isStationaryUnit({ model, airDefense }: { model: PieceDesign; airDefense: boolean }): boolean {
-  return airDefense || model === 'm777';
+export function isStationaryAirDefenseDesign(design: PieceDesign): design is StationaryAirDefenseDesign {
+  return design === 'hq16f' || design === 'patriot' || design === 'hq9' || design === 'typhon';
+}
+
+export function isFighterDesign(design: PieceDesign): boolean {
+  return pieceFamily(design) === 'fighter';
+}
+
+export function targetsOnlyAir({ model, airDefense }: { model: PieceDesign; airDefense: boolean }): boolean {
+  return airDefense || isAirDefenseInfantry(model) || isFighterDesign(model) || isStationaryAirDefenseDesign(model);
+}
+
+export function canTargetAltitude(
+  attacker: { model: PieceDesign; airDefense: boolean; maxTargetAltitude: number },
+  altitude: number,
+  target?: PieceDesign,
+): boolean {
+  const targetFamily = target && pieceFamily(target);
+  if (targetFamily && isAirDefenseInfantry(attacker.model) && targetFamily !== 'helicopter') return false;
+  return altitude <= attacker.maxTargetAltitude &&
+    (!targetsOnlyAir(attacker) || altitude > 0) &&
+    !(targetFamily === 'fighter' && pieceFamily(attacker.model) === 'helicopter');
+}
+
+export function isStationaryUnit({ model }: { model: PieceDesign }): boolean {
+  return model === 'm777' || isFighterDesign(model) || isStationaryAirDefenseDesign(model);
 }
 
 export function unitDeploymentCount(design: PieceDesign): number {
   return design === 'rifleman' || design === 'infantry' ? INFANTRY_DEPLOYMENT_COUNT : 1;
 }
 
-export type WeaponKind = 'rifle' | 'machineGun' | 'autocannon' | 'cannon' | 'artillery' | 'rocket';
+export type WeaponKind = 'rifle' | 'machineGun' | 'autocannon' | 'cannon' | 'artillery' | 'rocket' | 'airMissile';
 
 export function pieceWeapon(design: PieceDesign): WeaponKind {
   const family = pieceFamily(design);
+  if (family === 'fighter') return 'airMissile';
   if (family === 'helicopter' || isAntiTankInfantry(design) || isAirDefenseInfantry(design)
-      || design === 'hq17' || design === 'avenger') return 'rocket';
+      || design === 'hq17' || design === 'avenger' || isStationaryAirDefenseDesign(design)) return 'rocket';
   if (family === 'tank') return 'cannon';
   if (family === 'artillery') return 'artillery';
   if (family === 'infantry') return 'rifle';
@@ -94,6 +128,10 @@ export function resolvePieceDesign(name: string): PieceDesign {
   if (/qbu203(?!\d)/.test(key)) return 'qbu203';
   if (/mk22(?!\d)/.test(key)) return 'mk22';
   if (/(?:qw|前卫)12(?!\d)/.test(key)) return 'qw12';
+  if (/^(?:hq|红旗)16f(?![a-z0-9])/.test(key)) return 'hq16f';
+  if (/^(?:hq|红旗)9(?!\d)/.test(key)) return 'hq9';
+  if (/^mim104(?!\d)|爱国者|patriot/.test(key)) return 'patriot';
+  if (/台风|typhon/.test(key)) return 'typhon';
   if (/^(?:plb|type)?625e?(?!\d)/.test(key)) return 'type625';
   if (/^(?:hq|红旗)17(?!\d)/.test(key)) return 'hq17';
   if (/^(?:pgz|gz)0?9(?!\d)/.test(key)) return 'pgz09';
@@ -103,6 +141,8 @@ export function resolvePieceDesign(name: string): PieceDesign {
   if (/猛士(?:三代|3代)|mengshi3/.test(key)) return 'mengshi3';
   if (/悍马|humvee|hmmwv/.test(key)) return 'humvee';
   if (/^m163(?!\d)/.test(key)) return 'm163';
+  if (/^(?:j|歼)10(?!\d)/.test(key)) return 'j10';
+  if (/^f16(?!\d)/.test(key)) return 'f16';
   if (/^(?:z|wz|直|武直)9w(?!\d)/.test(key)) return 'z9w';
   if (/^(?:z|wz|直|武直)10(?!\d)/.test(key)) return 'z10';
   if (/^(?:z|wz|直|武直)19(?!\d)/.test(key)) return 'z19';

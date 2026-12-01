@@ -20,7 +20,9 @@ const MOUSE_DRAG_SLOP = 4;
 const TOUCH_TAP_SLOP = 8;
 const TOUCH_TAP_DURATION = 500;
 const FIELD_OF_VIEW = 50;
-const TOUCH_ELEVATION = THREE.MathUtils.degToRad(60);
+export const TOUCH_VIEW_ANGLES = [45, 60, 75, 90] as const;
+export type TouchViewAngle = (typeof TOUCH_VIEW_ANGLES)[number];
+export const DEFAULT_TOUCH_VIEW_ANGLE: TouchViewAngle = 60;
 
 function hasModifier(event: PointerEvent): boolean {
   return event.shiftKey || event.ctrlKey || event.altKey || event.metaKey;
@@ -33,6 +35,7 @@ export class OrbitCamera {
   private azimuth = Math.PI; // 水平角：棋盘调转，己方（z 负）靠近操作端（屏幕下方）
   private teamAzimuth = Math.PI;
   private elevation = 1.05; // 俯仰角
+  private touchViewAngle = DEFAULT_TOUCH_VIEW_ANGLE;
   private readonly minDistance = 12;
   private maxDistance = 60;
   private readonly minElevation = 0.35;
@@ -46,9 +49,19 @@ export class OrbitCamera {
   private touchPair: [PointerPosition, PointerPosition] | null = null;
   private multiTouchGesture = false;
 
-  constructor(canvas: HTMLCanvasElement, onGroundPress: (x: number, y: number) => void) {
+  constructor(
+    canvas: HTMLCanvasElement,
+    onGroundPress: (x: number, y: number, touch: boolean) => void,
+    onTouchViewChange: (touch: boolean) => void,
+  ) {
     this.camera = new THREE.PerspectiveCamera(FIELD_OF_VIEW, 1, 0.1, 200);
     this.coarsePointer = canvas.ownerDocument.defaultView!.matchMedia('(pointer: coarse)');
+    const refreshView = () => {
+      this.update();
+      this.camera.updateMatrixWorld();
+      onTouchViewChange(this.touchView);
+    };
+    this.coarsePointer.addEventListener('change', refreshView);
 
     // 按在界面按钮上的第二根手指也会取消地图轻点。
     canvas.ownerDocument.addEventListener('pointerdown', (e) => {
@@ -63,10 +76,7 @@ export class OrbitCamera {
       const point = { x: e.clientX, y: e.clientY };
       const wasTouchView = this.touchView;
       this.lastPointerWasTouch = e.pointerType === 'touch';
-      if (wasTouchView !== this.touchView) {
-        this.update();
-        this.camera.updateMatrixWorld();
-      }
+      if (wasTouchView !== this.touchView) refreshView();
       if (e.pointerType === 'touch') {
         this.touchTap = this.touches.size === 0 && e.isPrimary
           ? { ...point, id: e.pointerId, startedAt: e.timeStamp }
@@ -108,7 +118,7 @@ export class OrbitCamera {
         this.mouse = null;
         if (e.type === 'pointerup' && e.button === 0 && mouse.canDeploy && !hasModifier(e)
           && Math.hypot(e.clientX - mouse.x, e.clientY - mouse.y) <= MOUSE_DRAG_SLOP) {
-          onGroundPress(mouse.x, mouse.y);
+          onGroundPress(mouse.x, mouse.y, false);
         }
         return;
       }
@@ -123,7 +133,7 @@ export class OrbitCamera {
       if (e.type === 'pointerup' && tap?.id === e.pointerId
         && e.timeStamp - tap.startedAt <= TOUCH_TAP_DURATION
         && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) <= TOUCH_TAP_SLOP) {
-        onGroundPress(tap.x, tap.y);
+        onGroundPress(tap.x, tap.y, true);
       }
     };
     canvas.addEventListener('pointerup', endPointer);
@@ -137,7 +147,7 @@ export class OrbitCamera {
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   }
 
-  private get touchView(): boolean {
+  get touchView(): boolean {
     return this.coarsePointer.matches || this.lastPointerWasTouch;
   }
 
@@ -206,6 +216,12 @@ export class OrbitCamera {
     this.camera.updateMatrixWorld();
   }
 
+  setTouchViewAngle(angle: TouchViewAngle): void {
+    this.touchViewAngle = angle;
+    this.update();
+    this.camera.updateMatrixWorld();
+  }
+
   resize(aspect: number): void {
     this.camera.aspect = aspect;
     // 竖屏拉宽纵向视角，让棋盘宽度仍落在画布内。
@@ -217,13 +233,18 @@ export class OrbitCamera {
   update(): void {
     this.updatePinch();
     const azimuth = this.viewAzimuth;
-    const elevation = this.touchView ? TOUCH_ELEVATION : this.elevation;
-    const pos = new THREE.Vector3(
-      this.target.x + this.distance * Math.sin(azimuth) * Math.cos(elevation),
-      this.target.y + this.distance * Math.sin(elevation),
-      this.target.z + this.distance * Math.cos(azimuth) * Math.cos(elevation),
+    const elevation = this.touchView ? THREE.MathUtils.degToRad(this.touchViewAngle) : this.elevation;
+    const sinAzimuth = Math.sin(azimuth);
+    const cosAzimuth = Math.cos(azimuth);
+    const sinElevation = Math.sin(elevation);
+    const cosElevation = elevation === Math.PI / 2 ? 0 : Math.cos(elevation);
+    this.camera.position.set(
+      this.target.x + this.distance * sinAzimuth * cosElevation,
+      this.target.y + this.distance * sinElevation,
+      this.target.z + this.distance * cosAzimuth * cosElevation,
     );
-    this.camera.position.copy(pos);
+    // 正俯视时仍按棋盘朝向确定屏幕上方。
+    this.camera.up.set(-sinAzimuth * sinElevation, cosElevation, -cosAzimuth * sinElevation);
     this.camera.lookAt(this.target);
   }
 

@@ -1,8 +1,11 @@
 import * as THREE from 'three';
 import { ArenaMap, BATTLE, Team, UnitStats } from '../config';
 import { clampToArena, Footprint, GroundPoint, groundDistanceSquared, moveOnArena } from '../core/Arena';
-import { isSniperInfantry, isStationaryUnit } from '../models/PieceDesign';
-import { AIR_DEFENSE_TURRET_NAME, ARTILLERY_BARREL_NAME, ARTILLERY_COMBAT_ANGLE, ARTILLERY_TRAVEL_ANGLE } from '../models/UnitModels';
+import { canTargetAltitude, FIGHTER_PATROL_RADIUS, isFighterDesign, isSniperInfantry, isStationaryUnit, pieceFamily, type PieceDesign } from '../models/PieceDesign';
+import {
+  AIR_DEFENSE_COMBAT_ANGLE, AIR_DEFENSE_INFANTRY_COMBAT_ANGLE, AIR_DEFENSE_TURRET_NAME, ARTILLERY_BARREL_NAME,
+  ARTILLERY_COMBAT_ANGLE, DEPLOYMENT_WEAPON_NAME, INFANTRY_WEAPON_COMBAT_ANGLE,
+} from '../models/UnitModels';
 
 type Target = Footprint & {
   id: string;
@@ -14,6 +17,7 @@ export type AttackTarget = Target & {
   pos: THREE.Vector3;
   team: Team;
   armor: number;
+  model?: PieceDesign;
   pieceType?: string;
   ignoresHitReaction?: boolean;
   takeDamage: (damage: number) => void;
@@ -28,6 +32,7 @@ export class Unit implements Footprint {
   hp: number;
   readonly flying: boolean;
   readonly stationary: boolean;
+  readonly patrolCenter: Readonly<GroundPoint> | null;
   readonly pos: THREE.Vector3;
   target: UnitTarget | null = null;
   townEngagementId: string | null = null;
@@ -35,10 +40,12 @@ export class Unit implements Footprint {
 
   private spawnProtection = BATTLE.spawnProtection;
   private deploymentGoal: GroundPoint | null;
-  private readonly artilleryBarrel?: THREE.Object3D;
+  private patrolAngle = 0;
+  private readonly deploymentWeapon?: THREE.Object3D;
+  private readonly travelAngle: number;
+  private readonly combatAngle: number;
   private readonly airDefenseTurret?: THREE.Object3D;
   private combatProgress = 0;
-  private wasCombatReady = false;
 
   constructor(
     readonly id: string,
@@ -54,9 +61,20 @@ export class Unit implements Footprint {
     this.flying = stats.flightAltitude > 0;
     this.stationary = isStationaryUnit(stats);
     this.pos = new THREE.Vector3(entry.x, stats.flightAltitude, entry.z);
-    this.deploymentGoal = groundDistanceSquared(entry, destination) === 0 ? null : destination;
-    this.artilleryBarrel = mesh.getObjectByName(ARTILLERY_BARREL_NAME);
+    this.patrolCenter = isFighterDesign(stats.model) ? destination : null;
+    if (this.patrolCenter) {
+      this.patrolAngle = Math.atan2(entry.z - destination.z, entry.x - destination.x);
+      this.deploymentGoal = this.patrolPosition(destination);
+    } else {
+      this.deploymentGoal = groundDistanceSquared(entry, destination) === 0 ? null : destination;
+    }
+    const artilleryBarrel = mesh.getObjectByName(ARTILLERY_BARREL_NAME);
+    this.deploymentWeapon = artilleryBarrel ?? mesh.getObjectByName(DEPLOYMENT_WEAPON_NAME);
+    this.travelAngle = this.deploymentWeapon?.rotation.x ?? 0;
     this.airDefenseTurret = stats.airDefense ? mesh.getObjectByName(AIR_DEFENSE_TURRET_NAME) : undefined;
+    this.combatAngle = artilleryBarrel ? ARTILLERY_COMBAT_ANGLE : this.airDefenseTurret ? AIR_DEFENSE_COMBAT_ANGLE
+      : stats.airDefense && pieceFamily(stats.model) === 'infantry' ? AIR_DEFENSE_INFANTRY_COMBAT_ANGLE : INFANTRY_WEAPON_COMBAT_ANGLE;
+    if (this.deploymentWeapon && stats.deploymentTime === 0) this.deploymentWeapon.rotation.x = this.combatAngle;
   }
 
   alive(): boolean {
@@ -64,7 +82,11 @@ export class Unit implements Footprint {
   }
 
   get isDeploying(): boolean {
-    return this.deploymentGoal !== null || (this.stationary && this.combatProgress < this.stats.deploymentTime);
+    return this.deploymentGoal !== null || (this.stationary && !this.patrolCenter && this.combatProgress < this.stats.deploymentTime);
+  }
+
+  get orderedDestination(): Readonly<GroundPoint> | null {
+    return this.deploymentGoal;
   }
 
   advanceSpawnProtection(dt: number): void {
@@ -85,19 +107,22 @@ export class Unit implements Footprint {
   ): Engagement | undefined {
     this.attackTimer = Math.max(0, this.attackTimer - dt);
 
-    if (this.deploymentGoal) {
-      this.move(this.deploymentGoal, dt, obstacles);
-      if (groundDistanceSquared(this.pos, this.deploymentGoal) < 1e-8) this.deploymentGoal = null;
-      return;
+    if (this.patrolCenter && !this.deploymentGoal) {
+      this.patrolAngle = (this.patrolAngle + this.moveSpeed * dt / FIGHTER_PATROL_RADIUS) % (Math.PI * 2);
+      const { x, z } = this.patrolPosition(this.patrolCenter);
+      this.pos.x = x;
+      this.pos.z = z;
+      this.mesh.rotation.set(0, -this.patrolAngle, -0.22);
+      return this.attack(findAttackTarget(this));
     }
 
     const duration = this.stats.deploymentTime;
-    if (this.stationary && this.combatProgress < duration) {
+    if (this.stationary && !this.deploymentGoal && this.combatProgress < duration) {
       this.advanceCombatSetup(dt, duration);
       if (this.combatProgress < duration) return;
     }
 
-    const aim = findAttackTarget(this);
+    const aim = !this.deploymentGoal || (this.stats.airDefense && !this.stationary) ? findAttackTarget(this) : null;
     if (!this.stationary && duration > 0) {
       if (this.updateCombatPosture(aim, dt, duration)) {
         if (aim) this.face(aim.pos);
@@ -109,21 +134,26 @@ export class Unit implements Footprint {
       return this.attack(aim);
     }
 
+    if (this.deploymentGoal) {
+      this.move(this.deploymentGoal, dt, obstacles);
+      if (groundDistanceSquared(this.pos, this.deploymentGoal) < 1e-8) this.deploymentGoal = null;
+      return;
+    }
+
     if (!this.stationary && this.moveToTarget(dt, obstacles) && aim) this.face(aim.pos);
   }
 
   /** 正在架设、射击或收起时暂停行进，直到转换完成。 */
   private updateCombatPosture(enemy: AttackTarget | null, dt: number, duration: number): boolean {
-    if (enemy && (this.wasCombatReady || this.inAttackRange(enemy))) {
+    if (enemy && this.inAttackRange(enemy)) {
       this.advanceCombatSetup(dt, duration);
-      if (this.combatProgress === duration) this.wasCombatReady = true;
       return true;
     }
     if (this.combatProgress === 0) return false;
 
     const next = this.combatProgress - dt;
     this.setCombatProgress(next <= 1e-9 ? 0 : next, duration);
-    if (this.combatProgress === 0) this.wasCombatReady = false;
+    if (this.combatProgress === 0 && this.airDefenseTurret) this.airDefenseTurret.rotation.y = 0;
     return true;
   }
 
@@ -134,8 +164,8 @@ export class Unit implements Footprint {
 
   private setCombatProgress(progress: number, duration: number): void {
     this.combatProgress = progress;
-    if (this.artilleryBarrel) {
-      this.artilleryBarrel.rotation.x = THREE.MathUtils.lerp(ARTILLERY_TRAVEL_ANGLE, ARTILLERY_COMBAT_ANGLE, progress / duration);
+    if (this.deploymentWeapon) {
+      this.deploymentWeapon.rotation.x = THREE.MathUtils.lerp(this.travelAngle, this.combatAngle, progress / duration);
     }
   }
 
@@ -166,11 +196,11 @@ export class Unit implements Footprint {
   }
 
   inAttackRange(target: AttackTarget): boolean {
-    return this.canReachAltitude(target.pos.y) && groundDistanceSquared(this.pos, target.pos) <= this.attackReach(target) ** 2;
+    return this.canReachAltitude(target.pos.y, target.model) && groundDistanceSquared(this.pos, target.pos) <= this.attackReach(target) ** 2;
   }
 
-  canReachAltitude(altitude: number): boolean {
-    return altitude <= this.stats.maxTargetAltitude && (!this.stats.airDefense || altitude > 0);
+  canReachAltitude(altitude: number, target?: PieceDesign): boolean {
+    return canTargetAltitude(this.stats, altitude, target);
   }
 
   ignoresAirAttack(altitude: number): boolean {
@@ -194,11 +224,22 @@ export class Unit implements Footprint {
     else this.mesh.rotation.y = direction;
   }
 
+  private patrolPosition(center: GroundPoint): GroundPoint {
+    return {
+      x: center.x + Math.cos(this.patrolAngle) * FIGHTER_PATROL_RADIUS,
+      z: center.z + Math.sin(this.patrolAngle) * FIGHTER_PATROL_RADIUS,
+    };
+  }
+
+  private get moveSpeed(): number {
+    return Math.max(0.2, this.stats.speed ?? 2.2);
+  }
+
   private move(goal: GroundPoint, dt: number, obstacles: readonly Footprint[]): void {
     const { x, z } = this.pos;
     // 对向接敌时选择同一侧绕障，并绕过暂时盖住接敌落点的建筑。
     moveOnArena(
-      this, goal, Math.max(0.2, this.stats.speed ?? 2.2) * dt, obstacles, this.arena,
+      this, goal, this.moveSpeed * dt, obstacles, this.arena,
       !this.isDeploying && this.target && this.target.kind !== 'town'
         ? { waitAtBlockedGoal: false, detourSide: this.team === 'ally' ? 1 : -1 }
         : undefined,

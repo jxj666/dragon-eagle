@@ -68,7 +68,7 @@ export class EditorPage {
       <div class="editor-head">
         <div>
           <h1 class="icon-label">${icon('settings')} <span>棋子参数数据库</span></h1>
-          <div class="hint">点击列头加号可插入兵种。费用最高 ${MAX_UNIT_COST} 点，星级决定解锁等级。防空棋子到点架设 ${AIR_DEFENSE_DEPLOYMENT_TIME.min}–${AIR_DEFENSE_DEPLOYMENT_TIME.max} 秒后驻守，只打空中目标。射高是可攻击的目标高度上限。修改自动保存。</div>
+          <div class="hint">点击列头加号可插入兵种。费用最高 ${MAX_UNIT_COST} 点，星级决定解锁等级。防空架设时间为 ${AIR_DEFENSE_DEPLOYMENT_TIME.min}–${AIR_DEFENSE_DEPLOYMENT_TIME.max} 秒。射高是可攻击的目标高度上限。修改自动保存。</div>
         </div>
         <div class="editor-actions">
           <button class="editor-export icon-label" id="editor-export" type="button">${icon('download')} <span>导出 JSON</span></button>

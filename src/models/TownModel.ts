@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Team } from '../config';
 import { SITE_PLOTS, SiteModel } from './SiteModel';
+import { createTownLandmark, type TownLandmark } from './TownLandmarks';
 
 const floorCounts = [1, 2, 3] as const;
 type FloorCount = (typeof floorCounts)[number];
@@ -153,19 +154,27 @@ function houseGeometry(team: Team, floors: FloorCount): THREE.BufferGeometry {
 }
 
 export class TownModel extends SiteModel {
-  constructor(team: Team) {
+  constructor(team: Team, landmark?: TownLandmark) {
     const flagPlot = Math.floor(Math.random() * SITE_PLOTS.length);
     super(team, false, flagPlot);
+    this.setCloth(team, true);
     const facing = team === 'ally' ? -1 : 1;
+    // 旗杆同列的相邻格离旗杆最近，并避开横向飘动的旗面。
+    const landmarkPlot = (flagPlot + 2) % SITE_PLOTS.length;
     for (const [index, [x, z]] of SITE_PLOTS.entries()) {
       if (index === flagPlot) continue;
-      const floors = floorCounts[Math.floor(Math.random() * floorCounts.length)];
-      const home = new THREE.Mesh(houseGeometry(team, floors), houseMaterial);
-      home.position.set(x * facing, 0, z * facing);
-      home.rotation.y = team === 'ally' ? Math.PI : 0;
-      home.castShadow = true;
-      home.receiveShadow = true;
-      this.add(home);
+      const building = index === landmarkPlot && landmark ? createTownLandmark(landmark) : createHouse(team);
+      building.position.set(x * facing, 0, z * facing);
+      building.rotation.y = team === 'ally' ? Math.PI : 0;
+      this.add(building);
     }
   }
+}
+
+function createHouse(team: Team): THREE.Mesh {
+  const floors = floorCounts[Math.floor(Math.random() * floorCounts.length)];
+  const mesh = new THREE.Mesh(houseGeometry(team, floors), houseMaterial);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
 }

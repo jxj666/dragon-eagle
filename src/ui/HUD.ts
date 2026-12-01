@@ -6,18 +6,20 @@ import { ARENA_MAPS, ArenaMap, BASE_PROGRESSION, DEFAULT_AI_DIFFICULTY, ELIXIR, 
 import type { AIDifficulty } from '../config';
 import { EventBus } from '../core/EventBus';
 import { drawHand } from '../core/Deck';
+import { DEFAULT_TOUCH_VIEW_ANGLE, TOUCH_VIEW_ANGLES } from '../core/OrbitCamera';
 import { CARD_TYPE_LABELS, getCardType, isEffectCard, MISSILE_BLAST_DIAMETER } from '../data/EffectCards';
 import type { CardDef } from '../data/EffectCards';
 import { Tower } from '../entities/Tower';
 import { Unit } from '../entities/Unit';
 import { EditorPage } from './EditorPage';
 import { CardArtwork } from './CardArtwork';
+import { getCardDisplayName, getCardIdentity } from './CardIdentity';
 import { mountFullscreenButton } from './Fullscreen';
 import { mountGameGuide } from './GameGuide';
 import { icon } from './Icons';
 import { Minimap } from './Minimap';
 import type { MinimapState } from './Minimap';
-import { pieceFamily, unitDeploymentCount } from '../models/PieceDesign';
+import { FIGHTER_PATROL_RADIUS, isFighterDesign, pieceFamily, unitDeploymentCount } from '../models/PieceDesign';
 import type { ElixirState } from '../systems/EconomySystem';
 import type { GameAudio } from '../audio/GameAudio';
 import './TacticalHUD.css';
@@ -38,10 +40,11 @@ interface WorldLabel {
   screenX: number;
   screenY: number;
   displayedHp: number;
+  inspection?: { unit: Unit; centerHeight: number; radius: number };
 }
 
 function healthBarWidth(hp: number, isMainBase: boolean): string {
-  return `${isMainBase ? Math.sqrt(hp) : hp}px`;
+  return `${isMainBase ? hp / 10 : hp}px`;
 }
 
 const difficultyOptions: Record<AIDifficulty, string> = {
@@ -71,12 +74,17 @@ export class HUD {
   private introEl: HTMLElement;
   private labels = new Map<string, WorldLabel>();
   private readonly labelPosition = new THREE.Vector3();
+  private readonly pickRay = new THREE.Raycaster();
+  private readonly pickPosition = new THREE.Vector2();
+  private readonly unitName = document.createElement('span');
+  private namedUnit: Unit | null = null;
   private rerollBtn!: HTMLButtonElement;
   private readonly testBtn: HTMLButtonElement;
   private readonly upgradeBtn: HTMLButtonElement;
   private readonly upgradeLevel: HTMLElement;
   private readonly upgradeCost: HTMLElement;
   private readonly minimap: Minimap;
+  private readonly viewAngle: HTMLSelectElement;
 
   constructor(
     root: HTMLElement,
@@ -91,6 +99,7 @@ export class HUD {
     this.camera = camera;
     this.onDeploy = onDeploy;
     this.root.classList.add('tactical-hud', 'choosing-team');
+    this.unitName.className = 'world-unit-name';
 
     // 顶部栏
     const top = document.createElement('div');
@@ -136,7 +145,8 @@ export class HUD {
     rerollBtn.type = 'button';
     rerollBtn.className = 'icon-label';
     rerollBtn.title = `刷新手牌（消耗 ${HAND_REROLL_COST} 行动点）`;
-    rerollBtn.innerHTML = `${icon('refresh')} <span>刷新手牌 · ${HAND_REROLL_COST} 行动点</span>`;
+    rerollBtn.setAttribute('aria-label', rerollBtn.title);
+    rerollBtn.innerHTML = `${icon('refresh')} <span>刷新${HAND_REROLL_COST}</span>`;
     this.testBtn = document.createElement('button');
     this.testBtn.id = 'btn-test-mode';
     this.testBtn.type = 'button';
@@ -190,6 +200,19 @@ export class HUD {
       <button class="icon-label" id="btn-view-main-base" type="button" title="聚焦己方主基地">${icon('flag')} <span>主基地居中</span></button>
     `;
     mapPanel.appendChild(viewControls);
+    this.viewAngle = document.createElement('select');
+    this.viewAngle.id = 'view-angle';
+    this.viewAngle.className = 'hidden';
+    this.viewAngle.setAttribute('aria-label', '俯视角度');
+    for (const angle of TOUCH_VIEW_ANGLES) {
+      this.viewAngle.add(new Option(`视角 ${angle}°`, String(angle)));
+    }
+    this.viewAngle.value = String(DEFAULT_TOUCH_VIEW_ANGLE);
+    this.viewAngle.addEventListener('change', () => {
+      const angle = TOUCH_VIEW_ANGLES.find((value) => String(value) === this.viewAngle.value);
+      if (angle !== undefined) this.events.emit('view-angle', angle);
+    });
+    mapPanel.appendChild(this.viewAngle);
     this.root.appendChild(mapPanel);
     viewControls.querySelector('#btn-view-center')!.addEventListener('click', () => this.events.emit('view-center', undefined));
     viewControls.querySelector('#btn-view-main-base')!.addEventListener('click', () => this.events.emit('view-main-base', undefined));
@@ -296,6 +319,17 @@ export class HUD {
             </label>
           `).join('')}
         </fieldset>
+        <fieldset class="map-options start-level-options">
+          <legend>起步星级</legend>
+          ${Array.from({ length: BASE_PROGRESSION.maxLevel }, (_, index) => {
+            const level = index + 1;
+            return `
+              <label class="map-option">
+                <input type="radio" name="start-level" value="${level}" ${level === BASE_PROGRESSION.startLevel ? 'checked' : ''}>
+                <span>${level}星</span>
+              </label>`;
+          }).join('')}
+        </fieldset>
         <fieldset class="intro-factions">
           <legend>选择阵营开战</legend>
           <div class="team-options">
@@ -315,6 +349,9 @@ export class HUD {
       intro.querySelector(`input[name="opponent-difficulty"][value="${id}"]`)!.addEventListener('change', () => {
         this.events.emit<AIDifficulty>('difficulty-selected', id);
       });
+    }
+    for (const option of intro.querySelectorAll<HTMLInputElement>('input[name="start-level"]')) {
+      option.addEventListener('change', () => this.events.emit('start-level-selected', Number(option.value)));
     }
     intro.querySelector('[data-team="ally"]')!.addEventListener('click', () => this.events.emit<Team>('game-start', 'ally'));
     intro.querySelector('[data-team="enemy"]')!.addEventListener('click', () => this.events.emit<Team>('game-start', 'enemy'));
@@ -371,10 +408,12 @@ export class HUD {
     card.type = 'button';
     card.className = `card card-${family}`;
     card.dataset.cardType = type;
-    const detail = effect ? ` · 直径 ${MISSILE_BLAST_DIAMETER} · 地面友伤`
+    const detail = effect ? ` · 速度 ${def.speed}/s · 圆锥精度 ${def.maxDeviation} · 爆炸直径 ${MISSILE_BLAST_DIAMETER} · 地面友伤`
+      : family === 'fighter' ? ` · 盘旋半径 ${FIGHTER_PATROL_RADIUS} · 仅对空`
       : def.deploymentTime > 0 ? ` · 部署 ${def.deploymentTime} 秒` : '';
     const quantity = infantry ? ` · 部署 ${count} 名步兵` : '';
-    card.title = `${def.name} · ${CARD_TYPE_LABELS[type]} · ${def.stars} 星 · ${def.cost} 行动点${quantity}${detail}`;
+    const [designation, weaponType] = getCardIdentity(def);
+    card.title = `${designation} · ${weaponType} · ${CARD_TYPE_LABELS[type]} · ${def.stars} 星 · ${def.cost} 行动点${quantity}${detail}`;
     card.setAttribute('aria-label', card.title);
     const cost = document.createElement('span');
     cost.className = 'card-cost';
@@ -387,7 +426,13 @@ export class HUD {
     const name = document.createElement('span');
     name.className = 'card-name';
     name.setAttribute('aria-hidden', 'true');
-    name.textContent = infantry ? `${def.name} ×${count}` : def.name;
+    const model = document.createElement('span');
+    model.className = 'card-designation';
+    model.textContent = count > 1 ? `${designation} ×${count}` : designation;
+    const role = document.createElement('span');
+    role.className = 'card-weapon-type';
+    role.textContent = weaponType;
+    name.append(model, role);
     card.append(this.artwork.create(effect ? def.id : def.model, this.playerTeam), stars, cost, name);
     const entry = { def, el: card };
     card.addEventListener('click', () => this.selectCard(entry));
@@ -418,7 +463,7 @@ export class HUD {
   }
 
   private updateElixir({ points, cap, baseLevel, unlimited }: ElixirState): void {
-    const upgraded = baseLevel > this.baseLevel;
+    const upgraded = baseLevel > this.baseLevel && !this.root.classList.contains('choosing-team');
     this.baseLevel = baseLevel;
     this.currentElixir = unlimited ? Infinity : points;
     if (this.selected && this.selected.def.cost > this.currentElixir) this.selected = null;
@@ -429,15 +474,15 @@ export class HUD {
     this.rerollBtn.classList.toggle('disabled', this.currentElixir < HAND_REROLL_COST);
     const { maxLevel, upgradeCost } = BASE_PROGRESSION;
     this.upgradeBtn.disabled = baseLevel >= maxLevel || this.currentElixir < upgradeCost;
-    this.upgradeLevel.textContent = `${baseLevel} 级`;
-    this.upgradeCost.textContent = baseLevel >= maxLevel ? '满级' : `升本 ${upgradeCost} 点`;
+    this.upgradeLevel.textContent = `${baseLevel}级`;
+    this.upgradeCost.textContent = baseLevel >= maxLevel ? '满级' : `升本${upgradeCost}`;
     this.upgradeBtn.title = baseLevel >= maxLevel
       ? `主基地 ${baseLevel} 级，已满级`
       : `主基地 ${baseLevel} 级，花费 ${upgradeCost} 行动点升至 ${baseLevel + 1} 级`;
     this.upgradeBtn.setAttribute('aria-label', this.upgradeBtn.title);
     if (upgraded) {
       this.reloadCards();
-      this.showToast(`主基地升至 ${baseLevel} 级，手牌已刷新`);
+      this.showToast(`升至${baseLevel}级，已换牌`);
     } else {
       this.refreshCardStates();
     }
@@ -446,8 +491,13 @@ export class HUD {
   // ---------- 血条系统 ----------
   /** 注册单位血条 */
   registerUnitLabel(unit: Unit): void {
-    const modelTop = new THREE.Box3().setFromObject(unit.mesh).max.y;
-    const y = modelTop - unit.mesh.position.y + 0.20;
+    const bounds = new THREE.Box3().setFromObject(unit.mesh);
+    const y = bounds.max.y - unit.mesh.position.y + 0.20;
+    const inspection = {
+      unit,
+      centerHeight: (bounds.min.y + bounds.max.y) / 2 - unit.mesh.position.y,
+      radius: Math.max(bounds.max.x - bounds.min.x, bounds.max.y - bounds.min.y, bounds.max.z - bounds.min.z) / 2,
+    };
     this.addLabel(
       unit.id,
       (out) => out.set(unit.mesh.position.x, unit.mesh.position.y + y, unit.mesh.position.z),
@@ -455,7 +505,51 @@ export class HUD {
       unit.stats.hp,
       unit.team,
       () => unit.mesh.visible,
+      false,
+      inspection,
     );
+  }
+
+  pickUnitAt(clientX: number, clientY: number, touch = false): Unit | null {
+    const rect = this.root.getBoundingClientRect();
+    const x = (clientX - rect.left) / rect.width;
+    const y = (clientY - rect.top) / rect.height;
+    if (!rect.width || !rect.height || x < 0 || x > 1 || y < 0 || y > 1) return null;
+    this.camera.updateMatrixWorld();
+    this.pickRay.setFromCamera(this.pickPosition.set(x * 2 - 1, 1 - y * 2), this.camera);
+    const { ray } = this.pickRay;
+    const pixelRadius = (touch ? 15 : 5) * 2 / (rect.height * this.camera.projectionMatrix.elements[5]);
+    const center = this.labelPosition;
+    let best: Unit | null = null;
+    let bestAngle = Infinity;
+    for (const { inspection } of this.labels.values()) {
+      if (!inspection) continue;
+      const { unit, centerHeight, radius } = inspection;
+      if (!unit.mesh.visible || !unit.alive()) continue;
+      center.copy(unit.mesh.position).y += centerHeight;
+      const distanceSquared = ray.distanceSqToPoint(center);
+      center.sub(ray.origin);
+      const depth = center.dot(ray.direction);
+      if (depth < this.camera.near || depth > this.camera.far) continue;
+      const angle = distanceSquared / depth ** 2;
+      if (angle <= Math.max(pixelRadius, radius / depth) ** 2 && angle < bestAngle) {
+        best = unit;
+        bestAngle = angle;
+      }
+    }
+    return best;
+  }
+
+  showUnitName(unit: Unit | null): void {
+    if (unit === this.namedUnit) return;
+    this.namedUnit = unit;
+    const label = unit && this.labels.get(unit.id);
+    if (!label) {
+      this.unitName.remove();
+      return;
+    }
+    this.unitName.textContent = getCardDisplayName(unit.stats);
+    label.el.appendChild(this.unitName);
   }
 
   registerMainBaseLabel(base: Tower): void {
@@ -479,6 +573,7 @@ export class HUD {
     team: Team,
     getVisible: () => boolean,
     isMainBase = false,
+    inspection?: WorldLabel['inspection'],
   ): void {
     if (this.labels.has(id)) return;
     const hp = THREE.MathUtils.clamp(getHp(), 0, maxHp);
@@ -496,7 +591,7 @@ export class HUD {
     this.root.appendChild(el);
     this.labels.set(id, {
       el, fill: el.querySelector('.hp-fill')!, isMainBase, getPos, getHp, maxHp, getVisible,
-      screenX: NaN, screenY: NaN, displayedHp: hp,
+      screenX: NaN, screenY: NaN, displayedHp: hp, inspection,
     });
   }
 
@@ -562,8 +657,9 @@ export class HUD {
       this.onSpent(card);
       this.showToast(effect ? '导弹已发射' : '已下达部署指令');
     } else {
-      this.showToast(effect ? '请选择战场内的导弹落点' : def.flightAltitude > 0 ? '请选择战场内的飞行落点'
-        : getCardType(def) === 'stationary' ? '请选择战场内、避开主基地的驻守点' : '请选择战场范围内、避开主基地和城镇的落点');
+      this.showToast(effect ? '请选择战场内的导弹落点' : isFighterDesign(def.model) ? '请选择离边缘更远的盘旋点'
+        : def.flightAltitude > 0 ? '请选择战场内的飞行落点'
+        : getCardType(def) === 'stationary' || def.airDefense ? '请选择战场内、避开主基地的落点' : '请选择战场范围内、避开主基地和城镇的落点');
     }
     return ok;
   }
@@ -579,6 +675,10 @@ export class HUD {
 
   updateMinimap(arena: ArenaMap, state: MinimapState): void {
     if (!this.root.classList.contains('choosing-team')) this.minimap.update(arena, state, this.playerTeam);
+  }
+
+  showTouchView(touch: boolean): void {
+    this.viewAngle.classList.toggle('hidden', !touch);
   }
 
   private updatePauseButton(paused: boolean): void {
@@ -627,6 +727,7 @@ export class HUD {
     this.pauseOverlay.classList.add('hidden');
     this.gameOverOverlay.classList.add('hidden');
     this.updatePauseButton(false);
+    this.showUnitName(null);
     // 清理全部血条标签
     for (const label of this.labels.values()) label.el.remove();
     this.labels.clear();

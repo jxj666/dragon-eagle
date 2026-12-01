@@ -1,11 +1,12 @@
 import * as THREE from 'three';
-import { MISSILE_BLAST_DIAMETER, type MissileVariant } from '../data/EffectCards';
+import { MISSILE_BLAST_DIAMETER, type EffectCardDef, type MissileVariant } from '../data/EffectCards';
 import { buildMissileModel } from '../models/MissileModel';
 
 const styles = {
-  df11: { flightTime: 1.85, lift: 13.5, color: 0xffa052 },
-  tomahawk: { flightTime: 2.12, lift: 2.35, color: 0x9addff },
+  df11: { lift: 13.5, color: 0xffa052 },
+  tomahawk: { lift: 2.35, color: 0x9addff },
 } as const;
+const minFlightTime = 0.12;
 const impactTime = 0.66;
 const trailCount = 10;
 const up = new THREE.Vector3(0, 1, 0);
@@ -38,6 +39,7 @@ function lightSprite(color: number): THREE.Sprite {
 /** A staged game effect. The caller applies the card's effect on the impact transition. */
 export class MissileStrike {
   readonly mesh = new THREE.Group();
+  readonly flightDuration: number;
   private readonly missile: THREE.Group;
   private readonly style: (typeof styles)[MissileVariant];
   private readonly trail: THREE.Sprite[];
@@ -49,10 +51,6 @@ export class MissileStrike {
   private readonly heading = new THREE.Vector3();
   private elapsed = 0;
 
-  get flightDuration(): number {
-    return this.style.flightTime;
-  }
-
   get flightRemaining(): number {
     return Math.max(0, this.flightDuration - this.elapsed);
   }
@@ -61,11 +59,12 @@ export class MissileStrike {
     return this.missile.position;
   }
 
-  constructor(start: THREE.Vector3, end: THREE.Vector3, private readonly variant: MissileVariant) {
+  constructor(start: THREE.Vector3, end: THREE.Vector3, private readonly card: EffectCardDef) {
     this.from = start.clone();
     this.target = end.clone();
-    this.style = styles[variant];
-    this.missile = buildMissileModel(variant);
+    this.flightDuration = Math.max(minFlightTime, Math.hypot(end.x - start.x, end.z - start.z) / card.speed);
+    this.style = styles[card.id];
+    this.missile = buildMissileModel(card.id);
     this.missile.scale.setScalar(0.5);
     this.trail = Array.from({ length: trailCount }, (_, index) => lightSprite(index < 3 ? 0xffe4a7 : this.style.color));
     this.burst = lightSprite(0xffc583);
@@ -85,7 +84,7 @@ export class MissileStrike {
   }
 
   update(dt: number): { impacted: boolean; finished: boolean } {
-    const { flightTime } = this.style;
+    const flightTime = this.flightDuration;
     const wasFlying = this.elapsed < flightTime;
     this.elapsed += dt;
     const flying = this.elapsed < flightTime;
@@ -131,12 +130,11 @@ export class MissileStrike {
   }
 
   private pointAt(progress: number, point: THREE.Vector3): void {
-    const highArc = this.variant === 'df11';
-    const horizontal = highArc ? 1 - (1 - progress) ** 1.65 : progress;
+    const highArc = this.card.id === 'df11';
     const height = highArc
       ? 4 * progress * (1 - progress)
       : THREE.MathUtils.smoothstep(progress, 0, 0.20) * (1 - THREE.MathUtils.smoothstep(progress, 0.76, 1));
-    point.lerpVectors(this.from, this.target, horizontal);
+    point.lerpVectors(this.from, this.target, progress);
     point.y += height * this.style.lift;
   }
 }

@@ -9,6 +9,7 @@ const styles = {
   cannon: { color: 0xff955b, speed: 10, trail: 0.74, radius: 0.090, arc: 0.27, flash: 0.74, impact: 0.85, impactTime: 0.24 },
   artillery: { color: 0xffa96c, speed: 14, trail: 1.0, radius: 0.095, arc: 1.5, flash: 0.8, impact: 0.9, impactTime: 0.27 },
   rocket: { color: 0xffac71, speed: 24, trail: 1.30, radius: 0.075, arc: 0.20, flash: 0.51, impact: 0.68, impactTime: 0.22 },
+  airMissile: { color: 0xffdeac, speed: 34, trail: 2.2, radius: 0.075, arc: 0.38, flash: 0.45, impact: 0.78, impactTime: 0.24 },
 };
 
 const tracerGeometry = new THREE.SphereGeometry(1, 10, 6);
@@ -40,6 +41,7 @@ const glow = glowTexture();
 export class Projectile {
   readonly mesh = new THREE.Group();
   private readonly style: (typeof styles)[WeaponKind];
+  private readonly usesMissileModel: boolean;
   private readonly tracer: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   private readonly tip: THREE.Sprite;
   private readonly burst: THREE.Sprite;
@@ -54,18 +56,19 @@ export class Projectile {
   constructor(
     private readonly from: THREE.Vector3,
     readonly target: AttackTarget,
-    private readonly kind: WeaponKind,
+    kind: WeaponKind,
     private readonly damage: number,
     private readonly showLaunch: boolean,
     targetVisible: boolean,
     private readonly onImpact?: () => void,
   ) {
     this.style = styles[kind];
+    this.usesMissileModel = kind === 'rocket' || kind === 'airMissile';
     this.to = target.getHitPosition();
     this.path.subVectors(this.to, from);
     this.flightTime = Math.max(0.09, this.path.length() / this.style.speed);
-    this.tracer = new THREE.Mesh(kind === 'rocket' ? rocketGeometry : tracerGeometry, new THREE.MeshBasicMaterial({
-      color: kind === 'rocket' ? 0xe8e4d0 : styles[kind].color,
+    this.tracer = new THREE.Mesh(this.usesMissileModel ? rocketGeometry : tracerGeometry, new THREE.MeshBasicMaterial({
+      color: this.usesMissileModel ? 0xe8e4d0 : this.style.color,
       transparent: true,
       depthWrite: false,
       toneMapped: false,
@@ -97,7 +100,7 @@ export class Projectile {
       const length = this.direction.length();
       if (length > 0) this.tracer.quaternion.setFromUnitVectors(up, this.direction.multiplyScalar(1 / length));
       const { radius } = this.style;
-      if (this.kind === 'rocket') {
+      if (this.usesMissileModel) {
         this.tracer.position.copy(this.head);
         this.tracer.scale.set(radius, radius * 3, radius);
         this.tip.position.copy(this.head).lerp(this.tail, 0.35);

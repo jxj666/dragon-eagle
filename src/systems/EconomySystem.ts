@@ -18,10 +18,10 @@ export class EconomySystem {
 
   constructor(private readonly events: EventBus) {}
 
-  reset(cap = this.cap): void {
+  reset(cap = this.cap, startLevel = BASE_PROGRESSION.startLevel): void {
     this.cap = cap;
     this.elixir = ELIXIR.start;
-    this.baseLevel = BASE_PROGRESSION.startLevel;
+    this.baseLevel = startLevel;
     this.unlimited = false;
     this.emitChange();
   }

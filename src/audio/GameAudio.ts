@@ -11,11 +11,11 @@ const minInterval = { ui: 0.038, signal: 0, shot: 0.082, impact: 0.09 };
 
 const shotEffects: Record<WeaponKind, SoundEffect> = {
   rifle: 'rifleShot', machineGun: 'machineGunShot', autocannon: 'autocannonShot', cannon: 'cannonShot',
-  artillery: 'artilleryShot', rocket: 'rocketShot',
+  artillery: 'artilleryShot', rocket: 'rocketShot', airMissile: 'airMissileShot',
 };
 const impactEffects: Record<WeaponKind, SoundEffect> = {
   rifle: 'rifleImpact', machineGun: 'machineGunImpact', autocannon: 'autocannonImpact', cannon: 'cannonImpact',
-  artillery: 'artilleryImpact', rocket: 'rocketImpact',
+  artillery: 'artilleryImpact', rocket: 'rocketImpact', airMissile: 'rocketImpact',
 };
 
 type Channel = keyof typeof minInterval;

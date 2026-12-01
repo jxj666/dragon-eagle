@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TEAM_COLORS, Team } from '../config';
-import { PieceDesign, isAirDefenseInfantry, isAntiTankInfantry, isSniperInfantry, pieceFamily } from './PieceDesign';
+import { PieceDesign, isAirDefenseInfantry, isAntiTankInfantry, isSniperInfantry, isStationaryAirDefenseDesign, pieceFamily, type StationaryAirDefenseDesign } from './PieceDesign';
 import { INFANTRY_HIP_HEIGHT, INFANTRY_LEFT_LEG_NAME, INFANTRY_RIGHT_LEG_NAME, INFANTRY_UPPER_BODY_NAME } from './InfantryMotion';
 
 type Point = [number, number, number];
@@ -10,6 +10,11 @@ export const MUZZLE_NAME = 'muzzle';
 export const ARTILLERY_BARREL_NAME = 'artillery-barrel';
 export const ARTILLERY_TRAVEL_ANGLE = -0.08;
 export const ARTILLERY_COMBAT_ANGLE = -0.54;
+export const DEPLOYMENT_WEAPON_NAME = 'deployment-weapon';
+export const AIR_DEFENSE_COMBAT_ANGLE = -0.48;
+export const INFANTRY_WEAPON_TRAVEL_ANGLE = 0.42;
+export const INFANTRY_WEAPON_COMBAT_ANGLE = 0;
+export const AIR_DEFENSE_INFANTRY_COMBAT_ANGLE = -0.47;
 export const MAIN_ROTOR_NAME = 'main-rotor';
 export const TAIL_ROTOR_NAME = 'tail-rotor';
 export const AIR_DEFENSE_TURRET_NAME = 'air-defense-turret';
@@ -183,10 +188,26 @@ function infantry(accent: number, eagle: boolean, design: PieceDesign): THREE.Gr
   p.sphere(skin, [0.042, 0.038, 0.039], [0, 0.752, 0.14]);
 
   const airDefense = isAirDefenseInfantry(design);
-  const muzzle = airDefense || isAntiTankInfantry(design)
-    ? shoulderLauncher(p, cloth, vest, trim, eagle, airDefense)
-    : infantryRifle(p, cloth, vest, eagle, isSniperInfantry(design));
-  const body = p.build(muzzle);
+  const antiTank = isAntiTankInfantry(design);
+  const sniper = isSniperInfantry(design);
+  let body: THREE.Group;
+  if (airDefense || antiTank || sniper) {
+    const arms = new Parts();
+    const muzzle = sniper
+      ? infantryRifle(arms, cloth, vest, eagle, true)
+      : shoulderLauncher(arms, cloth, vest, trim, eagle, airDefense);
+    const weapon = arms.build(muzzle);
+    const pose = new THREE.Group();
+    pose.name = DEPLOYMENT_WEAPON_NAME;
+    pose.position.y = 0.60;
+    pose.rotation.x = INFANTRY_WEAPON_TRAVEL_ANGLE;
+    weapon.position.y = -pose.position.y;
+    pose.add(weapon);
+    body = p.build();
+    body.add(pose);
+  } else {
+    body = p.build(infantryRifle(p, cloth, vest, eagle, false));
+  }
   const upperBody = new THREE.Group();
   upperBody.name = INFANTRY_UPPER_BODY_NAME;
   upperBody.position.y = INFANTRY_HIP_HEIGHT;
@@ -785,7 +806,7 @@ function lightVehicle(accent: number, humvee: boolean): THREE.Group {
   return p.build([0, gunY, muzzleZ]);
 }
 
-function artilleryTruck(p: Parts, accent: number, x: number, front: number, tow: boolean): void {
+function artilleryTruck(p: Parts, accent: number, x: number, front: number, tow: boolean): number {
   const paint = tow ? 0x9a8c6e : 0x65826a;
   const trim = tow ? 0xc7b690 : 0x9caa81;
   const rear = front - (tow ? 1.06 : 1.57);
@@ -814,6 +835,7 @@ function artilleryTruck(p: Parts, accent: number, x: number, front: number, tow:
       truckWheel(p, x + side * 0.29, z, side, 0.155, trim);
     }
   }
+  return rear;
 }
 
 function truckArtillery(accent: number): THREE.Group {
@@ -837,12 +859,14 @@ function truckArtillery(accent: number): THREE.Group {
 function towedArtillery(accent: number): THREE.Group {
   const body = new Parts();
   const paint = 0xa4926e;
-  // A slight turn at the hitch lets the truck and the two-wheel carriage read separately from above.
-  artilleryTruck(body, accent, 0.38, 0.92, true);
-  body.box(paint, [0.43, 0.13, 0.20], [0.38, 0.431, 0.015]);
-  body.box(steel, [0.41, 0.018, 0.029], [0.38, 0.504, -0.038]);
-  body.box(steel, [0.12, 0.072, 0.10], [0.38, 0.26, -0.15]);
-  body.tube(steel, 0.030, [0, 0.22, -0.54], [0.38, 0.26, -0.15]);
+  // Keep the truck, hitch and carriage aligned, with clearance for the lowered barrel.
+  const truckRear = artilleryTruck(body, accent, 0, 1.14, true);
+  const hitchY = 0.26;
+  const hitchZ = truckRear - 0.01;
+  body.box(paint, [0.43, 0.13, 0.20], [0, 0.431, truckRear + 0.155]);
+  body.box(steel, [0.41, 0.018, 0.029], [0, 0.504, truckRear + 0.102]);
+  body.box(steel, [0.12, 0.072, 0.10], [0, hitchY, hitchZ]);
+  body.tube(steel, 0.030, [0, hitchY, -0.54], [0, hitchY, hitchZ]);
   body.box(steel, [0.60, 0.10, 0.12], [0, 0.17, -0.70]);
   body.box(paint, [0.42, 0.13, 0.31], [0, 0.29, -0.68]);
   for (const side of [-1, 1]) {
@@ -858,6 +882,52 @@ function towedArtillery(accent: number): THREE.Group {
   barrel.tube(paint, 0.055, [0, 0, 0.03], [0, 0, 0.68], 0.029);
   barrel.tube(steel, 0.040, [0, 0, 0.65], [0, 0, 0.73]);
   return mountArtilleryBarrel(body, barrel, [0, 0.43, -0.68], 0.73);
+}
+
+function fighterPanel(shape: THREE.Shape, depth: number): THREE.BufferGeometry {
+  const panel = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false });
+  const indexed = mergeVertices(panel);
+  panel.dispose();
+  return indexed;
+}
+
+function wingPanel(parts: Parts, color: number, height: number, points: [number, number][]): void {
+  const shape = new THREE.Shape(points.map(([x, z]) => new THREE.Vector2(x, -z)));
+  parts.add(color, fighterPanel(shape, 0.045).rotateX(-Math.PI / 2), [0, height, 0]);
+}
+
+function fighter(accent: number, eagle: boolean): THREE.Group {
+  const parts = new Parts();
+  const hull = eagle ? 0x879196 : 0x969c91;
+  const trim = eagle ? 0x646f77 : 0x697b73;
+  const fin = eagle ? 0x76818b : 0x829188;
+  parts.tube(hull, 0.205, [0, 0.29, -0.84], [0, 0.29, 0.58], 0.15);
+  parts.tube(trim, 0.15, [0, 0.29, 0.58], [0, 0.27, 1.19], 0.025);
+  parts.tube(steel, 0.157, [0, 0.29, -0.99], [0, 0.29, -0.82], 0.195);
+  parts.tube(rubber, 0.102, [0, 0.29, -1.01], [0, 0.29, -0.98]);
+  parts.sphere(glass, [0.128, 0.12, eagle ? 0.35 : 0.26], [0, 0.43, 0.27]);
+  parts.sphere(glassHighlight, [0.024, 0.023, 0.15], [-0.045, 0.534, 0.29]);
+  parts.box(trim, [0.23, 0.13, 0.39], [0, 0.13, 0.22]);
+
+  for (const side of [-1, 1]) {
+    wingPanel(parts, hull, 0.24, eagle
+      ? [[side * 0.13, 0.30], [side * 0.91, -0.26], [side * 0.89, -0.57], [side * 0.14, -0.49]]
+      : [[side * 0.12, 0.19], [side * 0.94, -0.55], [side * 0.84, -0.67], [side * 0.12, -0.68]]);
+    if (eagle) {
+      wingPanel(parts, fin, 0.29, [[side * 0.13, -0.61], [side * 0.48, -0.82], [side * 0.45, -1.08], [side * 0.13, -0.98]]);
+    } else {
+      wingPanel(parts, fin, 0.32, [[side * 0.12, 0.65], [side * 0.46, 0.43], [side * 0.38, 0.27], [side * 0.11, 0.37]]);
+    }
+    const wingMarkZ = eagle ? -0.37 : -0.56;
+    parts.box(accent, [0.15, 0.016, 0.10], [side * 0.58, 0.286, wingMarkZ]);
+    parts.tube(0xd7d9ce, 0.038, [side * 0.64, 0.195, -0.68], [side * 0.64, 0.195, -0.27], 0.018);
+  }
+  const tail = new THREE.Shape([
+    new THREE.Vector2(0.38, -0.37), new THREE.Vector2(0.79, -0.75),
+    new THREE.Vector2(0.77, -0.93), new THREE.Vector2(0.37, -0.94),
+  ]);
+  parts.add(fin, fighterPanel(tail, 0.065).rotateZ(Math.PI / 2).rotateY(Math.PI / 2), [-0.0325, 0, 0]);
+  return parts.build([0.64, 0.195, -0.27]);
 }
 
 const helicopterProfiles = {
@@ -1072,9 +1142,12 @@ function helicopter(design: keyof typeof helicopterProfiles, accent: number): TH
 
 function mountAirDefenseTurret(body: Parts, turret: Parts, at: Point, muzzle: Point): THREE.Group {
   const model = body.build();
-  const upper = turret.build(muzzle);
+  const upper = new THREE.Group();
   upper.name = AIR_DEFENSE_TURRET_NAME;
   upper.position.set(...at);
+  const aim = turret.build(muzzle);
+  aim.name = DEPLOYMENT_WEAPON_NAME;
+  upper.add(aim);
   model.add(upper);
   return model;
 }
@@ -1272,6 +1345,50 @@ function avenger(accent: number): THREE.Group {
   return mountAirDefenseTurret(body, turret, [0, 0.524, -0.445], [-0.266, 0.363, 0.266]);
 }
 
+function stationaryAirDefense(accent: number, design: StationaryAirDefenseDesign): THREE.Group {
+  const body = new Parts();
+  const launcher = new Parts();
+  const long = design === 'hq9' || design === 'typhon';
+  const round = design === 'hq9' || design === 'hq16f';
+  const hull = round ? 0x71816b : 0x8a836f;
+  const trim = round ? 0xa6ae86 : 0xafa487;
+  const length = long ? 1.12 : 0.84;
+  const tip = length / 2;
+  artilleryTruck(body, accent, 0, 0.87, false);
+  body.box(steel, [0.69, 0.091, 0.92], [0, 0.414, -0.305]);
+  for (const side of [-1, 1]) {
+    body.box(trim, [0.095, 0.091, 0.29], [side * 0.322, 0.379, -0.59]);
+  }
+
+  launcher.box(steel, [0.42, 0.11, 0.64], [0, 0.065, -0.07]);
+  if (round) {
+    for (const x of [-0.168, 0.168]) {
+      for (const y of [0.23, 0.49]) {
+        launcher.tube(hull, 0.118, [x, y, -tip], [x, y, tip]);
+        launcher.tube(trim, 0.125, [x, y, tip - 0.08], [x, y, tip - 0.028]);
+        launcher.tube(steel, 0.092, [x, y, tip], [x, y, tip + 0.018]);
+      }
+    }
+  } else if (long) {
+    launcher.box(hull, [0.62, 0.50, length], [0, 0.35, 0]);
+    launcher.box(trim, [0.56, 0.43, 0.032], [0, 0.35, tip + 0.012]);
+    launcher.box(steel, [0.028, 0.403, 0.022], [0, 0.35, tip + 0.035]);
+    for (const z of [-0.39, -0.13, 0.13, 0.39]) {
+      launcher.box(trim, [0.65, 0.030, 0.045], [0, 0.60, z]);
+    }
+  } else {
+    for (const x of [-0.156, 0.156]) {
+      for (const y of [0.23, 0.49]) {
+        launcher.box(hull, [0.267, 0.224, length], [x, y, 0]);
+        launcher.box(trim, [0.219, 0.185, 0.030], [x, y, tip + 0.012]);
+        launcher.box(steel, [0.156, 0.128, 0.020], [x, y, tip + 0.03]);
+      }
+    }
+  }
+  launcher.box(accent, [0.17, 0.035, 0.13], [0, 0.625, -0.21]);
+  return mountAirDefenseTurret(body, launcher, [0, 0.447, -0.31], [0.163, 0.49, tip + 0.044]);
+}
+
 const templates = new Map<string, THREE.Group>();
 
 /** Each deployed piece owns its transform and shares its immutable model geometry. */
@@ -1290,11 +1407,13 @@ export function buildUnitModel(design: PieceDesign, team: Team): THREE.Group {
     else if (design === 'pcl181') template = truckArtillery(accent);
     else if (design === 'm777') template = towedArtillery(accent);
     else if (family === 'artillery') template = artillery(accent, design === 'm109' || (design === 'artillery' && team === 'enemy'));
+    else if (design === 'j10' || design === 'f16') template = fighter(accent, design === 'f16');
     else if (design === 'z9w' || design === 'z10' || design === 'z19' || design === 'apache'
       || design === 'viper' || design === 'littleBird') template = helicopter(design, accent);
     else if (design === 'type625' || design === 'mshorad') template = combinedAirDefense(accent, design === 'mshorad');
     else if (design === 'hq17' || design === 'pgz09' || design === 'm163') template = trackedAirDefense(accent, design);
     else if (design === 'avenger') template = avenger(accent);
+    else if (isStationaryAirDefenseDesign(design)) template = stationaryAirDefense(accent, design);
     else template = infantry(accent, design === 'infantry' || design === 'javelin' || design === 'mk22' || design === 'stinger', design);
     templates.set(key, template);
   }
