@@ -1,10 +1,9 @@
-import { ARENA_MAPS, BASE_PROGRESSION, BATTLE, ELIXIR, HAND_REROLL_COST, HAND_SIZE, MAIN_BASE_HP, OCCUPY, TOWN_MIN_SPACING, TOWN_VISION_RADIUS, getCardDefs } from '../config';
+import { ARENA_MAPS, BASE_PROGRESSION, BATTLE, ELIXIR, MAIN_BASE_HP, OCCUPY, TOWN_MIN_SPACING, TOWN_VISION_RADIUS, getCardDefs, getUnitDefs } from '../config';
 import type { Team, UnitDef } from '../config';
-import { AIR_DEFENSE_DEPLOYMENT_TIME, INFANTRY_SQUAD_COST, MAX_UNIT_COST, MAX_UNIT_STARS, MIN_HELICOPTER_STARS, RECON_STARS } from '../data/EditorData';
+import { AIR_DEFENSE_DEPLOYMENT_TIME, MAX_UNIT_STARS, MIN_HELICOPTER_STARS, RECON_STARS } from '../data/EditorData';
 import { CARD_TYPE_LABELS, EFFECT_CARDS, getCardType, MISSILE_BLAST_DIAMETER, isEffectCard } from '../data/EffectCards';
-import type { CardDef, CardType } from '../data/EffectCards';
-import { AIRCRAFT_PATROL_RADIUS, detectionMultiplier, GROUND_ATTACK_ALTITUDE_OFFSET, INFANTRY_DEPLOYMENT_COUNT, isAirDefenseInfantry, isAntiTankInfantry, isGroundAttackFighter, isPatrolAircraft, pieceFamily, targetsOnlyAir } from '../models/PieceDesign';
-import type { CardArtwork } from './CardArtwork';
+import type { CardDef, CardModel, CardType } from '../data/EffectCards';
+import { AIRCRAFT_PATROL_RADIUS, detectionMultiplier, GROUND_ATTACK_ALTITUDE_OFFSET, isAirDefenseInfantry, isAntiTankInfantry, isGroundAttackFighter, isPatrolAircraft, pieceFamily, targetsOnlyAir } from '../models/PieceDesign';
 import { icon } from './Icons';
 import { getCardDisplayName } from './CardIdentity';
 import { getWeaponDescription } from './UnitDescriptions';
@@ -57,7 +56,7 @@ interface CatalogGroup {
   entries: CatalogEntry[];
 }
 
-export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement, artwork: CardArtwork): void {
+export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement): void {
   const guide = document.createElement('dialog');
   guide.className = 'game-guide';
   guide.setAttribute('aria-labelledby', 'guide-title');
@@ -94,8 +93,8 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement, ar
               <li>${localized("选一张牌，再点战场部署。", "Select a card, then click or tap the battlefield to deploy it.")}</li>
               <li>${localized("卡面数字是出牌费用。行动点会自动恢复。", "The number on the card is its cost. Action points regenerate automatically.")}</li>
               <li>${localized(
-                `点「升本」解锁高星牌并换手牌，按钮数字是本次费用。点「刷新${HAND_REROLL_COST}」只换手牌。`,
-                `Upgrade unlocks higher-star cards and draws a new hand. The button shows the cost. Refresh ${HAND_REROLL_COST} draws a new hand.`,
+                '点击星级按钮选牌。点「升本」解锁下一档，按钮数字是升级费用。',
+                'Use the star buttons to browse cards. Upgrade HQ to unlock the next tier. The button shows its cost.',
               )}</li>
             </ul>
           </div>
@@ -121,6 +120,7 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement, ar
             <ul class="guide-quick-steps">
               <li>${localized("拖动可平移战场，用鼠标滚轮或双指捏合缩放。使用小地图旁的「视角」切换角度。", "Drag to pan. Scroll or pinch to zoom. Use the angle control next to the minimap to change the view.")}</li>
               <li>${localized("小地图上，菱形是主基地，圆圈是普通城镇，虚线框是镜头范围。", "On the minimap, diamonds mark HQs, circles mark ordinary towns, and the dashed outline shows the camera view.")}</li>
+              <li>${localized('小地图上的实心圆、方形和三角分别代表步兵、车辆和飞机。', 'Solid circles, squares and triangles on the minimap mark infantry, vehicles and aircraft.')}</li>
               <li>${localized("鼠标悬停可看单位和地标名称，手机可在未选牌时轻点模型。", "Hover to see unit or landmark names. On touchscreens, tap a model with no card selected.")}</li>
             </ul>
           </div>
@@ -129,12 +129,12 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement, ar
           <div>
             <h3>${localized("部署与交战", "Deployment and Combat")}</h3>
             <p>${localized(
-              `选一张单位牌，再点击战场指定落点。地面棋子点到城镇或主基地时，箭头移到建筑外侧，棋子从己方边缘入场并向该位置行进。普通棋子通常在抵达落点或途中被命中后自主行动。入场后的前 ${BATTLE.spawnProtection} 秒免疫伤害。`,
-              `Select a unit card and choose a destination. If you place a ground unit on a town or HQ, the marker moves just outside the site. Units enter from your side and travel to that spot. Mobile units usually act independently after reaching it or taking fire. Units are immune to damage for ${BATTLE.spawnProtection}s after entering.`,
+              `选一张单位牌，再点击战场指定落点。地面棋子点到城镇或主基地时，箭头移到建筑外侧。棋子沿落点的横坐标从己方主基地横线入场，普通棋子通常在到达或途中被命中后自主行动。入场后的前 ${BATTLE.spawnProtection} 秒免疫伤害。`,
+              `Select a unit card and choose a destination. Ground markers snap outside towns and HQs. Units enter along the row of your HQ at the destination’s horizontal coordinate. Mobile units usually act independently after arriving or taking fire. Units are immune to damage for ${BATTLE.spawnProtection}s after entering.`,
             )}</p>
             <p>${localized(
-              `所有步兵卡默认从 1 星解锁。普通步兵卡消耗 ${INFANTRY_SQUAD_COST} 个行动点，派出 ${INFANTRY_DEPLOYMENT_COUNT} 名步兵，分别前往落点及附近空地。反坦克步兵、狙击兵和防空步兵每张牌默认消耗 1 个行动点，派出 1 人。ZBL-08、斯特赖克、04A 和 M2 步战车从 2 星解锁。`,
-              `All infantry cards unlock at level 1 by default. A standard infantry card costs ${INFANTRY_SQUAD_COST} AP and deploys ${INFANTRY_DEPLOYMENT_COUNT} soldiers around the destination. Anti-tank infantry, snipers, and air defense infantry cost 1 AP and deploy one soldier each. The ZBL-08, Stryker, Type 04A, and M2 unlock at level 2.`,
+              '所有步兵卡默认从 1 星解锁，每张派出 1 人。普通步兵和防空步兵默认 1 费，反坦克步兵和狙击兵默认 2 费。ZBL-08、斯特赖克、04A 和 M2 步战车从 2 星解锁。',
+              'All infantry cards unlock at level 1 by default and deploy one soldier each. Standard and air defense infantry cost 1 AP. Anti-tank infantry and snipers cost 2 AP. The ZBL-08, Stryker, Type 04A, and M2 unlock at level 2.',
             )}</p>
             <p>${localized(
               "开局时整张战场地图都已探索。当前视野内保持清晰，视野以外覆盖半透明灰雾。敌方棋子只在当前视野内显示。",
@@ -151,9 +151,10 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement, ar
               `The J-10 and F-16 are 3-star stationary cards that patrol in a circle of radius ${AIRCRAFT_PATROL_RADIUS}. Standard variants fire air-to-air missiles. Ground Attack variants fly ${GROUND_ATTACK_ALTITUDE_OFFSET} unit lower and fire rockets at ground units and HQs. Air defense vehicles can engage either variant.`,
             )}</p>
             <p>${localized(
-              '歼轰-7A 飞豹和 F-117A 夜鹰是 4 星对地驻留卡，分别消耗 3 和 5 个行动点。两机盘旋时只打击地面单位和主基地，单发伤害更高。夜鹰的隐身系数为 0.6。',
-              'The JH-7A Flying Leopard and F-117A Nighthawk are 4-star stationary cards costing 3 and 5 AP. While circling, they deal heavier hits to ground units and HQs. The Nighthawk has a detection factor of 0.6.',
+              '歼轰-7A 飞豹和 F-117A 夜鹰是 4 星对地驻留卡。两机盘旋时只打击地面单位和主基地，单发伤害更高。夜鹰的隐身系数为 0.6。',
+              'The JH-7A Flying Leopard and F-117A Nighthawk are 4-star stationary cards. While circling, they deal heavier hits to ground units and HQs. The Nighthawk has a detection factor of 0.6.',
             )}</p>
+            <p>${localized('战斗机和侦察机可选地图边沿作为盘旋中心，航线可以飞出棋盘。', 'Fighters and recon aircraft can patrol around a point on the map edge. Their orbit may extend beyond the battlefield.')}</p>
             <p>${localized(
               '探测距离为观察者视野乘以隐身系数。视野为 10 时，歼-20 和 F-22 在 5 格内被发现，歼-35A、F-35A 和 F-117A 在 6 格内被发现。地面迷雾按完整视野展开。',
               'Multiply an observer’s vision by the detection factor. With 10 vision, the J-20 and F-22 are detected at 5 units, while the J-35A, F-35A and F-117A are detected at 6. Terrain fog uses the full vision radius.',
@@ -207,15 +208,15 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement, ar
               "Enemy ground units in the capture zone, ground combat, or capturers fighting an aircraft they can return fire against will reset the timer. Flyovers and air-to-air combat leave the timer running.",
             )}</p>
             <p>${localized(
-              `每方主基地有 ${MAIN_BASE_HP} 点生命值，归属固定。可攻击地面的棋子优先攻击射程内的敌军，其次攻击射程内的敌方主基地。摧毁敌方主基地即可获胜。`,
-              `Each HQ has ${MAIN_BASE_HP} health and a fixed owner. Units that can attack ground targets prioritize enemies in range, then the enemy HQ. Destroying the enemy HQ wins the match.`,
+              `每方主基地有 ${MAIN_BASE_HP} 点生命值。降至 60% 时起火，降至 30% 时部分帐篷塌陷。界面只显示己方血条。可攻击地面的棋子优先攻击射程内的敌军，其次攻击敌方主基地。摧毁敌方主基地即可获胜。`,
+              `Each HQ has ${MAIN_BASE_HP} health. It catches fire at 60% and one tent partly collapses at 30%. Health bars appear only for friendly units and the friendly HQ. Units that can attack ground targets prioritize enemies in range, then the enemy HQ. Destroying the enemy HQ wins the match.`,
             )}</p>
           </div>
           <div>
             <h3>${localized("导弹效果牌", "Missile Effect Cards")}</h3>
             <p>${localized(
-              `主基地达到 ${EFFECT_CARDS.ally.stars} 级后可抽到导弹效果牌。花费 ${EFFECT_CARDS.ally.cost} 行动点选定瞄准点，导弹从己方边缘飞出。内圈标示爆炸半径，外圈标示考虑落点偏移后可能波及的最大范围。`,
-              `Missile cards unlock at HQ level ${EFFECT_CARDS.ally.stars}. Spend ${EFFECT_CARDS.ally.cost} AP and pick a target to launch from your side of the board. The inner circle shows blast radius. The outer circle includes the maximum spread.`,
+              `主基地达到 ${EFFECT_CARDS.ally.stars} 级后可在该星级选择导弹效果牌。花费 ${EFFECT_CARDS.ally.cost} 行动点选定瞄准点，导弹从己方主基地横线飞出。内圈标示爆炸半径，外圈标示考虑落点偏移后可能波及的最大范围。`,
+              `Missile cards unlock at HQ level ${EFFECT_CARDS.ally.stars}. Choose one from that tier and spend ${EFFECT_CARDS.ally.cost} AP to launch from the row of your HQ. The inner circle shows blast radius. The outer circle includes the maximum spread.`,
             )}</p>
             <p>${localized(
               `圆锥精度表示实际落点到瞄准点的最大偏移。东风-11 高抛飞行，速度 ${EFFECT_CARDS.ally.speed}/s，圆锥精度 ${EFFECT_CARDS.ally.maxDeviation}（0–${EFFECT_CARDS.ally.maxDeviation} 随机）。战斧低空飞行，速度 ${EFFECT_CARDS.enemy.speed}/s，圆锥精度 ${EFFECT_CARDS.enemy.maxDeviation}（0–${EFFECT_CARDS.enemy.maxDeviation} 随机）。`,
@@ -227,16 +228,16 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement, ar
             )}</p>
           </div>
           <div>
-            <h3>${localized("基地升级与发牌", "HQ Upgrades and Card Draws")}</h3>
+            <h3>${localized("基地升级与选牌", "HQ Upgrades and Card Tiers")}</h3>
             <p>${localized(
-              `开战前可选 ${BASE_PROGRESSION.startLevel}–${BASE_PROGRESSION.maxLevel} 星起步，默认 1 星。双方的大帐篷上以数字标记基地等级。升至 2、3、4、5 星分别需要 ${BASE_PROGRESSION.upgradeCosts.join('、')} 个行动点。每次升本后免费换牌。`,
-              `Choose ${BASE_PROGRESSION.startLevel}–${BASE_PROGRESSION.maxLevel} starting stars before the match, with 1 star selected by default. Numbers on the large tents show HQ levels. Upgrading to 2, 3, 4 or 5 stars costs ${BASE_PROGRESSION.upgradeCosts.join(', ')} AP respectively. Each upgrade draws a new hand for free.`,
+              `开战前可选 ${BASE_PROGRESSION.startLevel}–${BASE_PROGRESSION.maxLevel} 星起步，默认 1 星。双方的大帐篷上以数字标记基地等级。升至 2、3、4、5 星分别需要 ${BASE_PROGRESSION.upgradeCosts.join('、')} 个行动点。`,
+              `Choose ${BASE_PROGRESSION.startLevel}–${BASE_PROGRESSION.maxLevel} starting stars before the match, with 1 star selected by default. Numbers on the large tents show HQ levels. Upgrading to 2, 3, 4 or 5 stars costs ${BASE_PROGRESSION.upgradeCosts.join(', ')} AP respectively.`,
             )}</p>
             <p>${localized(
-              "1 级只发 1 星牌。2–5 级时，每张牌有 50% 的概率抽到当前基地星级，其余 50% 由有牌的较低星级均分。当前星级缺牌时，低星档位均分全部概率。只有一档有牌时，全部从该档抽取。同星级内的卡牌等概率出现。",
-              "At level 1, all draws are 1-star cards. At levels 2–5, each draw has a 50% chance to match the HQ level, and available lower tiers split the other 50%. If the current tier is empty, lower tiers split the full chance. A single available tier gets all draws. Cards within a tier have equal odds.",
+              '星级按钮显示该档的所有卡牌。主基地升到对应等级后即可选用，已解锁的低星卡也可以继续部署。每次出牌扣除对应行动点，成功部署后卡牌保留在列表中。',
+              'Each star button shows all cards in its tier. Your HQ level unlocks that tier and all lower tiers. Deployment spends the card’s AP cost and keeps the card available to play again.',
             )}</p>
-            <p>${localized(`直升机最低为 ${MIN_HELICOPTER_STARS} 星，主基地达到对应等级后才会抽到。`, `Helicopters start at ${MIN_HELICOPTER_STARS} stars and appear in draws once the HQ reaches their tier.`)}</p>
+            <p>${localized(`直升机最低为 ${MIN_HELICOPTER_STARS} 星，主基地达到对应等级后即可选择。`, `Helicopters start at ${MIN_HELICOPTER_STARS} stars and unlock when the HQ reaches their tier.`)}</p>
           </div>
           <div>
             <h3>${localized("地图与行动点", "Maps and Action Points")}</h3>
@@ -250,15 +251,15 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement, ar
               `Small, medium and large maps have ${ARENA_MAPS.small.largeTownsPerSide}, ${ARENA_MAPS.medium.largeTownsPerSide} and ${ARENA_MAPS.large.largeTownsPerSide} large towns per side respectively. Large towns use a 3 × 3 layout with a central flag.`,
             )}</p>
             <p>${localized(
-              `开局有 ${ELIXIR.start} 个行动点，基础速度为每 ${1 / ELIXIR.regenPerSec} 秒获得 1 个行动点。每占领一座普通城镇增加基础速度的 ${ELIXIR.bonusPerTown * 100}%，每座大型市镇增加 ${ELIXIR.bonusPerLargeTown * 100}%。`,
-              `You start with ${ELIXIR.start} action points and recover 1 point every ${1 / ELIXIR.regenPerSec}s at the base rate. Each captured ordinary town adds ${ELIXIR.bonusPerTown * 100}% of the base rate. Each large town adds ${ELIXIR.bonusPerLargeTown * 100}%.`,
+              `开局有 ${ELIXIR.start} 个行动点，基础速度为每 ${1 / ELIXIR.regenPerSec} 秒获得 1 个行动点，可无限累积。每占领一座普通城镇增加基础速度的 ${ELIXIR.bonusPerTown * 100}%，每座大型市镇增加 ${ELIXIR.bonusPerLargeTown * 100}%。`,
+              `You start with ${ELIXIR.start} action points and gain 1 point every ${1 / ELIXIR.regenPerSec}s at the base rate, with no cap. Each captured ordinary town adds ${ELIXIR.bonusPerTown * 100}% of the base rate. Each large town adds ${ELIXIR.bonusPerLargeTown * 100}%.`,
             )}</p>
             <table class="guide-map-table">
-              <thead><tr><th scope="col">${localized("地图", "Map")}</th><th scope="col">${localized("尺寸（宽 × 深）", "Size (W × D)")}</th><th scope="col">${localized("每半场城镇", "Towns per side")}</th><th scope="col">${localized("主基地视野半径", "HQ vision radius")}</th><th scope="col">${localized("行动点上限", "AP cap")}</th></tr></thead>
+              <thead><tr><th scope="col">${localized("地图", "Map")}</th><th scope="col">${localized("尺寸（宽 × 深）", "Size (W × D)")}</th><th scope="col">${localized("每半场城镇", "Towns per side")}</th><th scope="col">${localized("主基地视野半径", "HQ vision radius")}</th></tr></thead>
               <tbody>
                 ${(Object.keys(ARENA_MAPS) as Array<keyof typeof ARENA_MAPS>).map((size) => {
                   const map = ARENA_MAPS[size];
-                  return `<tr><th scope="row">${localized(...mapNames[size])}</th><td>${map.width} × ${map.depth}</td><td>${map.townRows * map.townColumns}</td><td>${map.baseVision}</td><td>${map.elixirCap}</td></tr>`;
+                  return `<tr><th scope="row">${localized(...mapNames[size])}</th><td>${map.width} × ${map.depth}</td><td>${map.townRows * map.townColumns}</td><td>${map.baseVision}</td></tr>`;
                 }).join('')}
               </tbody>
             </table>
@@ -270,8 +271,8 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement, ar
               "On mobile and desktop, select 30°, 45°, 60°, 75° or 90° with the angle control next to the minimap. The default is 60°. At 90° you see the map from directly above.",
             )}</p>
             <p>${localized(
-              "手机上单指拖动可平移地图，双指捏合可缩放。手牌可以横向滑动，选中卡牌后轻点战场放置棋子。",
-              "On touchscreens, drag with one finger to pan and pinch to zoom. Swipe the hand sideways to see more cards. Select a card and tap the battlefield to deploy it.",
+              "手机上单指拖动可平移地图，双指捏合可缩放。横滑卡牌列表可查看更多卡牌，选中后轻点战场部署。",
+              "On touchscreens, drag with one finger to pan and pinch to zoom. Swipe the card list sideways to see more cards. Select one and tap the battlefield to deploy it.",
             )}</p>
             <p>${localized(
               "鼠标左键或右键拖动可平移地图，按住 Shift 并用左键拖动可旋转视角，滚轮缩放。选中卡牌后，单击战场部署棋子。",
@@ -284,14 +285,14 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement, ar
               "右上角的「全屏」可切换显示模式。移动设备进入全屏后会尝试锁定横屏，浏览器限制方向锁定时可手动横屏。",
               "Use the top-right fullscreen button to change display mode. Fullscreen tries to lock mobile devices in landscape. If the browser restricts orientation lock, rotate the device manually.",
             )}</p>
-            <p>${localized("对局按所选阵营播放不同的原创进行曲。右上角的扬声器按钮同时控制音效和背景音乐。", "Each faction has an original march. The speaker button controls both music and sound effects. The button beside it switches languages.")}</p>
+            <p>${localized('战场音效只来自屏幕可见范围，飞机攻击以导弹飞行声为主。右上角的扬声器按钮同时控制音效和阵营背景音乐。', 'Battlefield sounds play only for sources in view. Aircraft attacks emphasize missile flight. The speaker button controls sound effects and the faction’s background music.')}</p>
           </div>
         </div>
       </section>
       <section id="guide-cards" class="guide-cards" hidden>
         <p>${localized(
-          `每手 ${HAND_SIZE} 张牌，用完补满，也可消耗 ${HAND_REROLL_COST} 行动点刷新。主基地升级时免费换牌。当前星级和低星档都有牌时，当前星级占 50%，可用低星档均分其余 50%。单张卡牌最多花费 ${MAX_UNIT_COST} 行动点。`,
-          `Each hand holds ${HAND_SIZE} cards. It refills when empty, or you can refresh it for ${HAND_REROLL_COST} AP. HQ upgrades refresh your hand for free. When the current and lower tiers have cards, the current tier gets 50% of draws and available lower tiers split the rest. A card costs at most ${MAX_UNIT_COST} AP.`,
+          '对局中用星级按钮查看和选择已解锁的卡牌。卡牌费用按能力设定，从 1 个行动点起，无上限。',
+          'Use the star buttons to browse unlocked cards during a match. Cards cost at least 1 AP, with no upper limit. Costs reflect each card’s abilities.',
         )}</p>
         <p>${localized("点击卡牌查看游戏参数、武器简介和 3D 模型。", "Select a card to view its game stats, equipment overview and 3D model.")}</p>
         <details class="guide-stat-legend">
@@ -351,6 +352,7 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement, ar
   const filterStatus = guide.querySelector<HTMLElement>('.guide-filter-status')!;
   const filters = [starsFilter, cardTypeFilter, typeFilter, teamFilter];
   let groups: CatalogGroup[] = [];
+  let roster: UnitDef[][] = [];
 
   const showDetailedRules = (visible: boolean) => {
     briefRules.hidden = visible;
@@ -400,7 +402,10 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement, ar
 
   rulesButton.addEventListener('click', () => showCards(false));
   cardsButton.addEventListener('click', () => {
-    if (!groups.length) {
+    const currentRoster = catalogTeams.map(getUnitDefs);
+    if (currentRoster.some((units, index) => units !== roster[index])) {
+      roster = currentRoster;
+      catalog.replaceChildren();
       groups = catalogTeams.map((team) => {
         const section = document.createElement('section');
         section.dataset.team = team;
@@ -410,7 +415,7 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement, ar
         section.setAttribute('aria-labelledby', title.id);
         const grid = document.createElement('div');
         grid.className = 'guide-card-grid';
-        const entries = getCardDefs(team).map((card) => makeCardEntry(card, team, artwork, () => showCardDetails(card, team)));
+        const entries = getCardDefs(team).map((card) => makeCardEntry(card, () => showCardDetails(card, team)));
         grid.append(...entries.map((entry) => entry.el));
         section.append(title, grid);
         catalog.append(section);
@@ -422,24 +427,33 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement, ar
   });
   trigger.addEventListener('click', () => {
     if (guide.open) return;
-    groups = [];
-    catalog.replaceChildren();
     for (const filter of filters) filter.value = '';
     showCards(false);
     guide.showModal();
   });
   root.append(guide);
-  const showCardDetails = mountCardDetails(root, artwork);
+  const showCardDetails = mountCardDetails(root);
 }
 
-function makeCardEntry(card: CardDef, team: Team, artwork: CardArtwork, showDetails: () => void): CatalogEntry {
+function catalogPortrait(model: CardModel, loading: 'lazy' | 'eager'): HTMLImageElement {
+  const portrait = new Image(128, 156);
+  portrait.loading = loading;
+  portrait.decoding = 'async';
+  portrait.className = 'card-art';
+  portrait.alt = '';
+  portrait.draggable = false;
+  portrait.src = `${import.meta.env.BASE_URL}card-thumbnails/${model}.webp`;
+  return portrait;
+}
+
+function makeCardEntry(card: CardDef, showDetails: () => void): CatalogEntry {
   const cardType = getCardType(card);
   const effect = isEffectCard(card);
   const entry = document.createElement('article');
   entry.className = 'guide-card';
   entry.dataset.cardType = cardType;
 
-  const portrait = artwork.create(effect ? card.id : card.model, team);
+  const portrait = catalogPortrait(effect ? card.id : card.model, 'lazy');
   const title = document.createElement('h4');
   const chineseName = getCardDisplayName(card, 'zh');
   const englishName = getCardDisplayName(card, 'en');
@@ -525,7 +539,7 @@ function makeStats(card: CardDef, compact = true): HTMLDListElement {
   return stats;
 }
 
-function mountCardDetails(root: HTMLElement, artwork: CardArtwork): (card: CardDef, team: Team) => void {
+function mountCardDetails(root: HTMLElement): (card: CardDef, team: Team) => void {
   const dialog = document.createElement('dialog');
   dialog.className = 'game-guide guide-unit-details';
   dialog.setAttribute('aria-labelledby', 'guide-unit-title');
@@ -571,8 +585,7 @@ function mountCardDetails(root: HTMLElement, artwork: CardArtwork): (card: CardD
     stats.append(makeStats(card, false));
     bindTranslation(description, 'text', getWeaponDescription(card, 'zh'), getWeaponDescription(card, 'en'));
     portrait?.remove();
-    portrait = artwork.create(model, team);
-    portrait.alt = '';
+    portrait = catalogPortrait(model, 'eager');
     surface.prepend(portrait);
     dialog.showModal();
     content.scrollTop = 0;

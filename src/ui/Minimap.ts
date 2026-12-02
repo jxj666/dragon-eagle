@@ -14,6 +14,7 @@ interface MinimapSite {
 interface MinimapUnit {
   team: Team;
   pos: GroundPoint;
+  kind: 'infantry' | 'vehicle' | 'aircraft';
 }
 
 export interface MinimapState {
@@ -75,7 +76,7 @@ export class Minimap {
     canvas.width = SIZE;
     canvas.height = SIZE;
     canvas.setAttribute('role', 'img');
-    bindTranslation(canvas, 'aria-label', '战场小地图，己方位于下方，虚线标示镜头范围', 'Battlefield minimap, with your side at the bottom and a dashed camera outline');
+    bindTranslation(canvas, 'aria-label', '战场小地图，实心圆为步兵，方形为车辆，三角为飞机，虚线标示镜头范围', 'Battlefield minimap. Solid circles are infantry, squares are vehicles, and triangles are aircraft. The dashed outline marks the camera view.');
     this.context = canvas.getContext('2d');
     root.appendChild(canvas);
 
@@ -182,13 +183,21 @@ export class Minimap {
     }
 
     for (const unit of state.units) {
+      const x = centerX + unit.pos.x * axis;
+      const y = centerY + unit.pos.z * axis;
       context.beginPath();
-      context.arc(centerX + unit.pos.x * axis, centerY + unit.pos.z * axis, 3.2, 0, Math.PI * 2);
+      if (unit.kind === 'aircraft') {
+        context.moveTo(x, y - 2.8);
+        context.lineTo(x + 2.7, y + 1.9);
+        context.lineTo(x - 2.7, y + 1.9);
+        context.closePath();
+      } else if (unit.kind === 'vehicle') {
+        context.rect(x - 2.2, y - 2.2, 4.4, 4.4);
+      } else {
+        context.arc(x, y, 2.2, 0, Math.PI * 2);
+      }
       context.fillStyle = TEAM_MARKER[unit.team];
-      context.strokeStyle = '#181e17';
-      context.lineWidth = 1.2;
       context.fill();
-      context.stroke();
     }
   }
 

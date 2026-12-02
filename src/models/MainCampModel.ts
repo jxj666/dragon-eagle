@@ -4,6 +4,7 @@ import { BASE_PROGRESSION, type Team } from '../config';
 import { SITE_PLOTS, SiteModel } from './SiteModel';
 import { drawTeamEmblem, TEAM_EMBLEM_SIZE } from './TeamEmblem';
 import { MODEL_DETAIL } from './ModelDetail';
+import { createEffectSprite } from '../entities/WeaponEffects';
 
 const halfLength = 0.58;
 const halfDepth = 0.46;
@@ -16,6 +17,9 @@ const campColors: Record<Team, number> = { ally: 0x607c52, enemy: 0xc7a45a };
 const emblemColors: Record<Team, string> = { ally: '#a3342d', enemy: '#20557e' };
 const campTents = new Map<Team, THREE.Group>();
 const campRoofMaterials = new Map<string, THREE.MeshStandardMaterial>();
+export const BASE_FIRE_HEALTH = 0.6;
+export const BASE_COLLAPSE_HEALTH = 0.3;
+const damagedTentName = 'camp-damaged-tent';
 
 function starGeometry(): THREE.ShapeGeometry {
   const shape = new THREE.Shape();
@@ -132,27 +136,37 @@ function tentsFor(team: Team): THREE.Group {
   if (cached) return cached.clone();
 
   const parts = new Map<number, THREE.BufferGeometry[]>();
+  const damagedParts = new Map<number, THREE.BufferGeometry[]>();
   const addPart = (geometry: THREE.BufferGeometry, color: number, firstTent = 0) => {
-    const batch = parts.get(color) ?? [];
     for (let index = firstTent; index < tentScales.length; index++) {
       const size = tentScales[index];
       const [x, z] = SITE_PLOTS[index];
       const part = geometry.index ? geometry.toNonIndexed() : geometry.clone();
-      batch.push(part.scale(size, size, size).translate(x, 0, z));
+      part.scale(size, size, size);
+      const batchByColor = index === 2 ? damagedParts : parts;
+      const batch = batchByColor.get(color) ?? [];
+      if (index !== 2) part.translate(x, 0, z);
+      batch.push(part);
+      batchByColor.set(color, batch);
     }
-    parts.set(color, batch);
     geometry.dispose();
   };
   buildTent(team, addPart);
   for (const side of [-1, 1]) addPart(projectToRoof(starGeometry(), side), 0xffedc6, 1);
 
   const plot = new THREE.Group();
-  for (const [color, batch] of parts) {
-    const mesh = new THREE.Mesh(mergeGeometries(batch), new THREE.MeshStandardMaterial({ color, roughness: 0.95 }));
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    plot.add(mesh);
-    for (const geometry of batch) geometry.dispose();
+  const damagedTent = new THREE.Group();
+  damagedTent.name = damagedTentName;
+  damagedTent.position.set(SITE_PLOTS[2][0], 0, SITE_PLOTS[2][1]);
+  plot.add(damagedTent);
+  for (const [group, batches] of [[plot, parts], [damagedTent, damagedParts]] as const) {
+    for (const [color, batch] of batches) {
+      const mesh = new THREE.Mesh(mergeGeometries(batch), new THREE.MeshStandardMaterial({ color, roughness: 0.95 }));
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      group.add(mesh);
+      for (const geometry of batch) geometry.dispose();
+    }
   }
   const [x, z] = SITE_PLOTS[0];
   const material = tentRoofMaterial(team, BASE_PROGRESSION.startLevel);
@@ -169,6 +183,9 @@ function tentsFor(team: Team): THREE.Group {
 
 export class MainCampModel extends SiteModel {
   private readonly roofDecals: THREE.Mesh[];
+  private readonly damagedTent: THREE.Object3D;
+  private fire: THREE.Group | undefined;
+  private damageStage: 0 | 1 | 2 = 0;
 
   constructor(private readonly owner: Team) {
     super(owner, true, 3);
@@ -176,11 +193,56 @@ export class MainCampModel extends SiteModel {
     tents.rotation.y = owner === 'ally' ? Math.PI : 0;
     this.roofDecals = tents.children.filter((child): child is THREE.Mesh =>
       child instanceof THREE.Mesh && child.name === 'camp-emblem');
+    this.damagedTent = tents.getObjectByName(damagedTentName)!;
     this.add(tents);
   }
 
   setLevel(level: number): void {
     const material = tentRoofMaterial(this.owner, level);
     for (const decal of this.roofDecals) decal.material = material;
+  }
+
+  setHealth(fraction: number): void {
+    const stage = fraction <= BASE_COLLAPSE_HEALTH ? 2 : fraction <= BASE_FIRE_HEALTH ? 1 : 0;
+    if (stage === this.damageStage) return;
+    this.damageStage = stage;
+    this.damagedTent.scale.y = stage === 2 ? 0.44 : 1;
+    this.damagedTent.rotation.z = stage === 2 ? -0.32 : 0;
+    if (stage && !this.fire) {
+      const fire = new THREE.Group();
+      fire.name = 'camp-fire';
+      const side = this.owner === 'ally' ? -1 : 1;
+      fire.position.set(SITE_PLOTS[2][0] * side, 0, SITE_PLOTS[2][1] * side);
+      fire.add(createEffectSprite(0xff6c24, 'flame'), createEffectSprite(0xffb73c, 'flame'), createEffectSprite(0xff8e26, 'flame'),
+        createEffectSprite(0x4a4640, 'smoke'), createEffectSprite(0x61594c, 'smoke'), createEffectSprite(0x6b6459, 'smoke'));
+      this.fire = fire;
+      this.add(fire);
+    }
+    if (this.fire) this.fire.visible = stage > 0;
+  }
+
+  override wave(time: number): void {
+    super.wave(time);
+    if (!this.fire?.visible) return;
+    const intensity = this.damageStage === 2 ? 1.24 : 1;
+    for (const [index, child] of this.fire.children.entries()) {
+      const sprite = child as THREE.Sprite;
+      if (index < 3) {
+        const flicker = Math.sin(time * 17 + index * 2.3);
+        sprite.position.set((index - 1) * 0.19, 0.72 + flicker * 0.12, 0.22);
+        sprite.scale.set(0.55 * intensity, (0.90 + flicker * 0.21) * intensity, 1);
+        sprite.material.opacity = 0.80 + flicker * 0.16;
+      } else {
+        const phase = (time * 0.67 + index / 3) % 1;
+        sprite.position.set(phase * 0.68, 0.66 + phase * 1.84, phase * 0.31);
+        sprite.scale.setScalar((0.65 + phase * 1.2) * intensity);
+        sprite.material.opacity = 0.48 * Math.sin(Math.PI * phase);
+      }
+    }
+  }
+
+  override dispose(): void {
+    super.dispose();
+    for (const child of this.fire?.children ?? []) (child as THREE.Sprite).material.dispose();
   }
 }

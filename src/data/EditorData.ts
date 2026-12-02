@@ -3,8 +3,9 @@
 // 「阵营」行区分归属：0 = 龙方(ally)，1 = 鹰方(enemy)。
 // 单元格兼容数字与文本；数据保存 localStorage，可导出 JSON。
 
-import { FIGHTER_ALTITUDE, GROUND_ATTACK_ALTITUDE_OFFSET, RECON_ALTITUDES, PieceDesign, highAltitudeInterceptCeiling, isAirDefenseDesign, isAntiTankInfantry, isFighterDesign, isGroundAttackFighter, isReconDesign, pieceFamily, resolvePieceDesign, unitDeploymentCount } from '../models/PieceDesign';
+import { FIGHTER_ALTITUDE, GROUND_ATTACK_ALTITUDE_OFFSET, RECON_ALTITUDES, PieceDesign, highAltitudeInterceptCeiling, isAirDefenseDesign, isAntiTankInfantry, isFighterDesign, isGroundAttackFighter, isReconDesign, pieceFamily, resolvePieceDesign } from '../models/PieceDesign';
 import defaultPieces from './default-pieces.json';
+import v29PieceBalance from './v29-piece-balance.json';
 
 export interface EditorTable {
   /** 列：兵种棋子名称 */
@@ -41,7 +42,8 @@ export interface UnitDef {
   moveDir?: number; // 移动方向偏好：0 = 左，1 = 右（若存在「移动」行）
 }
 
-const STORAGE_KEY = 'long-eagle-editor-v29';
+const STORAGE_KEY = 'long-eagle-editor-v30';
+const V29_STORAGE_KEY = 'long-eagle-editor-v29';
 const V28_STORAGE_KEY = 'long-eagle-editor-v28';
 const V27_STORAGE_KEY = 'long-eagle-editor-v27';
 const V26_STORAGE_KEY = 'long-eagle-editor-v26';
@@ -167,8 +169,6 @@ const V11_WEAPON_STATS = {
 };
 const V6_RENAMED_PIECES = new Map([['列兵', '95式步枪列兵'], ['新兵', 'M4A1卡宾枪步兵']]);
 const BASIC_INFANTRY = ['95式步枪列兵', 'M4A1卡宾枪步兵'];
-export const INFANTRY_SQUAD_COST = 2;
-export const MAX_UNIT_COST = 5;
 export const MAX_UNIT_STARS = 5;
 export const MIN_HELICOPTER_STARS = 2;
 export const RECON_STARS = 2;
@@ -209,7 +209,7 @@ function defaultTargetAltitude(model: PieceDesign, airDefense: boolean): number 
 }
 
 export function clampUnitCost(value: number): number {
-  return Number.isFinite(value) ? Math.max(0, Math.min(MAX_UNIT_COST, value)) : 0;
+  return Number.isFinite(value) ? Math.max(1, Math.trunc(value)) : 1;
 }
 
 export function minimumUnitStars(model: PieceDesign): number {
@@ -306,22 +306,20 @@ export function normalizeTable(t: EditorTable): EditorTable {
       return altitudeRow === MAX_TARGET_ALTITUDE_ROW ? defaultTargetAltitude(model, defense[col] === 1) : defaultAltitude(model);
     }));
   }
-  for (const [index, row] of t.rows.entries()) {
-    if (isCostRow(row)) t.cells[index] = t.cells[index].map((value) => clampUnitCost(Number(value)));
-  }
   return t;
 }
 
 /** 读取本地保存的单表；损坏时回退默认值 */
 export function loadEditorTable(): EditorTable {
-  for (const key of [STORAGE_KEY, V28_STORAGE_KEY, V27_STORAGE_KEY, V26_STORAGE_KEY, V25_STORAGE_KEY, V24_STORAGE_KEY, V23_STORAGE_KEY, V22_STORAGE_KEY, V21_STORAGE_KEY, V20_STORAGE_KEY, V19_STORAGE_KEY, V18_STORAGE_KEY, V17_STORAGE_KEY, V16_STORAGE_KEY, V15_STORAGE_KEY, V14_STORAGE_KEY, V13_STORAGE_KEY, V12_STORAGE_KEY, V11_STORAGE_KEY, V10_STORAGE_KEY, V9_STORAGE_KEY, V8_STORAGE_KEY, V7_STORAGE_KEY, V6_STORAGE_KEY, V5_STORAGE_KEY, V4_STORAGE_KEY, V3_STORAGE_KEY, V2_STORAGE_KEY]) {
+  for (const key of [STORAGE_KEY, V29_STORAGE_KEY, V28_STORAGE_KEY, V27_STORAGE_KEY, V26_STORAGE_KEY, V25_STORAGE_KEY, V24_STORAGE_KEY, V23_STORAGE_KEY, V22_STORAGE_KEY, V21_STORAGE_KEY, V20_STORAGE_KEY, V19_STORAGE_KEY, V18_STORAGE_KEY, V17_STORAGE_KEY, V16_STORAGE_KEY, V15_STORAGE_KEY, V14_STORAGE_KEY, V13_STORAGE_KEY, V12_STORAGE_KEY, V11_STORAGE_KEY, V10_STORAGE_KEY, V9_STORAGE_KEY, V8_STORAGE_KEY, V7_STORAGE_KEY, V6_STORAGE_KEY, V5_STORAGE_KEY, V4_STORAGE_KEY, V3_STORAGE_KEY, V2_STORAGE_KEY]) {
     try {
       const raw = localStorage.getItem(key);
       if (!raw) continue;
       const parsed = JSON.parse(raw) as unknown;
       if (isValidTable(parsed)) {
         const table = normalizeTable(parsed);
-        const beforeSniperBalance = key !== STORAGE_KEY;
+        const beforeCostBalance = key !== STORAGE_KEY;
+        const beforeSniperBalance = beforeCostBalance && key !== V29_STORAGE_KEY;
         const beforeStarBalance = beforeSniperBalance && key !== V28_STORAGE_KEY;
         const beforeBalance = beforeStarBalance && key !== V27_STORAGE_KEY;
         const beforeStrikeAircraft = beforeBalance && key !== V26_STORAGE_KEY;
@@ -385,6 +383,12 @@ export function loadEditorTable(): EditorTable {
         }
         if (beforeSniperBalance) {
           for (const name of SNIPER_INFANTRY) applyDefaultBalance(table, name, { armorPen: 1 });
+        }
+        if (beforeCostBalance) {
+          for (const [name, previous] of Object.entries(v29PieceBalance)) applyDefaultBalance(table, name, previous);
+        }
+        for (const [index, row] of table.rows.entries()) {
+          if (isCostRow(row)) table.cells[index] = table.cells[index].map((value) => clampUnitCost(Number(value)));
         }
         return table;
       }
@@ -658,7 +662,7 @@ function buildUnitDef(t: EditorTable, ci: number): UnitDef {
   return {
     id: colName,
     name: colName,
-    cost: clampUnitCost(v.cost ?? (unitDeploymentCount(model) > 1 ? INFANTRY_SQUAD_COST : 1)),
+    cost: clampUnitCost(v.cost ?? 1),
     stars: v.stars === undefined ? defaultUnitStars(model) : clampUnitStars(v.stars, model),
     hp: Math.max(1, v.hp ?? 10),
     damage,

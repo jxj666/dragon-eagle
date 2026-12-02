@@ -3,10 +3,9 @@
 
 import * as THREE from 'three';
 import { version as appVersion } from '../../package.json';
-import { ARENA_MAPS, ArenaMap, BASE_PROGRESSION, DEFAULT_AI_DIFFICULTY, ELIXIR, HAND_REROLL_COST, getBaseUpgradeCost, getCardDefs, MatchResult, Team } from '../config';
+import { ARENA_MAPS, ArenaMap, BASE_PROGRESSION, DEFAULT_AI_DIFFICULTY, ELIXIR, getBaseUpgradeCost, getCardDefs, MatchResult, Team } from '../config';
 import type { AIDifficulty, ArenaSize } from '../config';
 import { EventBus } from '../core/EventBus';
-import { drawHand } from '../core/Deck';
 import { DEFAULT_VIEW_ANGLE, VIEW_ANGLES } from '../core/OrbitCamera';
 import { getCardType, isEffectCard, MISSILE_BLAST_DIAMETER } from '../data/EffectCards';
 import type { CardDef } from '../data/EffectCards';
@@ -24,7 +23,7 @@ import {
 } from './Language';
 import { Minimap } from './Minimap';
 import type { MinimapState } from './Minimap';
-import { AIRCRAFT_PATROL_RADIUS, detectionMultiplier, isGroundAttackFighter, isPatrolAircraft, pieceFamily, unitDeploymentCount } from '../models/PieceDesign';
+import { AIRCRAFT_PATROL_RADIUS, detectionMultiplier, isGroundAttackFighter, isPatrolAircraft, pieceFamily } from '../models/PieceDesign';
 import { TownModel } from '../models/TownModel';
 import type { ElixirState } from '../systems/EconomySystem';
 import type { GameAudio } from '../audio/GameAudio';
@@ -37,7 +36,7 @@ interface CardUI {
 
 interface WorldLabel {
   el: HTMLElement;
-  fill: HTMLElement;
+  fill: HTMLElement | null;
   isMainBase: boolean;
   getPos: (out: THREE.Vector3) => THREE.Vector3;
   getHp: () => number;
@@ -64,8 +63,10 @@ export class HUD {
   private playerTeam: Team = 'ally';
   private events: EventBus;
   private camera: THREE.PerspectiveCamera;
-  private elixirFill: HTMLElement;
   private elixirText: HTMLElement;
+  private readonly cardList: HTMLElement;
+  private readonly starButtons: HTMLButtonElement[] = [];
+  private cardTier = BASE_PROGRESSION.startLevel;
   private cards: CardUI[] = [];
   private selected: CardUI | null = null;
   private toastEl: HTMLElement;
@@ -89,7 +90,6 @@ export class HUD {
   private readonly landmarkName = document.createElement('span');
   private namedUnit: Unit | null = null;
   private namedLandmark: TownModel['landmark'];
-  private rerollBtn!: HTMLButtonElement;
   private readonly testBtn: HTMLButtonElement;
   private readonly upgradeBtn: HTMLButtonElement;
   private readonly upgradeLabel: HTMLElement;
@@ -127,17 +127,10 @@ export class HUD {
       enemy: top.querySelector('#score-enemy')!,
     };
 
-    // 行动点条
+    // 行动点余额
     const elixirWrap = document.createElement('div');
     elixirWrap.id = 'elixir-wrap';
-    elixirWrap.innerHTML = `
-      ${icon('bolt')}
-      <div class="tactical-resource-track">
-        <div id="elixir-text"></div>
-        <div id="elixir-bar"><div id="elixir-fill"></div></div>
-      </div>
-    `;
-    this.elixirFill = elixirWrap.querySelector('#elixir-fill')!;
+    elixirWrap.innerHTML = `${icon('bolt')} <div id="elixir-text"></div>`;
     this.elixirText = elixirWrap.querySelector('#elixir-text')!;
 
     // 手牌与主基地操作
@@ -150,14 +143,6 @@ export class HUD {
     this.upgradeBtn.innerHTML = `${icon('home')} <span></span>`;
     this.upgradeLabel = this.upgradeBtn.querySelector('span')!;
     this.upgradeBtn.addEventListener('click', () => this.events.emit('upgrade-base', undefined));
-    const rerollBtn = document.createElement('button');
-    rerollBtn.id = 'btn-reroll';
-    rerollBtn.type = 'button';
-    rerollBtn.className = 'icon-label';
-    const rerollLabel = [`刷新手牌（消耗 ${HAND_REROLL_COST} 行动点）`, `Refresh hand (${HAND_REROLL_COST} AP)`] as const;
-    bindTranslation(rerollBtn, 'title', ...rerollLabel);
-    bindTranslation(rerollBtn, 'aria-label', ...rerollLabel);
-    rerollBtn.innerHTML = `${icon('refresh')} <span>${localized(`刷新${HAND_REROLL_COST}`, `Refresh ${HAND_REROLL_COST}`)}</span>`;
     this.testBtn = document.createElement('button');
     this.testBtn.id = 'btn-test-mode';
     this.testBtn.type = 'button';
@@ -165,9 +150,7 @@ export class HUD {
     bindTranslation(this.testBtn, 'aria-label', '测试模式', 'Test mode');
     this.testBtn.innerHTML = `${icon('bolt')} <span>${localized("测试", "Test")}</span>`;
     this.testBtn.addEventListener('click', () => this.events.emit('toggle-test-mode', undefined));
-    handActions.append(this.upgradeBtn, rerollBtn, this.testBtn);
-    rerollBtn.addEventListener('click', () => this.rerollCards());
-    this.rerollBtn = rerollBtn;
+    handActions.append(this.upgradeBtn, this.testBtn);
 
     // 右上角控制栏
     const ctrl = document.createElement('div');
@@ -326,18 +309,36 @@ export class HUD {
       dismissExit(false);
     });
 
-    // 手牌容器
-    const hand = document.createElement('div');
-    hand.id = 'card-hand';
-    hand.setAttribute('role', 'group');
-    bindTranslation(hand, 'aria-label', '手牌', 'Hand');
+    const stars = document.createElement('div');
+    stars.className = 'card-tiers';
+    stars.setAttribute('role', 'group');
+    bindTranslation(stars, 'aria-label', '卡牌星级', 'Card tiers');
+    for (let tier = 1; tier <= BASE_PROGRESSION.maxLevel; tier++) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'icon-label';
+      button.innerHTML = `${icon('star')} <span>${tier}</span>`;
+      button.setAttribute('aria-controls', 'card-hand');
+      bindTranslation(button, 'aria-label', `${tier} 星卡牌`, `${tier}-star cards`);
+      button.addEventListener('click', () => {
+        if (tier > this.baseLevel || tier === this.cardTier) return;
+        this.cardTier = tier;
+        this.reloadCards();
+      });
+      this.starButtons.push(button);
+      stars.appendChild(button);
+    }
+    this.cardList = document.createElement('div');
+    this.cardList.id = 'card-hand';
+    this.cardList.setAttribute('role', 'group');
+    bindTranslation(this.cardList, 'aria-label', '可部署卡牌', 'Available cards');
     const consoleTools = document.createElement('div');
     consoleTools.className = 'tactical-console-tools';
-    consoleTools.append(elixirWrap, handActions);
+    consoleTools.append(elixirWrap, stars, handActions);
     const commandConsole = document.createElement('section');
     commandConsole.className = 'tactical-console';
     bindTranslation(commandConsole, 'aria-label', '作战控制台', 'Battle controls');
-    commandConsole.append(consoleTools, hand);
+    commandConsole.append(consoleTools, this.cardList);
     this.root.appendChild(commandConsole);
 
     // Toast
@@ -418,11 +419,11 @@ export class HUD {
     }
     intro.querySelector('[data-team="ally"]')!.addEventListener('click', () => this.events.emit<Team>('game-start', 'ally'));
     intro.querySelector('[data-team="enemy"]')!.addEventListener('click', () => this.events.emit<Team>('game-start', 'enemy'));
-    mountGameGuide(this.root, intro.querySelector<HTMLButtonElement>('.guide-trigger')!, this.artwork);
+    mountGameGuide(this.root, intro.querySelector<HTMLButtonElement>('.guide-trigger')!);
 
     // 事件订阅
     this.updateElixir({
-      points: ELIXIR.start, cap: ARENA_MAPS.small.elixirCap, baseLevel: BASE_PROGRESSION.startLevel, unlimited: false,
+      points: ELIXIR.start, baseLevel: BASE_PROGRESSION.startLevel, unlimited: false,
     });
     this.events.on('elixir-changed', (state: ElixirState) => this.updateElixir(state));
     this.events.on('tower-destroyed', (t: Tower) => {
@@ -453,13 +454,31 @@ export class HUD {
     this.events.on('game-over', (result: MatchResult) => this.showGameOver(result));
   }
 
-  // ---------- 手牌 ----------
+  // ---------- 选牌 ----------
   reloadCards(): void {
-    for (const cd of this.cards) cd.el.remove();
+    this.cardList.replaceChildren();
     this.cards = [];
     this.selected = null;
-    for (const card of drawHand(getCardDefs(this.playerTeam), this.baseLevel)) this.drawCard(card);
+    for (const card of getCardDefs(this.playerTeam)) {
+      if (card.stars === this.cardTier) this.drawCard(card);
+    }
+    if (!this.cards.length) {
+      const message = document.createElement('p');
+      message.className = 'card-tier-empty';
+      bindTranslation(message, 'text', '该星级暂无卡牌', 'No cards in this tier');
+      this.cardList.appendChild(message);
+    }
+    this.cardList.scrollLeft = 0;
+    this.refreshCardTiers();
     this.refreshCardStates();
+  }
+
+  private refreshCardTiers(): void {
+    this.starButtons.forEach((button, index) => {
+      const tier = index + 1;
+      button.disabled = tier > this.baseLevel;
+      button.setAttribute('aria-pressed', String(tier === this.cardTier && !button.disabled));
+    });
   }
 
   private drawCard(def: CardDef): void {
@@ -468,7 +487,6 @@ export class HUD {
     const family = effect ? 'effect' : pieceFamily(def.model);
     const type = getCardType(def);
     const infantry = family === 'infantry';
-    const count = effect ? 1 : unitDeploymentCount(def.model);
     card.type = 'button';
     card.className = `card card-${family}`;
     card.dataset.cardType = type;
@@ -486,8 +504,8 @@ export class HUD {
     const [designationZh, weaponTypeZh] = getCardIdentity(def, 'zh');
     const [designationEn, weaponTypeEn] = getCardIdentity(def, 'en');
     const detection = effect ? 1 : detectionMultiplier(def.model);
-    const zhStats = [designationZh, weaponTypeZh, cardTypeName(type, 'zh'), `${def.stars} 星`, `${def.cost} 行动点`, infantry ? `部署 ${count} 名步兵` : '', detail[0]];
-    const enStats = [designationEn, weaponTypeEn, cardTypeName(type, 'en'), `${def.stars}★`, `${def.cost} AP`, infantry ? `Deploy ${count} ${count === 1 ? 'soldier' : 'soldiers'}` : '', detail[1]];
+    const zhStats = [designationZh, weaponTypeZh, cardTypeName(type, 'zh'), `${def.stars} 星`, `${def.cost} 行动点`, infantry ? '部署 1 名步兵' : '', detail[0]];
+    const enStats = [designationEn, weaponTypeEn, cardTypeName(type, 'en'), `${def.stars}★`, `${def.cost} AP`, infantry ? 'Deploy 1 soldier' : '', detail[1]];
     if (detection < 1) {
       zhStats.push(`隐身系数 ${detection}`);
       enStats.push(`Detection ×${detection}`);
@@ -508,8 +526,7 @@ export class HUD {
     name.setAttribute('aria-hidden', 'true');
     const model = document.createElement('span');
     model.className = 'card-designation';
-    const size = count > 1 ? ` ×${count}` : '';
-    bindTranslation(model, 'text', designationZh + size, designationEn + size);
+    bindTranslation(model, 'text', designationZh, designationEn);
     const role = document.createElement('span');
     role.className = 'card-weapon-type';
     bindTranslation(role, 'text', weaponTypeZh, compactEnglishRole(weaponTypeEn));
@@ -517,7 +534,7 @@ export class HUD {
     card.append(this.artwork.create(effect ? def.id : def.model, this.playerTeam), stars, cost, name);
     const entry = { def, el: card };
     card.addEventListener('click', () => this.selectCard(entry));
-    document.getElementById('card-hand')!.appendChild(card);
+    this.cardList.appendChild(card);
     this.cards.push(entry);
   }
 
@@ -545,18 +562,16 @@ export class HUD {
     document.getElementById('game-canvas')!.classList.toggle('deploying', this.selected !== null);
   }
 
-  private updateElixir({ points, cap, baseLevel, unlimited }: ElixirState): void {
+  private updateElixir({ points, baseLevel, unlimited }: ElixirState): void {
     const upgraded = baseLevel > this.baseLevel && !this.root.classList.contains('choosing-team');
     this.baseLevel = baseLevel;
     this.currentElixir = unlimited ? Infinity : points;
     if (this.selected && this.selected.def.cost > this.currentElixir) this.selected = null;
-    this.elixirFill.style.width = unlimited ? '100%' : `${points / cap * 100}%`;
-    const balance = unlimited ? '∞' : `${Math.floor(points)} / ${cap}`;
+    const balance = unlimited ? '∞' : String(Math.floor(points));
     bindTranslation(this.elixirText, 'text', `行动点 ${balance}`, `AP ${balance}`);
     this.testBtn.setAttribute('aria-pressed', String(unlimited));
     if (unlimited) bindTranslation(this.testBtn, 'title', '关闭测试模式', 'Disable test mode');
     else bindTranslation(this.testBtn, 'title', '开启测试模式（无限行动点）', 'Enable test mode (unlimited action points)');
-    this.rerollBtn.classList.toggle('disabled', this.currentElixir < HAND_REROLL_COST);
     const upgradeCost = getBaseUpgradeCost(baseLevel);
     const maxed = upgradeCost === undefined;
     this.upgradeBtn.disabled = maxed || this.currentElixir < upgradeCost;
@@ -566,11 +581,10 @@ export class HUD {
     bindTranslation(this.upgradeBtn, 'title', ...upgradeTitle);
     bindTranslation(this.upgradeBtn, 'aria-label', ...upgradeTitle);
     if (upgraded) {
-      this.reloadCards();
-      this.showToast(`升至${baseLevel}级，已换牌`, `HQ upgraded to level ${baseLevel}. Hand refreshed.`);
-    } else {
-      this.refreshCardStates();
+      this.showToast(`已解锁 ${baseLevel} 星卡牌`, `${baseLevel}-star cards unlocked`);
     }
+    this.refreshCardTiers();
+    this.refreshCardStates();
   }
 
   // ---------- 血条系统 ----------
@@ -679,7 +693,7 @@ export class HUD {
   }
 
   registerMainBaseLabel(base: Tower): void {
-    if (!base.isMainBase || !base.team) return;
+    if (!base.isMainBase || base.team !== this.playerTeam) return;
     this.addLabel(
       base.id,
       (out) => out.set(base.pos.x, base.pos.y + 2.1, base.pos.z),
@@ -702,10 +716,13 @@ export class HUD {
     inspection?: WorldLabel['inspection'],
   ): void {
     if (this.labels.has(id)) return;
-    const hp = THREE.MathUtils.clamp(getHp(), 0, maxHp);
+    const showHealth = team === this.playerTeam;
+    const hp = showHealth ? THREE.MathUtils.clamp(getHp(), 0, maxHp) : 0;
     const el = document.createElement('div');
     el.className = `world-label ${team}`;
-    el.innerHTML = `<div class="hp-bar" style="width:${healthBarWidth(maxHp, isMainBase)}"><div class="hp-fill" style="width:${healthBarWidth(hp, isMainBase)}"></div></div>`;
+    if (showHealth) {
+      el.innerHTML = `<div class="hp-bar" style="width:${healthBarWidth(maxHp, isMainBase)}"><div class="hp-fill" style="width:${healthBarWidth(hp, isMainBase)}"></div></div>`;
+    }
     if (isMainBase) {
       el.classList.add('world-label--base');
       el.setAttribute('role', 'meter');
@@ -717,7 +734,7 @@ export class HUD {
     }
     this.root.appendChild(el);
     this.labels.set(id, {
-      el, fill: el.querySelector('.hp-fill')!, isMainBase, getPos, getHp, maxHp, getVisible,
+      el, fill: el.querySelector('.hp-fill'), isMainBase, getPos, getHp, maxHp, getVisible,
       screenX: NaN, screenY: NaN, displayedHp: hp, inspection,
     });
   }
@@ -728,12 +745,13 @@ export class HUD {
     const height = this.root.clientHeight;
     const v = this.labelPosition;
     for (const label of this.labels.values()) {
+      if (!label.fill && label.inspection?.unit !== this.namedUnit) continue;
       if (!label.getVisible()) {
         label.el.classList.add('hidden');
         continue;
       }
       label.getPos(v).project(this.camera);
-      if (v.z > 1) {
+      if (Math.abs(v.z) > 1) {
         label.el.classList.add('hidden');
         continue;
       }
@@ -745,6 +763,7 @@ export class HUD {
         label.screenY = sy;
         label.el.style.transform = `translate(${sx}px, ${sy}px) translate(-50%, -100%)`;
       }
+      if (!label.fill) continue;
       const hp = THREE.MathUtils.clamp(label.getHp(), 0, label.maxHp);
       if (label.displayedHp === hp) continue;
       label.displayedHp = hp;
@@ -777,25 +796,6 @@ export class HUD {
   }
 
   // ---------- 部署 / 其他 ----------
-  private onSpent(card: CardUI): void {
-    card.el.remove();
-    this.cards.splice(this.cards.indexOf(card), 1);
-    this.selected = null;
-    // 手牌用完 → 自动重新更新
-    if (this.cards.length === 0) this.reloadCards();
-    else this.refreshCardStates();
-  }
-
-  /** 消耗行动点刷新手牌 */
-  private rerollCards(): void {
-    if (this.currentElixir < HAND_REROLL_COST) {
-      this.showToast('行动点不足，无法刷新手牌', 'Not enough action points to refresh your hand');
-      return;
-    }
-    this.events.emit('spend-elixir', HAND_REROLL_COST);
-    this.reloadCards();
-  }
-
   tryDeploy(x: number, z: number): boolean {
     const card = this.selected;
     if (!card) return false;
@@ -804,12 +804,13 @@ export class HUD {
     const ok = this.onDeploy(def, x, z);
     if (ok) {
       this.events.emit('spend-elixir', def.cost);
-      this.onSpent(card);
+      this.selected = null;
+      this.refreshCardStates();
       if (effect) this.showToast('导弹已发射', 'Missile launched');
       else this.showToast('已下达部署指令', 'Deployment ordered');
     } else {
       if (effect) this.showToast('请选择战场内的导弹落点', 'Choose a missile target on the battlefield');
-      else if (isPatrolAircraft(def.model)) this.showToast('请选择离边缘更远的盘旋点', 'Choose a patrol center farther from the edge');
+      else if (isPatrolAircraft(def.model)) this.showToast('请选择战场内的盘旋点', 'Choose a patrol center on the battlefield');
       else if (def.flightAltitude > 0) this.showToast('请选择战场内的飞行落点', 'Choose a flight destination on the battlefield');
       else this.showToast('请选择战场内、避开主基地的落点', 'Choose a destination on the battlefield clear of the HQ');
     }
@@ -869,6 +870,7 @@ export class HUD {
 
   showBattle(team: Team): void {
     this.playerTeam = team;
+    this.cardTier = this.baseLevel;
     this.root.dataset.playerTeam = team;
     this.root.classList.remove('choosing-team');
     this.introEl.classList.add('hidden');
@@ -886,8 +888,9 @@ export class HUD {
     // 清理全部血条标签
     for (const label of this.labels.values()) label.el.remove();
     this.labels.clear();
-    for (const cd of this.cards) cd.el.remove();
+    this.cardList.replaceChildren();
     this.cards = [];
+    this.cardTier = BASE_PROGRESSION.startLevel;
     this.selected = null;
     this.introEl.classList.remove('hidden');
     this.root.classList.add('choosing-team');

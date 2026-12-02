@@ -230,7 +230,7 @@ function tiledNoise(gridSize: number, resolution: number, random: () => number) 
   };
 }
 
-/** 烘焙可平铺的草地与裸土颜色，渲染时只需采样一张纹理。 */
+/** 烘焙可平铺的青绿与草黄地表。 */
 function buildGroundTexture(worldSize: number): THREE.DataTexture {
   const resolution = 2048;
   const random = seededRandom(0x47368d2b);
@@ -246,17 +246,16 @@ function buildGroundTexture(worldSize: number): THREE.DataTexture {
     for (let x = 0; x < resolution; x++) {
       const wet = moisture(x, y);
       const patch = meadow(x, y);
-      const earth = soil(x, y);
+      const ground = soil(x, y);
       const canopy = turf(x, y);
       const grain = grit(x, y);
-      const dry = THREE.MathUtils.smoothstep(0.56 * patch + 0.24 * earth + 0.20 * (1 - wet), 0.45, 0.73);
-      const bare = THREE.MathUtils.smoothstep(earth * 0.57 + canopy * 0.43, 0.46, 0.83) * dry;
+      const dry = THREE.MathUtils.smoothstep(0.56 * patch + 0.24 * ground + 0.20 * (1 - wet), 0.38, 0.73);
       const green = THREE.MathUtils.smoothstep(wet * 0.75 + canopy * 0.25, 0.33, 0.78) * (1 - dry);
       const flecks = (grain - 0.5) * 8 + (canopy - 0.5) * 15 + (fineGrit(x, y) - 0.5) * 7 + (random() - 0.5) * 3;
       const pixel = (y * resolution + x) * 4;
-      pixels[pixel] = 103 - green * 14 + dry * 29 + bare * 19 + flecks;
-      pixels[pixel + 1] = 114 + green * 10 + dry * 5 + bare * 11 + flecks;
-      pixels[pixel + 2] = 82 - green * 4 - dry * 6 + bare * 18 + flecks;
+      pixels[pixel] = 111 - green * 27 + dry * 49 + flecks;
+      pixels[pixel + 1] = 137 + green * 5 + dry * 13 + flecks;
+      pixels[pixel + 2] = 78 - green * 10 - dry * 7 + flecks;
       pixels[pixel + 3] = 255;
     }
   }

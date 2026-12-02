@@ -22,6 +22,12 @@ const textures = {
     const rays = (0.5 + 0.5 * Math.cos(angle * 6 + 0.5)) ** 6;
     return Math.max(0, 1 - Math.hypot(x, y) / (0.49 + 0.49 * rays)) ** 1.45;
   }),
+  flame: effectTexture((x, y) => {
+    const height = (1 - y) * 0.5;
+    const width = (0.14 + 0.58 * (1 - height)) * Math.sin(height * Math.PI) ** 0.48;
+    const center = 0.18 * Math.sin(height * 5.3) * height;
+    return Math.max(0, 1 - Math.abs(x - center) / Math.max(0.02, width)) ** 1.25 * Math.sin(height * Math.PI) ** 0.4;
+  }),
   smoke: effectTexture((x, y) => {
     const radius = Math.hypot(x, y);
     const angle = Math.atan2(y, x);

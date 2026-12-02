@@ -13,7 +13,6 @@ import {
   EditorTable,
   FLIGHT_ALTITUDE_ROW,
   MAX_TARGET_ALTITUDE_ROW,
-  MAX_UNIT_COST,
   MAX_UNIT_STARS,
   PIECE_TYPE_ROW,
   STAR_LEVEL_ROW,
@@ -70,8 +69,8 @@ export class EditorPage {
         <div>
           <h1 class="icon-label">${icon('settings')} ${localized('棋子参数数据库', 'Unit Stats Database')}</h1>
           <div class="hint">${localized(
-            `点击列头加号可插入兵种。费用最高 ${MAX_UNIT_COST} 点，星级决定解锁等级。防空架设时间为 ${AIR_DEFENSE_DEPLOYMENT_TIME.min}–${AIR_DEFENSE_DEPLOYMENT_TIME.max} 秒。射高是可攻击的目标高度上限。修改自动保存。`,
-            `Use the plus button in a column header to insert a unit. Cost is capped at ${MAX_UNIT_COST} AP. Stars set the unlock level. Air defense setup takes ${AIR_DEFENSE_DEPLOYMENT_TIME.min}–${AIR_DEFENSE_DEPLOYMENT_TIME.max}s. Target ceiling is the highest altitude a unit can attack. Changes save automatically.`,
+            `点击列头加号可插入兵种。费用为 1 点及以上的整数，星级决定解锁等级。防空架设时间为 ${AIR_DEFENSE_DEPLOYMENT_TIME.min}–${AIR_DEFENSE_DEPLOYMENT_TIME.max} 秒。射高是可攻击的目标高度上限。修改自动保存。`,
+            `Use the plus button in a column header to insert a unit. Cost is a whole number starting at 1 AP. Stars set the unlock level. Air defense setup takes ${AIR_DEFENSE_DEPLOYMENT_TIME.min}–${AIR_DEFENSE_DEPLOYMENT_TIME.max}s. Target ceiling is the highest altitude a unit can attack. Changes save automatically.`,
           )}</div>
         </div>
         <div class="editor-actions">
@@ -129,10 +128,10 @@ export class EditorPage {
             }
             if (isDeploymentTime || isAltitude || isCost || isStarLevel) {
               const airDefenseTime = isDeploymentTime && Number(t.cells[defenseRow]?.[ci]) === 1;
-              const min = isStarLevel ? minimumUnitStars(resolvePieceDesign(name)) : airDefenseTime ? AIR_DEFENSE_DEPLOYMENT_TIME.min : 0;
-              const max = isCost ? MAX_UNIT_COST : isStarLevel ? MAX_UNIT_STARS : airDefenseTime ? AIR_DEFENSE_DEPLOYMENT_TIME.max : undefined;
+              const min = isCost ? 1 : isStarLevel ? minimumUnitStars(resolvePieceDesign(name)) : airDefenseTime ? AIR_DEFENSE_DEPLOYMENT_TIME.min : 0;
+              const max = isStarLevel ? MAX_UNIT_STARS : airDefenseTime ? AIR_DEFENSE_DEPLOYMENT_TIME.max : undefined;
               const limit = max === undefined ? '' : ` max="${max}"`;
-              return `<td><input type="number" min="${min}"${limit} step="${isStarLevel ? 1 : 'any'}" data-cell="${ri},${ci}" aria-label="${escapeHtml(`${name} ${r}`)}" value="${escapeHtml(String(v))}"></td>`;
+              return `<td><input type="number" min="${min}"${limit} step="${isStarLevel || isCost ? 1 : 'any'}" data-cell="${ri},${ci}" aria-label="${escapeHtml(`${name} ${r}`)}" value="${escapeHtml(String(v))}"></td>`;
             }
             return `<td><input type="text" data-cell="${ri},${ci}" value="${escapeHtml(String(v))}"></td>`;
           })

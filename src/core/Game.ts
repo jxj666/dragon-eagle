@@ -20,6 +20,7 @@ import type { Tower } from '../entities/Tower';
 import type { Unit } from '../entities/Unit';
 
 const groundSize = 400 * MAP_SCALE;
+type CombatSound = { weapon: WeaponKind; position: THREE.Vector3 };
 
 export class Game {
   private canvas: HTMLCanvasElement;
@@ -33,6 +34,8 @@ export class Game {
   private arena: ArenaMap = ARENA_MAPS.small;
   private events = new EventBus();
   private readonly audio = new GameAudio();
+  private readonly soundFrustum = new THREE.Frustum();
+  private readonly soundProjection = new THREE.Matrix4();
   private battle: BattleSystem;
   private readonly deploymentIndicator: DeploymentIndicator;
   private deploymentPointer: { x: number; y: number } | null = null;
@@ -94,7 +97,7 @@ export class Game {
       new CardArtwork(this.renderer),
       (card, x, z) => {
         if (!this.started || this.paused) return false;
-        if (!this.economy.canSpend(card.cost)) return false;
+        if (card.stars > this.economy.baseLevel || !this.economy.canSpend(card.cost)) return false;
         return this.playCard(card, this.playerTeam, x, z);
       },
       this.audio,
@@ -125,14 +128,13 @@ export class Game {
 
     // 事件接线
     this.events.on('unit-spawned', (unit: Unit) => {
-      if (unit.team === this.playerTeam) this.audio.play('deploy');
+      if (unit.team === this.playerTeam) this.audio.play('deploy', 'signal', this.audibleAt(unit.mesh.position));
     });
-    this.events.on('combat-shot', (weapon: WeaponKind) => this.audio.shot(weapon));
-    this.events.on('combat-impact', (weapon: WeaponKind) => this.audio.impact(weapon));
-    this.events.on('missile-flight', ({ duration }: { duration: number }) => this.audio.missileFlight(duration));
-    this.events.on('missile-impact', () => this.audio.missileImpact());
-    this.events.on('town-neutralized', () => this.audio.play('neutral'));
-    this.events.on('town-captured', (town: Tower) => this.audio.play(town.team === this.playerTeam ? 'capture' : 'loseSite'));
+    this.events.on('combat-shot', ({ weapon, position }: CombatSound) => this.audio.shot(weapon, this.audibleAt(position)));
+    this.events.on('combat-impact', ({ weapon, position }: CombatSound) => this.audio.impact(weapon, this.audibleAt(position)));
+    this.events.on('missile-impact', (position: THREE.Vector3) => this.audio.play('missileImpact', 'impact', this.audibleAt(position)));
+    this.events.on('town-neutralized', (town: Tower) => this.audio.play('neutral', 'signal', this.audibleAt(town.pos)));
+    this.events.on('town-captured', (town: Tower) => this.audio.play(town.team === this.playerTeam ? 'capture' : 'loseSite', 'signal', this.audibleAt(town.pos)));
     this.events.on('spend-elixir', (cost: number) => this.economy.spend(cost));
     this.events.on('toggle-test-mode', () => {
       if (this.started && !this.paused) this.economy.toggleUnlimited();
@@ -167,10 +169,9 @@ export class Game {
       if (position) this.camera.focusOn(position);
     });
     this.events.on('editor-closed', () => {
-      // 编辑器关闭：重载兵种数据并刷新手牌
+      // 编辑器关闭：重载兵种数据及当前星级卡牌。
       reloadUnitDefs();
       this.hud.reloadCards();
-      this.ai.refreshHand();
     });
     this.events.on('game-pause', (paused: boolean) => {
       this.paused = paused;
@@ -193,6 +194,13 @@ export class Game {
 
   private get opponentTeam(): Team {
     return this.playerTeam === 'ally' ? 'enemy' : 'ally';
+  }
+
+  private readonly inSoundViewport = (position: Readonly<THREE.Vector3>): boolean => this.soundFrustum.containsPoint(position);
+
+  private audibleAt(position: THREE.Vector3): () => boolean {
+    const point = position.clone();
+    return () => this.started && !this.paused && this.inSoundViewport(point);
   }
 
   private playCard(card: CardDef, team: Team, x: number, z: number): boolean {
@@ -239,7 +247,7 @@ export class Game {
     this.audio.play('start');
     this.audio.startMusic(team);
     this.playerTeam = team;
-    this.economy.reset(this.arena.elixirCap, this.startLevel);
+    this.economy.reset(this.startLevel);
     this.ai.reset(this.startLevel);
     this.battle.setMainBaseLevel(team, this.startLevel);
     this.battle.setMainBaseLevel(this.opponentTeam, this.startLevel);
@@ -262,7 +270,7 @@ export class Game {
     this.updateArenaLighting();
     this.battle.reset(arena);
     this.refreshTerrain();
-    this.economy.reset(arena.elixirCap);
+    this.economy.reset();
     this.camera.faceTeam(this.playerTeam, arena);
     this.updateScore();
   }
@@ -343,14 +351,21 @@ export class Game {
     this.camera.update();
 
     if (this.started && !this.paused) {
+      const view = this.camera.camera;
+      view.updateMatrixWorld();
+      this.soundFrustum.setFromProjectionMatrix(this.soundProjection.multiplyMatrices(view.projectionMatrix, view.matrixWorldInverse));
       const opponent = this.opponentTeam;
       this.economy.update(dt, this.battle.getElixirBonus(this.playerTeam));
       this.ai.update(
         dt, opponent, this.battle.getElixirBonus(opponent), this.arena,
         () => this.battle.getMinimapState(opponent),
-        (card, { x, z }) => this.battle.planDeployment(card.id, opponent, x, z)?.destination,
+        (card, { x, z }) => {
+          const plan = this.battle.planDeployment(card.id, opponent, x, z);
+          return plan ? { destination: plan.destination, entry: plan.order.entry } : undefined;
+        },
       );
       this.battle.update(dt);
+      if (this.started) this.audio.updateWorldSounds(this.battle.visibleMissileFlights(this.inSoundViewport));
       this.minimapRefresh -= dt;
       if (this.minimapRefresh <= 0 || !this.started) this.refreshMinimap();
     }

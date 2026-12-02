@@ -155,7 +155,8 @@ export class Unit implements Footprint {
     }
 
     if (this.deploymentGoal) {
-      this.move(this.deploymentGoal, dt, obstacles);
+      if (this.patrolCenter) this.flyToDeployment(this.deploymentGoal, dt);
+      else this.move(this.deploymentGoal, dt, obstacles);
       const distance = groundDistanceSquared(this.pos, this.deploymentGoal);
       if (distance < 1e-8 || this.settledNearSite(distance, dt)) {
         this.deploymentGoal = null;
@@ -278,6 +279,21 @@ export class Unit implements Footprint {
 
   private get moveSpeed(): number {
     return Math.max(0.2, this.stats.speed ?? 2.2);
+  }
+
+  private flyToDeployment(goal: GroundPoint, dt: number): void {
+    const dx = goal.x - this.pos.x;
+    const dz = goal.z - this.pos.z;
+    const distance = Math.hypot(dx, dz);
+    const step = this.moveSpeed * dt;
+    if (distance <= step) {
+      this.pos.x = goal.x;
+      this.pos.z = goal.z;
+      return;
+    }
+    this.pos.x += dx * step / distance;
+    this.pos.z += dz * step / distance;
+    this.face(goal);
   }
 
   private move(goal: GroundPoint, dt: number, obstacles: readonly Footprint[]): void {

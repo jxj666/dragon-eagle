@@ -39,9 +39,9 @@ const BASE_ARENA_WIDTH = 32;
 const BASE_ARENA_DEPTH = 36;
 
 export const ARENA_MAPS = {
-  small: { name: '小型', width: BASE_ARENA_WIDTH * MAP_SCALE, depth: BASE_ARENA_DEPTH * MAP_SCALE, townRows: 1, townColumns: 3, largeTownsPerSide: 1, baseVision: 10, elixirCap: 20 },
-  medium: { name: '中型', width: 48 * MAP_SCALE, depth: 54 * MAP_SCALE, townRows: 2, townColumns: 3, largeTownsPerSide: 2, baseVision: 15, elixirCap: 25 },
-  large: { name: '大型', width: 72 * MAP_SCALE, depth: 80 * MAP_SCALE, townRows: 3, townColumns: 4, largeTownsPerSide: 3, baseVision: 20, elixirCap: 30 },
+  small: { name: '小型', width: BASE_ARENA_WIDTH * MAP_SCALE, depth: BASE_ARENA_DEPTH * MAP_SCALE, townRows: 1, townColumns: 3, largeTownsPerSide: 1, baseVision: 10 },
+  medium: { name: '中型', width: 48 * MAP_SCALE, depth: 54 * MAP_SCALE, townRows: 2, townColumns: 3, largeTownsPerSide: 2, baseVision: 15 },
+  large: { name: '大型', width: 72 * MAP_SCALE, depth: 80 * MAP_SCALE, townRows: 3, townColumns: 4, largeTownsPerSide: 3, baseVision: 20 },
 } as const;
 
 export type ArenaSize = keyof typeof ARENA_MAPS;
@@ -58,9 +58,9 @@ export const ELIXIR = {
   bonusPerLargeTown: 0.3,
 };
 
-export function regenerateElixir(current: number, dt: number, bonus: number, cap: number): number {
+export function regenerateElixir(current: number, dt: number, bonus: number): number {
   const rate = ELIXIR.regenPerSec * (1 + bonus);
-  return Math.min(cap, current + rate * dt);
+  return current + rate * dt;
 }
 
 /** 阵营色：龙方（ally）红旗、鹰方（enemy）蓝旗 */
@@ -83,8 +83,6 @@ export const BATTLE = {
   maxPenetrationMultiplier: 2,
 };
 
-export const HAND_SIZE = 8;
-export const HAND_REROLL_COST = 2;
 
 // ---------- 兵种数据库缓存（来自编辑器的单表，按阵营行拆分） ----------
 let allyDefs: UnitDef[] = [];

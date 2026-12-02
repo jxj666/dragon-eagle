@@ -5,7 +5,7 @@
 《龙与鹰》是一款在浏览器中运行的 3D 即时兵棋策略游戏。选择龙方或鹰方与电脑对战，消耗行动点出牌，争夺提供视野和行动点加成的中立城镇，率先摧毁对方主基地即可获胜。
 
 - **对局设置**：支持小型、中型和大型地图，三档电脑难度，以及 1–5 星起步。
-- **卡牌部署**：普通卡到达落点后自主行动，驻留卡架设驻守或在空中盘旋，效果卡在指定区域触发效果。
+- **卡牌部署**：从已解锁的星级直接选牌，行动点可持续累积。普通卡到达落点后自主行动，驻留卡架设驻守或在空中盘旋，效果卡在指定区域触发效果。
 - **战机**：歼-10 和 F-16 各有对空和对地两种驻留卡。对地版飞行高度更低，专门打击地面单位和主基地。
 - **阵营地标**：双方各有八种地标。地标建筑最多五层，保留代表性的外观。每种地标在一局中最多出现一次，随机放在所在城镇的旗杆旁。鼠标悬停或未选牌时轻点地标可查看名称。
   - 龙方：天安门、布达拉宫、天坛、东方明珠、101 大厦、大雁塔、中银大厦、凤凰国际。
@@ -90,7 +90,7 @@ dragon-eagle/
     │   ├── EconomySystem.ts      # 行动点
     │   └── AISystem.ts           # 敌方 AI
     ├── ui/
-    │   ├── HUD.ts                # 手牌、行动点、血条、暂停与退出
+    │   ├── HUD.ts                # 星级选牌、行动点、血条、暂停与退出
     │   └── EditorPage.ts         # 棋子参数编辑页
     └── utils/math.ts
 ```
@@ -105,7 +105,7 @@ A: 编辑器的棋子参数保存在浏览器 localStorage，刷新后继续使�
 
 ## English
 
-**Long & Eagle** is a browser-based 3D real-time strategy game. Play as Dragon or Eagle against the computer, spend action points to deploy cards, and send ground units to capture neutral towns. Captured towns grant vision and speed up action point recovery. Destroy the enemy HQ to win.
+**Long & Eagle** is a browser-based 3D real-time strategy game. Play as Dragon or Eagle against the computer, choose cards from unlocked star tiers, and deploy them with action points that accumulate without a cap. Send ground units to capture towns for vision and faster AP recovery. Destroy the enemy HQ to win.
 
 - Choose from three map sizes and three AI difficulty levels. Both sides start with the selected star tier, from 1 to 5.
 - Standard units move and fight after arriving. Stationary units set up or patrol. Effect cards trigger an effect near the chosen point.

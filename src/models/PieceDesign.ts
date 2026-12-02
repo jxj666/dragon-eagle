@@ -67,7 +67,6 @@ export type StationaryAirDefenseDesign = 'hq16f' | 'patriot' | 'hq9' | 'typhon';
 
 export const BATTLE_MODEL_SCALE = 0.7;
 export const INFANTRY_MODEL_SCALE = 0.8;
-export const INFANTRY_DEPLOYMENT_COUNT = 3;
 export const AIRCRAFT_PATROL_RADIUS = 5;
 export const FIGHTER_ALTITUDE = 16;
 export const GROUND_ATTACK_ALTITUDE_OFFSET = 1;
@@ -149,10 +148,6 @@ export function canEngageTarget(
 
 export function isStationaryUnit({ model }: { model: PieceDesign }): boolean {
   return model === 'm777' || isPatrolAircraft(model) || isStationaryAirDefenseDesign(model);
-}
-
-export function unitDeploymentCount(design: PieceDesign): number {
-  return design === 'rifleman' || design === 'infantry' ? INFANTRY_DEPLOYMENT_COUNT : 1;
 }
 
 export type WeaponKind = 'rifle' | 'machineGun' | 'autocannon' | 'cannon' | 'artillery' | 'rocket' | 'airMissile';

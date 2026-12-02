@@ -31,7 +31,7 @@ export class Projectile {
   private readonly muzzle: THREE.Sprite;
   private readonly exhaustSmoke?: THREE.Sprite;
   private readonly impact: WeaponImpact;
-  private readonly flightTime: number;
+  readonly flightDuration: number;
   private readonly path = new THREE.Vector3();
   private readonly head = new THREE.Vector3();
   private readonly tail = new THREE.Vector3();
@@ -46,8 +46,9 @@ export class Projectile {
     private readonly damage: number,
     private readonly showLaunch: boolean,
     targetVisible: boolean,
-    private readonly onImpact?: () => void,
+    private readonly onImpact?: (position: THREE.Vector3) => void,
     terrainHeightCorrection = 0,
+    readonly aircraftMissile = false,
   ) {
     this.style = styles[kind];
     this.usesMissileModel = kind === 'rocket' || kind === 'airMissile';
@@ -55,7 +56,7 @@ export class Projectile {
     this.path.subVectors(this.to, from);
     // The visible trajectory follows the models, while hit timing uses logical altitudes.
     const distance = Math.hypot(this.path.x, this.path.y + terrainHeightCorrection, this.path.z);
-    this.flightTime = Math.max(0.09, distance / this.style.speed);
+    this.flightDuration = Math.max(0.09, distance / this.style.speed);
     this.tracer = new THREE.Mesh(this.usesMissileModel ? rocketGeometry : tracerGeometry, new THREE.MeshBasicMaterial({
       color: this.usesMissileModel ? 0xe8e4d0 : this.style.color,
       transparent: true,
@@ -73,15 +74,23 @@ export class Projectile {
     this.update(0, targetVisible);
   }
 
+  get flightRemaining(): number {
+    return Math.max(0, this.flightDuration - this.elapsed);
+  }
+
+  get visibleFlightPosition(): Readonly<THREE.Vector3> | undefined {
+    return this.tracer.visible ? this.head : undefined;
+  }
+
   update(dt: number, targetVisible: boolean, applyDamage = true): boolean {
-    const wasTraveling = this.elapsed < this.flightTime;
+    const wasTraveling = this.elapsed < this.flightDuration;
     const targetAlive = this.target.alive();
     if (wasTraveling && targetAlive) {
       this.to.copy(this.target.getHitPosition());
       this.path.subVectors(this.to, this.from);
     }
     this.elapsed += dt;
-    const progress = Math.min(1, this.elapsed / this.flightTime);
+    const progress = Math.min(1, this.elapsed / this.flightDuration);
     const traveling = progress < 1;
     this.tracer.visible = traveling && this.showLaunch && targetVisible;
     this.tip.visible = this.tracer.visible;
@@ -121,9 +130,9 @@ export class Projectile {
     } else {
       if (wasTraveling && targetAlive && applyDamage) {
         this.target.takeDamage(this.damage);
-        if (targetVisible) this.onImpact?.();
+        if (targetVisible) this.onImpact?.(this.to.clone());
       }
-      const fade = (this.elapsed - this.flightTime) / this.style.impactTime;
+      const fade = (this.elapsed - this.flightDuration) / this.style.impactTime;
       if (fade >= 1) return true;
       if (this.impact.visible) this.impact.update(this.to, fade, this.target.pos.y === 0);
     }

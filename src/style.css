@@ -160,23 +160,6 @@ body {
   pointer-events: none;
 }
 
-#elixir-bar {
-  height: 26px;
-  border-radius: 14px;
-  background: rgba(20, 28, 44, 0.75);
-  border: 2px solid rgba(255, 255, 255, 0.35);
-  overflow: hidden;
-  position: relative;
-}
-
-#elixir-fill {
-  height: 100%;
-  width: 50%;
-  border-radius: 12px;
-  background: linear-gradient(90deg, #b5179e, #f72585);
-  transition: width 0.12s ease-out;
-}
-
 #elixir-text {
   position: absolute;
   inset: 0;
@@ -1264,7 +1247,6 @@ body {
   }
 
   #btn-upgrade-base,
-  #btn-reroll,
   #btn-test-mode {
     min-height: 40px;
     padding: 0 8px;

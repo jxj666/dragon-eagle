@@ -11,7 +11,7 @@ const minInterval = { ui: 0.038, signal: 0, shot: 0.082, impact: 0.09 };
 
 const shotEffects: Record<WeaponKind, SoundEffect> = {
   rifle: 'rifleShot', machineGun: 'machineGunShot', autocannon: 'autocannonShot', cannon: 'cannonShot',
-  artillery: 'artilleryShot', rocket: 'rocketShot', airMissile: 'airMissileShot',
+  artillery: 'artilleryShot', rocket: 'rocketShot', airMissile: 'airMissileFlight',
 };
 const impactEffects: Record<WeaponKind, SoundEffect> = {
   rifle: 'rifleImpact', machineGun: 'machineGunImpact', autocannon: 'autocannonImpact', cannon: 'cannonImpact',
@@ -24,6 +24,13 @@ interface MusicVoice {
   source: AudioBufferSourceNode;
   gain: GainNode;
   startedAt: number;
+}
+
+interface MissileFlightAudio {
+  key: object;
+  duration: number;
+  remaining: number;
+  aircraft: boolean;
 }
 
 function readPreference(): boolean {
@@ -44,7 +51,8 @@ export class GameAudio {
   private readonly buffers = new Map<SoundEffect, AudioBuffer>();
   private readonly last = { ui: -Infinity, signal: -Infinity, shot: -Infinity, impact: -Infinity };
   private combatVoices = 0;
-  private readonly missileVoices = new Set<AudioBufferSourceNode>();
+  private readonly missileVoices = new Map<object, AudioBufferSourceNode>();
+  private readonly worldVoices = new Map<AudioBufferSourceNode, () => boolean>();
   private readonly musicBuffers = new Map<Team, AudioBuffer>();
   private musicTeam?: Team;
   private musicVoice?: MusicVoice;
@@ -60,7 +68,7 @@ export class GameAudio {
     if (muted) {
       this.pending = undefined;
       this.releaseMusic(true);
-      this.stopMissileFlights();
+      this.stopWorldSounds();
     }
     try {
       localStorage.setItem(soundPreference, muted ? '1' : '0');
@@ -115,33 +123,40 @@ export class GameAudio {
     }
   }
 
-  shot(kind: WeaponKind): void {
-    this.play(shotEffects[kind], 'shot');
+  shot(kind: WeaponKind, audible: () => boolean): void {
+    this.play(shotEffects[kind], 'shot', audible);
   }
 
-  impact(kind: WeaponKind): void {
-    this.play(impactEffects[kind], 'impact');
+  impact(kind: WeaponKind, audible: () => boolean): void {
+    this.play(impactEffects[kind], 'impact', audible);
   }
 
-  missileFlight(duration: number): void {
+  updateWorldSounds(flights: Iterable<MissileFlightAudio>): void {
     const context = this.context;
     if (!context || context.state !== 'running' || !this.mixer || this.mutedState || this.musicPaused) return;
-    if (this.missileVoices.size >= 4 || !Number.isFinite(duration) || duration <= 0) return;
-    const voice = context.createBufferSource();
-    const buffer = this.soundBuffer(context, 'missileFlight');
-    voice.buffer = buffer;
-    voice.playbackRate.value = buffer.duration / duration;
-    voice.connect(this.mixer);
-    this.missileVoices.add(voice);
-    voice.onended = () => {
-      this.missileVoices.delete(voice);
-      voice.disconnect();
-    };
-    voice.start();
-  }
-
-  missileImpact(): void {
-    this.play('missileImpact');
+    for (const [voice, audible] of this.worldVoices) {
+      if (audible()) continue;
+      voice.stop();
+      this.worldVoices.delete(voice);
+    }
+    const visible = Array.from(flights);
+    for (const [key, voice] of this.missileVoices) {
+      if (visible.some((flight) => flight.key === key)) continue;
+      voice.stop();
+      this.missileVoices.delete(key);
+    }
+    for (const { key, duration, remaining, aircraft } of visible) {
+      if (this.missileVoices.size >= 4) break;
+      if (remaining < 0.045 || this.missileVoices.has(key)) continue;
+      const voice = context.createBufferSource();
+      const buffer = this.soundBuffer(context, aircraft ? 'airMissileFlight' : 'missileFlight');
+      voice.buffer = buffer;
+      voice.playbackRate.value = buffer.duration / duration;
+      voice.connect(this.mixer);
+      this.missileVoices.set(key, voice);
+      voice.onended = () => voice.disconnect();
+      voice.start(0, buffer.duration * (1 - remaining / duration));
+    }
   }
 
   startMusic(team: Team): void {
@@ -154,7 +169,7 @@ export class GameAudio {
     this.musicPaused = paused;
     if (paused) {
       this.releaseMusic(true);
-      this.stopMissileFlights();
+      this.stopWorldSounds();
     } else {
       this.syncMusic();
     }
@@ -162,18 +177,18 @@ export class GameAudio {
 
   stopMusic(): void {
     this.releaseMusic(false);
-    this.stopMissileFlights();
+    this.stopWorldSounds();
     this.musicTeam = undefined;
     this.musicOffset = 0;
     this.musicPaused = false;
   }
 
-  play(effect: SoundEffect, channel: Channel = 'signal'): void {
+  play(effect: SoundEffect, channel: Channel = 'signal', audible?: () => boolean): void {
     const context = this.context;
-    if (this.mutedState || !context || !this.mixer) return;
+    if (this.mutedState || !context || !this.mixer || (audible && !audible())) return;
     const combat = channel === 'shot' || channel === 'impact';
     if (context.state !== 'running') {
-      if (this.resuming && !combat) this.pending = { effect, channel };
+      if (this.resuming && !combat && !audible) this.pending = { effect, channel };
       return;
     }
     const now = context.currentTime;
@@ -186,8 +201,10 @@ export class GameAudio {
       this.combatVoices++;
     }
     voice.connect(this.mixer);
+    if (audible) this.worldVoices.set(voice, audible);
     voice.onended = () => {
       voice.disconnect();
+      this.worldVoices.delete(voice);
       if (combat) this.combatVoices--;
     };
     this.last[channel] = now;
@@ -205,12 +222,11 @@ export class GameAudio {
     return buffer;
   }
 
-  private stopMissileFlights(): void {
-    for (const voice of this.missileVoices) {
-      voice.stop();
-      voice.disconnect();
-    }
+  private stopWorldSounds(): void {
+    for (const voice of this.missileVoices.values()) voice.stop();
     this.missileVoices.clear();
+    for (const voice of this.worldVoices.keys()) voice.stop();
+    this.worldVoices.clear();
   }
 
   private syncMusic(): void {

@@ -101,7 +101,7 @@
   padding: 3px;
 }
 
-#hud.tactical-hud:not(.choosing-team) :is(#ctrl-bar, #view-controls, #hand-actions) button {
+#hud.tactical-hud:not(.choosing-team) :is(#ctrl-bar, #view-controls, #hand-actions, .card-tiers) button {
   position: relative;
   inset: auto;
   justify-content: center;
@@ -135,7 +135,7 @@
   background: color-mix(in srgb, var(--tactical-raised) 77%, var(--tactical-brass));
 }
 
-#hud.tactical-hud:not(.choosing-team) :is(#ctrl-bar button, #view-controls button, #hand-actions button, #view-angle):focus-visible {
+#hud.tactical-hud:not(.choosing-team) :is(#ctrl-bar button, #view-controls button, #hand-actions button, .card-tiers button, #view-angle):focus-visible {
   outline: 2px solid var(--tactical-brass);
   outline-offset: 2px;
 }
@@ -342,13 +342,6 @@
   font-size: 21px;
 }
 
-#hud.tactical-hud:not(.choosing-team) .tactical-resource-track {
-  display: grid;
-  width: 100%;
-  max-width: 284px;
-  gap: 3px;
-}
-
 #hud.tactical-hud:not(.choosing-team) #elixir-text {
   position: static;
   display: block;
@@ -360,16 +353,37 @@
   white-space: nowrap;
 }
 
-#hud.tactical-hud:not(.choosing-team) #elixir-bar {
-  height: 6px;
-  border: 1px solid var(--tactical-line);
-  border-radius: 0;
-  background: var(--tactical-ink);
+.card-tiers {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 3px;
 }
 
-#hud.tactical-hud:not(.choosing-team) #elixir-fill {
-  background: linear-gradient(90deg, #9d7b43, #deb879);
-  border-radius: 0;
+#hud.tactical-hud:not(.choosing-team) .card-tiers button {
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0 4px;
+  justify-content: center;
+  font-size: 12px;
+  gap: 2px;
+  touch-action: manipulation;
+}
+
+#hud.tactical-hud:not(.choosing-team) .card-tiers button:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+
+#hud.tactical-hud:not(.choosing-team) .card-tiers button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--tactical-brass) 25%, var(--tactical-panel));
+  border-color: var(--tactical-brass);
+  color: var(--tactical-text);
+}
+
+.card-tier-empty {
+  margin: 10px;
+  color: var(--tactical-text);
+  font-size: 13px;
 }
 
 #hud.tactical-hud:not(.choosing-team) #hand-actions {
@@ -607,6 +621,17 @@
 @media (max-width: 375px) {
   #hud.tactical-hud:not(.choosing-team) {
     --hud-tool: 32px;
+  }
+
+  #hud.tactical-hud:not(.choosing-team) .tactical-console-tools {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px;
+  }
+
+  #hud.tactical-hud:not(.choosing-team) .card-tiers {
+    grid-row: 2;
+    grid-column: 1 / -1;
   }
 }
 
