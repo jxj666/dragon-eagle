@@ -1,2 +1,2 @@
-/** Linear sampling density for curved surfaces, cloth and terrain. */
-export const MODEL_DETAIL = 2;
+/** Linear sampling density for model silhouettes, surface details and cloth. */
+export const MODEL_DETAIL = 4;

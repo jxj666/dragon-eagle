@@ -215,6 +215,7 @@ function lincolnMemorial(parts: LandmarkParts): void {
 
   const addColumn = (x: number, z: number) => {
     parts.flutedColumn(0.010, 0.014, 0.246, x, 0.348, z, marble);
+    parts.cylinder(0.018, 0.012, 0.014, x, 0.467, z, marble, 7);
     parts.box(0.034, 0.015, 0.034, x, 0.474, z, frieze);
     parts.box(0.034, 0.010, 0.034, x, 0.225, z, frieze);
   };
@@ -226,6 +227,13 @@ function lincolnMemorial(parts: LandmarkParts): void {
   }
 
   parts.box(0.927, 0.061, 0.557, 0, 0.512, back, marble);
+  for (const side of [-1, 1]) {
+    for (let index = 0; index < 4 * MODEL_DETAIL; index++) {
+      const u = (index + 0.5) / (4 * MODEL_DETAIL) - 0.5;
+      parts.box(0.023, 0.014, 0.013, 0.894 * u, 0.535, back + side * 0.279, frieze);
+      parts.box(0.013, 0.014, 0.019, side * 0.464, 0.535, back + 0.53 * u, frieze);
+    }
+  }
   parts.box(0.950, 0.027, 0.580, 0, 0.558, back, frieze);
   parts.box(0.806, 0.057, 0.468, 0, 0.599, back, marble);
   parts.box(0.831, 0.018, 0.488, 0, 0.633, back, frieze);

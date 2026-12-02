@@ -92,6 +92,9 @@ function buildTent(team: Team, add: (geometry: THREE.BufferGeometry, color: numb
   const flap = fabric.clone().multiplyScalar(0.68).getHex();
   const seam = fabric.clone().lerp(new THREE.Color(0xf8dec4), 0.34).getHex();
   const eyelet = 0x8c7657;
+  const cord = new THREE.Vector3();
+  const up = new THREE.Vector3(0, 1, 0);
+  const rotation = new THREE.Quaternion();
   add(canvas, campColors[team]);
   add(new THREE.BoxGeometry(halfLength * 2 + 0.035, 0.027, 0.032).translate(0, ridgeHeight, 0), seam);
 
@@ -108,6 +111,14 @@ function buildTent(team: Team, add: (geometry: THREE.BufferGeometry, color: numb
         .translate(x, (ridgeHeight + eaveHeight) / 2 + 0.011, side * halfDepth / 2), seam);
       add(new THREE.BoxGeometry(0.045, 0.19, 0.043).rotateX(side * 0.22)
         .translate(x, 0.086, side * (halfDepth + 0.014)), eyelet);
+      const anchor = new THREE.Vector3(x * 1.13, 0.018, side * (halfDepth + 0.117));
+      const tie = new THREE.Vector3(x, eaveHeight + 0.018, side * (halfDepth - 0.008));
+      cord.subVectors(anchor, tie);
+      const line = new THREE.CylinderGeometry(0.006, 0.006, cord.length(), 6 * MODEL_DETAIL);
+      line.applyQuaternion(rotation.setFromUnitVectors(up, cord.normalize()));
+      add(line.translate(...tie.lerp(anchor, 0.5).toArray()), seam);
+      add(new THREE.BoxGeometry(0.023, 0.035, 0.020).rotateX(side * 0.27)
+        .translate(...anchor.toArray()), eyelet);
     }
     add(new THREE.BoxGeometry(halfLength * 2 + 0.008, 0.028, 0.024)
       .translate(0, eaveHeight, side * halfDepth), seam);

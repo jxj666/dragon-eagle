@@ -1,9 +1,9 @@
 import type { ArenaMap } from '../config';
 import type { Footprint } from './Arena';
-import { MODEL_DETAIL } from '../models/ModelDetail';
 
 export const MAX_TERRAIN_RELIEF = 0.9;
-const targetSpacing = 1 / MODEL_DETAIL;
+// The ground mesh and placement sampling share the same grid.
+const targetSpacing = 0.5;
 
 function ease(value: number): number {
   const t = Math.max(0, Math.min(1, value));
@@ -42,7 +42,7 @@ export class ArenaTerrain {
     const stepX = width / this.columns;
     const stepZ = depth / this.rows;
     // Include a cell diagonal so any triangle beneath a building stays flat.
-    const flatMargin = Math.hypot(stepX, stepZ) * MODEL_DETAIL;
+    const flatMargin = Math.hypot(stepX, stepZ) * 2;
 
     for (let row = 1; row < this.rows; row++) {
       const z = row * stepZ - depth / 2;

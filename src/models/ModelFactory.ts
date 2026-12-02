@@ -11,10 +11,25 @@ function buildBroadleaf(): THREE.BufferGeometry {
   for (const side of [-1, 1]) {
     parts.beam(new THREE.Vector3(0, 0.49, 0), new THREE.Vector3(side * 0.18, 0.82, 0.07), 0.028, 0x625746);
   }
-  parts.add(new THREE.IcosahedronGeometry(1, MODEL_DETAIL).scale(0.38, 0.37, 0.35).translate(-0.04, 0.94, -0.04), 0x647c4d);
-  parts.add(new THREE.IcosahedronGeometry(1, 1).scale(0.25, 0.25, 0.27).translate(0.23, 0.79, 0.10), 0x788857);
-  parts.add(new THREE.IcosahedronGeometry(1, 1).scale(0.28, 0.24, 0.29).translate(-0.20, 0.74, 0.11), 0x53684a);
-  parts.add(new THREE.IcosahedronGeometry(1, 1).scale(0.18, 0.19, 0.22).translate(0.08, 1.12, -0.09), 0x758755);
+  for (const [color, x, y, z, w, h, d] of [
+    [0x647c4d, -0.04, 0.93, -0.04, 0.34, 0.32, 0.33],
+    [0x778b55, 0.23, 0.79, 0.10, 0.24, 0.22, 0.25],
+    [0x53684a, -0.20, 0.74, 0.11, 0.27, 0.24, 0.27],
+    [0x80925c, 0.08, 1.12, -0.09, 0.18, 0.19, 0.22],
+    [0x5b7449, 0.16, 0.88, -0.24, 0.21, 0.19, 0.20],
+    [0x70854f, -0.25, 0.96, -0.15, 0.20, 0.18, 0.19],
+  ]) {
+    const crown = new THREE.IcosahedronGeometry(1, MODEL_DETAIL / 2);
+    const position = crown.getAttribute('position');
+    for (let i = 0; i < position.count; i++) {
+      const px = position.getX(i);
+      const py = position.getY(i);
+      const pz = position.getZ(i);
+      const spread = 1 + 0.09 * Math.sin(7 * px + 4 * py) * Math.cos(6 * pz - x * 10);
+      position.setXYZ(i, px * spread, py * spread, pz * spread);
+    }
+    parts.add(crown.scale(w, h, d).translate(x, y, z), color);
+  }
   return parts.merge();
 }
 
@@ -239,7 +254,7 @@ function buildGroundTextures(worldSize: number): [THREE.DataTexture, THREE.DataT
   const soil = tiledNoise(41, resolution, random);
   const turf = tiledNoise(107, resolution, random);
   const grit = tiledNoise(526, resolution, random);
-  const fineGrit = tiledNoise(526 * MODEL_DETAIL, resolution, random);
+  const fineGrit = tiledNoise(1052, resolution, random);
   const pixels = new Uint8Array(resolution ** 2 * 4);
   const rainy = new Uint8Array(pixels.length);
 

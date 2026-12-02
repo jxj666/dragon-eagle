@@ -28,6 +28,13 @@ function tiananmen(parts: LandmarkParts): void {
   }
   parts.tiledRoof(0.96, 0.58, 0.644, 0.115, roof);
   parts.box(0.61, 0.14, 0.29, 0, 0.767, 0, vermilion);
+  for (const facing of [-1, 1]) {
+    for (const x of [-0.24, -0.12, 0, 0.12, 0.24]) {
+      parts.box(0.079, 0.073, 0.014, x, 0.781, facing * 0.152, 0x57352d);
+      parts.box(0.010, 0.073, 0.015, x, 0.781, facing * 0.158, 0xcf9761);
+      parts.box(0.095, 0.012, 0.016, x, 0.819, facing * 0.160, gold);
+    }
+  }
   parts.box(0.78, 0.024, 0.45, 0, 0.832, 0, gold);
   parts.tiledRoof(0.80, 0.47, 0.844, 0.13, roof);
   parts.box(0.39, 0.027, 0.055, 0, 0.979, 0, gold);
@@ -70,11 +77,25 @@ function templeOfHeaven(parts: LandmarkParts): void {
     const level = plazaHeight + 0.067 * tier;
     parts.cylinder(radius, radius, 0.071, 0, level + 0.034, 0, limestone, 16);
     parts.cylinder(radius + 0.012, radius + 0.012, 0.018, 0, level + 0.069, 0, stone, 16);
+    const posts = 6 * MODEL_DETAIL;
+    const railRadius = radius - 0.014;
+    for (let index = 1; index < posts; index++) {
+      const angle = index * Math.PI * 2 / posts;
+      parts.box(0.018, 0.047, 0.018, Math.sin(angle) * railRadius, level + 0.090, Math.cos(angle) * railRadius, limestone);
+      if (index === posts - 1) continue;
+      const chord = 2 * railRadius * Math.sin(Math.PI / posts);
+      parts.add(new THREE.BoxGeometry(chord, 0.012, 0.010)
+        .translate(0, level + 0.107, railRadius * Math.cos(Math.PI / posts))
+        .rotateY(angle + Math.PI / posts), stone);
+    }
+    parts.box(0.11, 0.054, 0.061, 0, level + 0.027, radius + 0.021, limestone);
   }
   parts.cylinder(0.237, 0.237, 0.35, 0, 0.465, 0, 0x6e3631, 16);
   for (let index = 0; index < 12; index++) {
     const angle = index * Math.PI / 6;
     parts.cylinder(0.024, 0.025, 0.31, Math.sin(angle) * 0.255, 0.47, Math.cos(angle) * 0.255, vermilion, 8);
+    parts.add(new THREE.BoxGeometry(0.084, 0.044, 0.030).translate(0, 0.601, 0.251).rotateY(angle), shadowBlue);
+    parts.add(new THREE.BoxGeometry(0.043, 0.028, 0.034).translate(0, 0.626, 0.267).rotateY(angle), gold);
   }
   for (const [radius, y] of [[0.43, 0.625], [0.345, 0.80], [0.255, 0.953]]) {
     parts.cylinder(radius * 0.95, radius * 0.95, 0.033, 0, y + 0.016, 0, gold, 16);
@@ -104,7 +125,7 @@ function orientalPearl(parts: LandmarkParts): void {
   ] as const;
   for (const [radius, y] of [[0.248, 0.63], [0.182, 1.16], [0.082, 1.50]]) {
     for (const [start, end, segments, color] of bands) {
-      const surface = new THREE.SphereGeometry(radius, 12 * MODEL_DETAIL, segments, 0, 2 * Math.PI,
+      const surface = new THREE.SphereGeometry(radius, 12 * MODEL_DETAIL, segments * MODEL_DETAIL / 2, 0, 2 * Math.PI,
         start * Math.PI, (end - start) * Math.PI);
       parts.add(surface.scale(1, 0.88, 1).translate(0, y, 0), color);
     }

@@ -64,16 +64,39 @@ export class LandmarkParts {
   }
 
   tiledRoof(w: number, d: number, y: number, height: number, color: number): void {
-    // Keep four corners, with more cross sections to describe the eave-to-ridge sweep.
     const profile = [[1, 0], [0.91, 0.14], [0.77, 0.29], [0.60, 0.52], [0.43, 0.75], [0.29, 1]];
-    for (let course = 1; course < profile.length; course++) {
-      const [bottom, low] = profile[course - 1];
-      const [top, high] = profile[course];
-      const rise = (high - low) * height;
-      const shell = new THREE.CylinderGeometry(top * Math.SQRT1_2, bottom * Math.SQRT1_2, rise, 4, 1, true)
-        .rotateY(Math.PI / 4).scale(w, 1, d).translate(0, y + (high + low) * height / 2, 0);
-      this.add(shell, new THREE.Color(color).multiplyScalar(course % 2 ? 1 : 0.91).getHex());
+    const rows = (profile.length - 1) * MODEL_DETAIL;
+    const columns = 12 * MODEL_DETAIL;
+    const positions: number[] = [];
+    const uvs: number[] = [];
+    const indices: number[] = [];
+    for (let row = 0; row <= rows; row++) {
+      const course = Math.min(Math.floor(row / MODEL_DETAIL), profile.length - 2);
+      const t = row / MODEL_DETAIL - course;
+      const width = THREE.MathUtils.lerp(profile[course][0], profile[course + 1][0], t);
+      const rise = THREE.MathUtils.lerp(profile[course][1], profile[course + 1][1], t);
+      for (let col = 0; col <= columns; col++) {
+        const u = col / columns;
+        const lateral = u * 2 - 1;
+        const upturn = 0.28 * (1 - rise) ** 2 * lateral ** 6;
+        const rib = (col % 4 === 2 ? 0.033 : 0) * width;
+        positions.push(lateral * width / 2, y + height * (rise + upturn + rib), width / 2);
+        uvs.push(u, row / rows);
+        if (col === columns || row === rows) continue;
+        const start = row * (columns + 1) + col;
+        const next = start + columns + 1;
+        indices.push(start, start + 1, next, start + 1, next + 1, next);
+      }
     }
+    const shell = new THREE.BufferGeometry();
+    shell.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    shell.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    shell.setIndex(indices);
+    shell.computeVertexNormals();
+    for (let face = 0; face < 4; face++) {
+      this.add(shell.clone().rotateY(face * Math.PI / 2).scale(w, 1, d), color);
+    }
+    shell.dispose();
     this.box(w * 0.30, 0.013, d * 0.30, 0, y + height, 0, color);
   }
 
