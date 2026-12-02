@@ -16,6 +16,7 @@ export class Tower {
   // ---------- 占领状态 ----------
   /** 正在占领据点的队伍（null = 未在占领）。 */
   occupyTeam: Team | null = null;
+  flashUntil = 0;
   /** 当前阶段累计的连续占领时间（秒）。 */
   private occupyProgress = 0;
   constructor(
@@ -49,7 +50,7 @@ export class Tower {
     this.occupyProgress = 0;
   }
 
-  advanceOccupation(attacker: Team, dt: number): 'neutralized' | 'captured' | undefined {
+  advanceOccupation(attacker: Team, dt: number, time: number): 'neutralized' | 'captured' | undefined {
     if (this.isMainBase) return;
     if (this.occupyTeam !== attacker) {
       this.resetOccupation();
@@ -60,6 +61,7 @@ export class Tower {
     if (this.occupyProgress + 1e-9 < OCCUPY.townStageTime) return;
     this.occupyProgress = 0;
     this.occupyTeam = null;
+    this.flashUntil = time + 2.4;
 
     if (this.team) {
       this.mesh.setCloth(this.team, true);

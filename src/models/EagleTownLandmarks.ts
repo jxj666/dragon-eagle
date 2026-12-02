@@ -122,6 +122,8 @@ function whiteHouse(parts: LandmarkParts): void {
 }
 
 function pentagon(parts: LandmarkParts): void {
+  const heightScale = 3.375;
+  const windowsPerSide = 6;
   const pentagonalPath = (path: THREE.Path, radius: number) => {
     for (let corner = 0; corner < 5; corner++) {
       const angle = corner * Math.PI * 2 / 5 + Math.PI / 2;
@@ -133,8 +135,6 @@ function pentagon(parts: LandmarkParts): void {
     path.closePath();
   };
 
-  parts.box(0.99, 0.021, 0.99, 0, 0.12, 0, 0x74836b);
-  parts.box(0.85, 0.013, 0.85, 0, 0.134, 0, 0x9a9783);
   for (let ring = 0; ring < 5; ring++) {
     const radius = 0.504 - ring * 0.076;
     const outline = new THREE.Shape();
@@ -142,22 +142,31 @@ function pentagon(parts: LandmarkParts): void {
     const courtyard = new THREE.Path();
     pentagonalPath(courtyard, radius - 0.054);
     outline.holes.push(courtyard);
-    const height = (0.113 - ring * 0.007) * 1.5;
+    const height = (0.113 - ring * 0.007) * heightScale;
     parts.add(new THREE.ExtrudeGeometry(outline, { depth: height, bevelEnabled: false })
-      .rotateX(-Math.PI / 2).translate(0, 0.137, 0), ring % 2 === 0 ? 0xc4c4b4 : 0xaaa998);
+      .rotateX(-Math.PI / 2), ring % 2 === 0 ? 0xc4c4b4 : 0xaaa998);
     // The five straight facades stay legible as the roof rings step inward.
     for (let side = 0; side < 5; side++) {
       const yaw = side * Math.PI * 2 / 5;
       const apothem = radius * Math.cos(Math.PI / 5);
       const length = radius * 2 * Math.sin(Math.PI / 5);
-      parts.add(new THREE.BoxGeometry(length * 0.89, 0.009, 0.010)
-        .translate(0, 0.137 + height * 0.78, apothem + 0.001).rotateY(yaw), 0x8a8f85);
+      parts.add(new THREE.BoxGeometry(length * 0.89, 0.006 * heightScale, 0.010)
+        .translate(0, height * 0.78, apothem + 0.001).rotateY(yaw), 0x8a8f85);
+      if (ring !== 0) continue;
+      const windowSpacing = length / (windowsPerSide + 2);
+      for (let column = 0; column < windowsPerSide; column++) {
+        const x = (column - (windowsPerSide - 1) / 2) * windowSpacing;
+        for (const level of [0.27, 0.55]) {
+          parts.add(new THREE.BoxGeometry(windowSpacing * 0.63, height * 0.15, 0.010)
+            .translate(x, height * level, apothem + 0.003).rotateY(yaw), shade);
+        }
+      }
     }
   }
-  parts.add(new THREE.CylinderGeometry(0.123, 0.123, 0.023, 5).translate(0, 0.151, 0), 0x758964);
+  parts.add(new THREE.CylinderGeometry(0.123, 0.123, 0.023, 5).translate(0, 0.0115, 0), 0x758964);
   for (let corner = 0; corner < 5; corner++) {
     const angle = corner * Math.PI * 2 / 5;
-    parts.sphere(0.024, Math.cos(angle) * 0.073, 0.178, Math.sin(angle) * 0.073, 0x536c4e);
+    parts.sphere(0.024, Math.cos(angle) * 0.073, 0.0385, Math.sin(angle) * 0.073, 0x536c4e);
   }
 }
 

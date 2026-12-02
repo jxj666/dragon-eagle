@@ -230,8 +230,8 @@ function tiledNoise(gridSize: number, resolution: number, random: () => number) 
   };
 }
 
-/** 烘焙可平铺的青绿与草黄地表。 */
-function buildGroundTexture(worldSize: number): THREE.DataTexture {
+/** 两种天气共用地块轮廓，分别烘焙干湿地表颜色。 */
+function buildGroundTextures(worldSize: number): [THREE.DataTexture, THREE.DataTexture] {
   const resolution = 2048;
   const random = seededRandom(0x47368d2b);
   const moisture = tiledNoise(5, resolution, random);
@@ -241,6 +241,7 @@ function buildGroundTexture(worldSize: number): THREE.DataTexture {
   const grit = tiledNoise(526, resolution, random);
   const fineGrit = tiledNoise(526 * MODEL_DETAIL, resolution, random);
   const pixels = new Uint8Array(resolution ** 2 * 4);
+  const rainy = new Uint8Array(pixels.length);
 
   for (let y = 0; y < resolution; y++) {
     for (let x = 0; x < resolution; x++) {
@@ -253,23 +254,33 @@ function buildGroundTexture(worldSize: number): THREE.DataTexture {
       const green = THREE.MathUtils.smoothstep(wet * 0.75 + canopy * 0.25, 0.33, 0.78) * (1 - dry);
       const flecks = (grain - 0.5) * 8 + (canopy - 0.5) * 15 + (fineGrit(x, y) - 0.5) * 7 + (random() - 0.5) * 3;
       const pixel = (y * resolution + x) * 4;
-      pixels[pixel] = 111 - green * 27 + dry * 49 + flecks;
-      pixels[pixel + 1] = 137 + green * 5 + dry * 13 + flecks;
-      pixels[pixel + 2] = 78 - green * 10 - dry * 7 + flecks;
+      // 晴天用淡草绿与浅土黄混合，压低大块干土的红棕反差。
+      const paleSoil = dry * 0.78 + (1 - green) * 0.18;
+      const dryDetail = flecks * 0.52;
+      pixels[pixel] = 145 + paleSoil * 54 + dryDetail;
+      pixels[pixel + 1] = 174 + paleSoil * 22 + dryDetail;
+      pixels[pixel + 2] = 113 + paleSoil * 42 + dryDetail;
       pixels[pixel + 3] = 255;
+      rainy[pixel] = 86 - green * 37 + dry * 40 + flecks * 0.8;
+      rainy[pixel + 1] = 89 + green * 14 - dry * 17 + flecks * 0.8;
+      rainy[pixel + 2] = 49 - green * 7 - dry * 5 + flecks * 0.8;
+      rainy[pixel + 3] = 255;
     }
   }
 
-  const texture = new THREE.DataTexture(pixels, resolution, resolution);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.setScalar(worldSize / 78);
-  texture.generateMipmaps = true;
-  texture.minFilter = THREE.LinearMipmapLinearFilter;
-  texture.magFilter = THREE.LinearFilter;
-  texture.anisotropy = 8;
-  texture.needsUpdate = true;
-  return texture;
+  const createTexture = (data: Uint8Array<ArrayBuffer>) => {
+    const texture = new THREE.DataTexture(data, resolution, resolution);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    texture.repeat.setScalar(worldSize / 78);
+    texture.generateMipmaps = true;
+    texture.minFilter = THREE.LinearMipmapLinearFilter;
+    texture.magFilter = THREE.LinearFilter;
+    texture.anisotropy = 8;
+    texture.needsUpdate = true;
+    return texture;
+  };
+  return [createTexture(pixels), createTexture(rainy)];
 }
 
 export function buildGroundGeometry(size: number, terrain: ArenaTerrain): THREE.PlaneGeometry {
@@ -301,13 +312,35 @@ export function buildGroundGeometry(size: number, terrain: ArenaTerrain): THREE.
   return geometry;
 }
 
-export function buildGround(size: number, terrain: ArenaTerrain): THREE.Mesh {
-  const ground = new THREE.Mesh(
-    buildGroundGeometry(size, terrain),
-    new THREE.MeshStandardMaterial({ map: buildGroundTexture(size), vertexColors: true, roughness: 1 }),
-  );
-  ground.receiveShadow = true;
-  return ground;
+export function buildGround(size: number, terrain: ArenaTerrain) {
+  const [dry, rainy] = buildGroundTextures(size);
+  const wetness = { value: 0 };
+  const material = new THREE.MeshStandardMaterial({ map: dry, vertexColors: true, roughness: 1 });
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.wetGroundMap = { value: rainy };
+    shader.uniforms.groundWetness = wetness;
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <map_pars_fragment>', `
+        #include <map_pars_fragment>
+        uniform sampler2D wetGroundMap;
+        uniform float groundWetness;
+      `)
+      .replace('#include <map_fragment>', `
+        if (groundWetness <= 0.0) {
+          diffuseColor *= texture2D(map, vMapUv);
+        } else if (groundWetness >= 1.0) {
+          diffuseColor *= texture2D(wetGroundMap, vMapUv);
+        } else {
+          diffuseColor *= mix(texture2D(map, vMapUv), texture2D(wetGroundMap, vMapUv), groundWetness);
+        }
+      `);
+  };
+  const mesh = new THREE.Mesh(buildGroundGeometry(size, terrain), material);
+  mesh.receiveShadow = true;
+  return {
+    mesh,
+    setWetness: (intensity: number) => { wetness.value = intensity; },
+  };
 }
 
 export function buildArenaOutline(width: number, depth: number): THREE.LineLoop {

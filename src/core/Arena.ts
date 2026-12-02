@@ -1,4 +1,7 @@
-import type { ArenaMap } from '../config';
+interface ArenaBounds {
+  width: number;
+  depth: number;
+}
 
 export interface GroundPoint {
   x: number;
@@ -12,18 +15,17 @@ export interface Footprint {
 
 interface MovementOptions {
   waitAtBlockedGoal?: boolean;
-  detourSide?: 1 | -1;
 }
 
 export function groundDistanceSquared(a: GroundPoint, b: GroundPoint): number {
   return (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
 }
 
-export function inArena({ x, z }: GroundPoint, arena: ArenaMap): boolean {
+export function inArena({ x, z }: GroundPoint, arena: ArenaBounds): boolean {
   return Math.abs(x) <= arena.width / 2 && Math.abs(z) <= arena.depth / 2;
 }
 
-export function clampToArena({ x, z }: GroundPoint, radius: number, arena: ArenaMap): GroundPoint {
+export function clampToArena({ x, z }: GroundPoint, radius: number, arena: ArenaBounds): GroundPoint {
   const right = arena.width / 2 - radius;
   const far = arena.depth / 2 - radius;
   return { x: Math.max(-right, Math.min(right, x)), z: Math.max(-far, Math.min(far, z)) };
@@ -41,7 +43,7 @@ const OFFSETS = [25, -25, 50, -50, 75, -75, 100, -100, 125, -125]
 const collisionGap = 0.002;
 
 /** 沿一条射线计算棋子在碰到边界或其他棋子之前可移动的距离。 */
-function clearance(mover: Footprint, dx: number, dz: number, limit: number, obstacles: readonly Footprint[], arena: ArenaMap): number {
+function clearance(mover: Footprint, dx: number, dz: number, limit: number, obstacles: readonly Footprint[], arena: ArenaBounds): number {
   const { x, z } = mover.pos;
   const right = arena.width / 2 - mover.radius;
   const far = arena.depth / 2 - mover.radius;
@@ -72,8 +74,8 @@ export function moveOnArena(
   goal: GroundPoint,
   amount: number,
   obstacles: readonly Footprint[],
-  arena: ArenaMap,
-  { waitAtBlockedGoal = true, detourSide = 1 }: MovementOptions = {},
+  arena: ArenaBounds,
+  { waitAtBlockedGoal = true }: MovementOptions = {},
 ): void {
   const dx = goal.x - mover.pos.x;
   const dz = goal.z - mover.pos.z;
@@ -114,9 +116,8 @@ export function moveOnArena(
   let fallbackZ = forwardZ;
   let fallbackStep = Math.min(step, direct);
   for (const { cos, sin } of OFFSETS) {
-    const turn = sin * detourSide;
-    const x = forwardX * cos - forwardZ * turn;
-    const z = forwardX * turn + forwardZ * cos;
+    const x = forwardX * cos - forwardZ * sin;
+    const z = forwardX * sin + forwardZ * cos;
     const available = clearance(mover, x, z, probe, nearby, arena);
     if (cos > 0 && available >= probe - 1e-8) {
       mover.pos.x += x * step;
@@ -143,7 +144,7 @@ const detourNeighbors = [
 
 /** Search nearby routes after steering stalls. Every edge uses the same swept-circle collision check. */
 export function findLocalDetour(
-  mover: Footprint, goal: GroundPoint, obstacles: readonly Footprint[], arena: ArenaMap,
+  mover: Footprint, goal: GroundPoint, obstacles: readonly Footprint[], arena: ArenaBounds,
 ): GroundPoint[] {
   const spacing = 0.55;
   const halfSize = 10;

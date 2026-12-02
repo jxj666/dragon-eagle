@@ -3,9 +3,10 @@
 // 「阵营」行区分归属：0 = 龙方(ally)，1 = 鹰方(enemy)。
 // 单元格兼容数字与文本；数据保存 localStorage，可导出 JSON。
 
-import { FIGHTER_ALTITUDE, GROUND_ATTACK_ALTITUDE_OFFSET, RECON_ALTITUDES, PieceDesign, highAltitudeInterceptCeiling, isAirDefenseDesign, isAntiTankInfantry, isFighterDesign, isGroundAttackFighter, isReconDesign, pieceFamily, resolvePieceDesign } from '../models/PieceDesign';
+import { FIGHTER_ALTITUDE, GROUND_ATTACK_ALTITUDE_OFFSET, RECON_ALTITUDES, PieceDesign, defaultRainResistance, highAltitudeInterceptCeiling, isAirDefenseDesign, isAntiTankInfantry, isFighterDesign, isGroundAttackFighter, isReconDesign, pieceFamily, resolvePieceDesign } from '../models/PieceDesign';
 import defaultPieces from './default-pieces.json';
 import v29PieceBalance from './v29-piece-balance.json';
+import v31PieceBalance from './v31-piece-balance.json';
 
 export interface EditorTable {
   /** 列：兵种棋子名称 */
@@ -33,16 +34,21 @@ export interface UnitDef {
   attackSpeed: number; // 攻速：每秒攻击次数
   deploymentTime: number; // 战斗姿态和行进姿态之间的转换时间（秒）
   visionRange: number; // 视野（世界单位）
+  supply: number;
+  moveSupply: number; // 每个世界单位
+  attackSupply: number; // 每次开火
+  rainResistance: number; // 1–10 对应 10%–100% 移速
   pieceType: string;
   attackPriority: string;
   model: PieceDesign;
   scale: number;
   speed?: number; // 移动速度（世界单位/秒）
   flying?: boolean;
-  moveDir?: number; // 移动方向偏好：0 = 左，1 = 右（若存在「移动」行）
 }
 
-const STORAGE_KEY = 'long-eagle-editor-v30';
+const STORAGE_KEY = 'long-eagle-editor-v32';
+const V31_STORAGE_KEY = 'long-eagle-editor-v31';
+const V30_STORAGE_KEY = 'long-eagle-editor-v30';
 const V29_STORAGE_KEY = 'long-eagle-editor-v29';
 const V28_STORAGE_KEY = 'long-eagle-editor-v28';
 const V27_STORAGE_KEY = 'long-eagle-editor-v27';
@@ -180,6 +186,11 @@ export const AIR_DEFENSE_ROW = '防空';
 export const PIECE_TYPE_ROW = '类型';
 export const ATTACK_PRIORITY_ROW = '优先攻击';
 export const DEPLOYMENT_TIME_ROW = '部署时间';
+export const LOGISTICS_ROWS = {
+  补给: 'supply', 移动耗补给: 'moveSupply', 攻击耗补给: 'attackSupply', 雨天抗性: 'rainResistance',
+} as const;
+type LogisticsField = (typeof LOGISTICS_ROWS)[keyof typeof LOGISTICS_ROWS];
+const logisticsFields = new Set<keyof UnitDef>(Object.values(LOGISTICS_ROWS));
 
 function attackDefaults(model: PieceDesign): { pieceType: string; attackPriority: string } {
   const family = pieceFamily(model);
@@ -237,13 +248,6 @@ const TEAM_ROW_NAMES = ['阵营', '所属阵营', '阵营归属', 'team'];
 
 export function isTeamRow(name: string): boolean {
   return TEAM_ROW_NAMES.includes(String(name).trim());
-}
-
-/** 移动方向行的名称（左 / 右；若存在则渲染下拉） */
-const MOVE_ROW_NAMES = ['移动', '移动方向', '方向', 'move'];
-
-export function isMoveRow(name: string): boolean {
-  return MOVE_ROW_NAMES.includes(String(name).trim());
 }
 
 export function defaultEditorTable(): EditorTable {
@@ -306,19 +310,26 @@ export function normalizeTable(t: EditorTable): EditorTable {
       return altitudeRow === MAX_TARGET_ALTITUDE_ROW ? defaultTargetAltitude(model, defense[col] === 1) : defaultAltitude(model);
     }));
   }
+  for (const [name, field] of Object.entries(LOGISTICS_ROWS)) {
+    if (!t.rows.some((row) => rowKey(row) === field)) {
+      t.rows.push(name);
+      t.cells.push(t.columns.map((column) => logisticsDefault(resolvePieceDesign(column), field)));
+    }
+  }
   return t;
 }
 
 /** 读取本地保存的单表；损坏时回退默认值 */
 export function loadEditorTable(): EditorTable {
-  for (const key of [STORAGE_KEY, V29_STORAGE_KEY, V28_STORAGE_KEY, V27_STORAGE_KEY, V26_STORAGE_KEY, V25_STORAGE_KEY, V24_STORAGE_KEY, V23_STORAGE_KEY, V22_STORAGE_KEY, V21_STORAGE_KEY, V20_STORAGE_KEY, V19_STORAGE_KEY, V18_STORAGE_KEY, V17_STORAGE_KEY, V16_STORAGE_KEY, V15_STORAGE_KEY, V14_STORAGE_KEY, V13_STORAGE_KEY, V12_STORAGE_KEY, V11_STORAGE_KEY, V10_STORAGE_KEY, V9_STORAGE_KEY, V8_STORAGE_KEY, V7_STORAGE_KEY, V6_STORAGE_KEY, V5_STORAGE_KEY, V4_STORAGE_KEY, V3_STORAGE_KEY, V2_STORAGE_KEY]) {
+  for (const key of [STORAGE_KEY, V31_STORAGE_KEY, V30_STORAGE_KEY, V29_STORAGE_KEY, V28_STORAGE_KEY, V27_STORAGE_KEY, V26_STORAGE_KEY, V25_STORAGE_KEY, V24_STORAGE_KEY, V23_STORAGE_KEY, V22_STORAGE_KEY, V21_STORAGE_KEY, V20_STORAGE_KEY, V19_STORAGE_KEY, V18_STORAGE_KEY, V17_STORAGE_KEY, V16_STORAGE_KEY, V15_STORAGE_KEY, V14_STORAGE_KEY, V13_STORAGE_KEY, V12_STORAGE_KEY, V11_STORAGE_KEY, V10_STORAGE_KEY, V9_STORAGE_KEY, V8_STORAGE_KEY, V7_STORAGE_KEY, V6_STORAGE_KEY, V5_STORAGE_KEY, V4_STORAGE_KEY, V3_STORAGE_KEY, V2_STORAGE_KEY]) {
     try {
       const raw = localStorage.getItem(key);
       if (!raw) continue;
       const parsed = JSON.parse(raw) as unknown;
       if (isValidTable(parsed)) {
         const table = normalizeTable(parsed);
-        const beforeCostBalance = key !== STORAGE_KEY;
+        const beforeRosterBalance = key !== STORAGE_KEY;
+        const beforeCostBalance = beforeRosterBalance && key !== V31_STORAGE_KEY && key !== V30_STORAGE_KEY;
         const beforeSniperBalance = beforeCostBalance && key !== V29_STORAGE_KEY;
         const beforeStarBalance = beforeSniperBalance && key !== V28_STORAGE_KEY;
         const beforeBalance = beforeStarBalance && key !== V27_STORAGE_KEY;
@@ -387,6 +398,9 @@ export function loadEditorTable(): EditorTable {
         if (beforeCostBalance) {
           for (const [name, previous] of Object.entries(v29PieceBalance)) applyDefaultBalance(table, name, previous);
         }
+        if (beforeRosterBalance) {
+          for (const [name, previous] of Object.entries(v31PieceBalance)) applyDefaultBalance(table, name, previous);
+        }
         for (const [index, row] of table.rows.entries()) {
           if (isCostRow(row)) table.cells[index] = table.cells[index].map((value) => clampUnitCost(Number(value)));
         }
@@ -439,6 +453,7 @@ const ROW_ALIASES: Record<string, keyof UnitDef> = {
   视野: 'visionRange',
   移动速度: 'speed',
   速度: 'speed',
+  ...LOGISTICS_ROWS,
 };
 
 function rowKey(name: string): string {
@@ -447,6 +462,16 @@ function rowKey(name: string): string {
 }
 
 const defaultRows = new Map(defaultPieces.rows.map((row, index) => [rowKey(row), index]));
+const defaultColumnsByModel = new Map(defaultPieces.columns.map((name, index) => [resolvePieceDesign(name), index]));
+
+export function logisticsDefault(model: PieceDesign, field: LogisticsField): number {
+  const column = defaultColumnsByModel.get(model);
+  const row = defaultRows.get(field);
+  if (column !== undefined && row !== undefined) return Number(defaultPieces.cells[row][column]);
+  if (field === 'rainResistance') return defaultRainResistance(model);
+  if (field === 'supply') return 100;
+  return field === 'moveSupply' ? 0.55 : 6;
+}
 
 function migrateEditorTable(table: EditorTable, key: string): void {
   if (key !== V16_STORAGE_KEY) {
@@ -638,15 +663,12 @@ function buildUnitDef(t: EditorTable, ci: number): UnitDef {
     const key = ROW_ALIASES[String(rowName).trim()];
     if (key) {
       const value = t.cells[ri]?.[ci];
+      if (logisticsFields.has(key) && (value === undefined || value === '' || !Number.isFinite(Number(value)))) return;
       if ((key === 'flightAltitude' || key === 'maxTargetAltitude' || key === 'stars' || key === 'airDefense') && (value === undefined || value === '')) return;
       const num = Number(value ?? 0);
       v[key] = Number.isFinite(num) ? num : 0;
     }
   });
-
-  // 移动方向行（若存在）：0 = 左，1 = 右
-  const moveRow = t.rows.findIndex(isMoveRow);
-  const moveDir = moveRow >= 0 ? Number(t.cells[moveRow]?.[ci] ?? 0) : undefined;
 
   const colName = t.columns[ci] ?? '兵种';
   const model = resolvePieceDesign(colName);
@@ -675,13 +697,16 @@ function buildUnitDef(t: EditorTable, ci: number): UnitDef {
     attackSpeed: damage > 0 ? Math.max(0.1, v.attackSpeed ?? 1) : 0,
     deploymentTime: clampDeploymentTime(v.deploymentTime ?? 0, airDefense),
     visionRange: Math.max(1, v.visionRange ?? 5),
+    supply: Math.max(1, v.supply ?? logisticsDefault(model, 'supply')),
+    moveSupply: Math.max(0, v.moveSupply ?? logisticsDefault(model, 'moveSupply')),
+    attackSupply: Math.max(0, v.attackSupply ?? logisticsDefault(model, 'attackSupply')),
+    rainResistance: flightAltitude > 0 ? 10 : Math.max(1, Math.min(10, v.rainResistance ?? logisticsDefault(model, 'rainResistance'))),
     pieceType: typeRow < 0 ? defaults.pieceType : String(t.cells[typeRow]?.[ci] ?? '').trim(),
     attackPriority: priorityRow < 0 ? defaults.attackPriority : String(t.cells[priorityRow]?.[ci] ?? '').trim(),
     model,
     scale: (isArmored ? 1 : 0.95) * 0.70,
     speed: Math.max(0.2, v.speed ?? (isArmored ? 1.8 : 2.6)),
     flying: flightAltitude > 0,
-    moveDir,
   };
 }
 

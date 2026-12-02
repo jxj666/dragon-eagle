@@ -8,6 +8,9 @@
   --tactical-muted: #b9b5a1;
   --tactical-red: #da846e;
   --tactical-blue: #a3c3d7;
+  --tactical-star-highlight: linear-gradient(180deg, #ffe8b7, var(--tactical-brass));
+  --tactical-star-border: #ffe4a9;
+  --tactical-star-glow: inset 0 1px #fff4d7, 0 0 9px #e6bc7266;
 }
 
 #hud.choosing-team::before {
@@ -253,6 +256,13 @@
   border-color: var(--tactical-brass);
   background: linear-gradient(#514837, #372f23);
   box-shadow: inset 2px 0 #d1b57e;
+}
+
+.start-level-options .map-option:has(input:checked) {
+  border-color: var(--tactical-star-border);
+  color: var(--tactical-ink);
+  background: var(--tactical-star-highlight);
+  box-shadow: var(--tactical-star-glow);
 }
 
 :is(.difficulty-options, .start-level-options) .map-option {

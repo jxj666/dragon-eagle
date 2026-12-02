@@ -101,7 +101,8 @@
   padding: 3px;
 }
 
-#hud.tactical-hud:not(.choosing-team) :is(#ctrl-bar, #view-controls, #hand-actions, .card-tiers) button {
+#hud.tactical-hud:not(.choosing-team) :is(#ctrl-bar, #view-controls, #hand-actions) button,
+#hud.tactical-hud:not(.choosing-team) .card-tiers button {
   position: relative;
   inset: auto;
   justify-content: center;
@@ -200,6 +201,25 @@
   width: 100%;
   min-width: 0;
   min-height: var(--hud-view-tool);
+}
+
+#hud.tactical-hud:not(.choosing-team) #view-controls #btn-group-select {
+  grid-column: 1 / -1;
+  justify-content: center;
+  gap: 5px;
+}
+
+#hud.tactical-hud:not(.choosing-team) #view-controls #btn-group-select > span {
+  position: static;
+  width: auto;
+  height: auto;
+  clip-path: none;
+}
+
+#hud.tactical-hud:not(.choosing-team) #view-controls #btn-group-select[aria-pressed='true'] {
+  border-color: var(--tactical-brass);
+  color: #f2e1ac;
+  background: #514530;
 }
 
 .view-angle-control {
@@ -366,18 +386,20 @@
   justify-content: center;
   font-size: 12px;
   gap: 2px;
+  cursor: pointer;
   touch-action: manipulation;
 }
 
 #hud.tactical-hud:not(.choosing-team) .card-tiers button:disabled {
   opacity: 0.42;
-  cursor: default;
+  cursor: not-allowed;
 }
 
 #hud.tactical-hud:not(.choosing-team) .card-tiers button[aria-pressed='true'] {
-  background: color-mix(in srgb, var(--tactical-brass) 25%, var(--tactical-panel));
-  border-color: var(--tactical-brass);
-  color: var(--tactical-text);
+  border-color: var(--tactical-star-border);
+  color: var(--tactical-ink);
+  background: var(--tactical-star-highlight);
+  box-shadow: var(--tactical-star-glow);
 }
 
 .card-tier-empty {

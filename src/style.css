@@ -35,7 +35,7 @@ body {
   cursor: grab;
 }
 
-#game-canvas.deploying {
+#game-canvas:is(.deploying, .group-selecting) {
   cursor: crosshair;
 }
 
@@ -178,12 +178,7 @@ body {
   border: 1px solid #82906f;
 }
 
-:is(.card, .guide-card)[data-card-type='stationary'] {
-  border-width: 2px;
-  border-style: dashed;
-}
-
-:is(.card, .guide-card)[data-card-type='effect'] {
+:is(.card, .guide-card)[data-card-type='special'] {
   border-width: 3px;
   border-style: double;
 }
@@ -342,21 +337,6 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.card-weapon-type {
-  color: #ebd8ac;
-  font-size: 0.88em;
-  overflow-wrap: anywhere;
-}
-
-.card:lang(en) .card-weapon-type {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  overflow-wrap: break-word;
-  text-wrap: pretty;
 }
 
 /* 提示 toast */
@@ -981,6 +961,42 @@ body {
 .world-label .hp-fill {
   height: 100%;
   transition: width 0.12s linear;
+}
+
+.world-label--unit {
+  align-items: flex-start;
+}
+
+.world-label--unit .supply-bar {
+  height: 2px;
+  width: 26px;
+  overflow: hidden;
+}
+
+.supply-fill {
+  height: 100%;
+  background: #79c5ff;
+}
+
+.world-unit-name.world-unit-name--selected {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 8px;
+  font-weight: 700;
+  text-shadow: 0 1px 3px #000, 0 0 4px #25251e;
+}
+
+.world-label--returning .supply-bar {
+  opacity: 0.4;
+}
+
+.unit-selection-box {
+  position: absolute;
+  z-index: 5;
+  pointer-events: none;
+  border: 1px solid #ffdfa9;
+  background: #ffe3aa26;
 }
 
 .world-label.ally .hp-fill {

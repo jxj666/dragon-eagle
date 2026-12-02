@@ -115,33 +115,6 @@ const englishWeaponTypes: Record<ReturnType<typeof pieceFamily>, string> = {
   artillery: 'Artillery', helicopter: 'Helicopter', fighter: 'Fighter', recon: 'Recon Aircraft', airDefense: 'Air Defense',
 };
 
-const shortEnglishRoles: Record<string, string> = {
-  'Stealth Fighter': 'Stealth',
-  'Stealth Attack Aircraft': 'Stealth Attack',
-  'Air Superiority Fighter': 'Air Superiority',
-  'Fleet Defense Fighter': 'Fleet Fighter',
-  'Anti-Tank Missile': 'AT Missile',
-  'Air Defense Missile': 'AA Missile',
-  'Armed Utility Vehicle': 'Armed 4×4',
-  'Main Battle Tank': 'Battle Tank',
-  'Truck-Mounted Howitzer': 'Truck Howitzer',
-  'Self-Propelled Howitzer': 'SP Howitzer',
-  'Wheeled Combat Vehicle': 'Armored 8×8',
-  'Attack Helicopter': 'Attack Helo',
-  'Light Helicopter': 'Light Helo',
-  'High-Altitude Recon Aircraft': 'High-Alt Recon',
-  'Self-Propelled AA Gun': 'SP AA Gun',
-  'Short-Range Air Defense': 'Short SAM',
-  'Medium-Range Air Defense': 'Medium SAM',
-  'Long-Range Air Defense': 'Long SAM',
-  'Gun and Missile Air Defense': 'Gun + SAM',
-  'Mobile Air Defense': 'Mobile AA',
-};
-
-export function compactEnglishRole(role: string): string {
-  return shortEnglishRoles[role] ?? role;
-}
-
 export function getCardIdentity(card: CardDef, language: Language = getLanguage()): CardIdentity {
   if (isEffectCard(card)) return (language === 'zh' ? missiles : englishMissiles)[card.id];
   const identity = units.get(card.name.trim());

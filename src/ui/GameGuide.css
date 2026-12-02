@@ -194,6 +194,11 @@ dialog.game-guide .guide-content h3 {
   color: var(--tactical-brass, #bda477);
 }
 
+.guide-stat-legend li[title],
+.guide-unit-stats dt[title] {
+  cursor: help;
+}
+
 .game-guide .guide-catalog section {
   --catalog-accent: var(--tactical-red, #da846e);
 }
@@ -231,19 +236,15 @@ dialog.game-guide .guide-catalog h3 {
 }
 
 .game-guide .guide-card img {
+  height: auto;
+  aspect-ratio: auto 128 / 156;
+  object-fit: contain;
   border: 1px solid #74715b;
   border-radius: 2px;
 }
 
 .game-guide .guide-card h4 {
   color: var(--tactical-text, #eee8d9);
-}
-
-.guide-card-type {
-  display: block;
-  color: var(--tactical-muted);
-  font-size: 11px;
-  line-height: 1.3;
 }
 
 .game-guide .guide-card dt {

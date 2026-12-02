@@ -6,14 +6,14 @@ import { version as appVersion } from '../../package.json';
 import { ARENA_MAPS, ArenaMap, BASE_PROGRESSION, DEFAULT_AI_DIFFICULTY, ELIXIR, getBaseUpgradeCost, getCardDefs, MatchResult, Team } from '../config';
 import type { AIDifficulty, ArenaSize } from '../config';
 import { EventBus } from '../core/EventBus';
-import { DEFAULT_VIEW_ANGLE, VIEW_ANGLES } from '../core/OrbitCamera';
+import { DEFAULT_VIEW_ANGLE, VIEW_ANGLES, type PointerPosition } from '../core/OrbitCamera';
 import { getCardType, isEffectCard, MISSILE_BLAST_DIAMETER } from '../data/EffectCards';
 import type { CardDef } from '../data/EffectCards';
 import { Tower } from '../entities/Tower';
 import { Unit } from '../entities/Unit';
 import { EditorPage } from './EditorPage';
 import { CardArtwork } from './CardArtwork';
-import { compactEnglishRole, getCardDisplayName, getCardIdentity } from './CardIdentity';
+import { getCardDisplayName, getCardIdentity } from './CardIdentity';
 import { mountFullscreenButton } from './Fullscreen';
 import { mountGameGuide } from './GameGuide';
 import { icon } from './Icons';
@@ -37,6 +37,8 @@ interface CardUI {
 interface WorldLabel {
   el: HTMLElement;
   fill: HTMLElement | null;
+  supplyFill: HTMLElement | null;
+  displayedSupply: number;
   isMainBase: boolean;
   getPos: (out: THREE.Vector3) => THREE.Vector3;
   getHp: () => number;
@@ -45,16 +47,17 @@ interface WorldLabel {
   screenX: number;
   screenY: number;
   displayedHp: number;
-  inspection?: { unit: Unit; centerHeight: number; radius: number };
+  inspection?: { unit: Unit; centerHeight: number; radius: number; selected: boolean; name?: HTMLSpanElement };
 }
 
-function healthBarWidth(hp: number, isMainBase: boolean): string {
-  return `${isMainBase ? hp / 10 : hp}px`;
+function unitHealthWidth(hp: number, maxHp: number): string {
+  const ratio = hp / maxHp;
+  return ratio > 2 / 3 ? '26px' : ratio > 1 / 3 ? '18px' : '10px';
 }
 
 const difficultyOptions: Record<AIDifficulty, Translation> = {
   easy: ['简单的敌人', 'Easy'],
-  normal: ['普通的敌人', 'Normal'],
+  normal: ['中等的敌人', 'Normal'],
   hard: ['冷酷的敌人', 'Hard'],
 };
 
@@ -69,6 +72,8 @@ export class HUD {
   private cardTier = BASE_PROGRESSION.startLevel;
   private cards: CardUI[] = [];
   private selected: CardUI | null = null;
+  private readonly selectionBox = document.createElement('div');
+  private readonly groupButton: HTMLButtonElement;
   private toastEl: HTMLElement;
   private toastTimer: number | undefined;
   private onDeploy: (card: CardDef, x: number, z: number) => boolean;
@@ -86,7 +91,6 @@ export class HUD {
   private readonly pickRay = new THREE.Raycaster();
   private readonly pickPosition = new THREE.Vector2();
   private readonly landmarkHits: THREE.Intersection[] = [];
-  private readonly unitName = document.createElement('span');
   private readonly landmarkName = document.createElement('span');
   private namedUnit: Unit | null = null;
   private namedLandmark: TownModel['landmark'];
@@ -109,7 +113,6 @@ export class HUD {
     this.onDeploy = onDeploy;
     updateDocumentLanguage();
     this.root.classList.add('tactical-hud', 'choosing-team');
-    this.unitName.className = 'world-unit-name';
     this.landmarkName.className = 'world-landmark-name';
 
     // 顶部栏
@@ -204,8 +207,14 @@ export class HUD {
         <select id="view-angle" ${translationAttrs("aria-label", "俯视角度", "View angle")}></select>
       </label>
       <button class="icon-label" id="btn-view-main-base" type="button" ${translationAttrs("title", "聚焦己方主基地", "Center on your HQ")}>${icon('flag')} <span>${localized("主基地居中", "Center HQ")}</span></button>
+      <button class="icon-label" id="btn-group-select" type="button" aria-pressed="false" ${translationAttrs("title", "框选己方棋子", "Box-select friendly units")}>${icon('box-select')} <span>${localized("群选", "Group select")}</span></button>
     `;
     mapPanel.appendChild(viewControls);
+    this.groupButton = viewControls.querySelector<HTMLButtonElement>('#btn-group-select')!;
+    this.groupButton.addEventListener('click', () => this.events.emit('toggle-group-selection', undefined));
+    this.selectionBox.className = 'unit-selection-box hidden';
+    this.selectionBox.setAttribute('aria-hidden', 'true');
+    this.root.appendChild(this.selectionBox);
     const viewAngle = viewControls.querySelector<HTMLSelectElement>('#view-angle')!;
     const customAngle = new Option('', '');
     customAngle.hidden = true;
@@ -527,10 +536,7 @@ export class HUD {
     const model = document.createElement('span');
     model.className = 'card-designation';
     bindTranslation(model, 'text', designationZh, designationEn);
-    const role = document.createElement('span');
-    role.className = 'card-weapon-type';
-    bindTranslation(role, 'text', weaponTypeZh, compactEnglishRole(weaponTypeEn));
-    name.append(model, role);
+    name.append(model);
     card.append(this.artwork.create(effect ? def.id : def.model, this.playerTeam), stars, cost, name);
     const entry = { def, el: card };
     card.addEventListener('click', () => this.selectCard(entry));
@@ -544,6 +550,7 @@ export class HUD {
       return;
     }
     this.selected = this.selected === card ? null : card;
+    if (this.selected) this.events.emit('card-selected', undefined);
     this.refreshCardStates();
     if (this.selected && isEffectCard(card.def)) {
       this.showToast('请选择导弹落点，爆炸会伤及地面友军和己方主基地', 'Choose a missile target. The blast can hit friendly ground units and your HQ.');
@@ -587,8 +594,56 @@ export class HUD {
     this.refreshCardStates();
   }
 
-  // ---------- 血条系统 ----------
-  /** 注册单位血条 */
+  // ---------- 选中与状态条 ----------
+  setGroupSelection(enabled: boolean): void {
+    this.groupButton.setAttribute('aria-pressed', String(enabled));
+  }
+
+  clearSelectedCard(): void {
+    this.selected = null;
+    this.refreshCardStates();
+  }
+
+  showSelectedUnits(selection: ReadonlySet<Unit>): void {
+    for (const label of this.labels.values()) {
+      const inspection = label.inspection;
+      if (!inspection) continue;
+      const selected = selection.has(inspection.unit);
+      if (inspection.selected === selected) continue;
+      inspection.selected = selected;
+      this.updateUnitName(label);
+    }
+  }
+
+  updateSelectionBox(start: PointerPosition | null, end: PointerPosition, complete: boolean): Unit[] {
+    this.selectionBox.classList.toggle('hidden', !start || complete);
+    if (!start) return [];
+    const rect = this.root.getBoundingClientRect();
+    const left = Math.min(start.x, end.x) - rect.left;
+    const top = Math.min(start.y, end.y) - rect.top;
+    const width = Math.abs(end.x - start.x);
+    const height = Math.abs(end.y - start.y);
+    if (!complete) {
+      Object.assign(this.selectionBox.style, {
+        left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px`,
+      });
+      return [];
+    }
+    const selected: Unit[] = [];
+    this.camera.updateMatrixWorld();
+    for (const { inspection } of this.labels.values()) {
+      if (!inspection || inspection.unit.team !== this.playerTeam || !inspection.unit.canReceiveOrders) continue;
+      const point = this.labelPosition.copy(inspection.unit.mesh.position);
+      point.y += inspection.centerHeight;
+      point.project(this.camera);
+      const x = (point.x + 1) * rect.width / 2;
+      const y = (1 - point.y) * rect.height / 2;
+      if (Math.abs(point.z) <= 1 && x >= left && x <= left + width && y >= top && y <= top + height) selected.push(inspection.unit);
+    }
+    return selected;
+  }
+
+  /** 注册单位状态条 */
   registerUnitLabel(unit: Unit): void {
     const bounds = new THREE.Box3().setFromObject(unit.mesh);
     const y = bounds.max.y - unit.mesh.position.y + 0.20;
@@ -596,6 +651,7 @@ export class HUD {
       unit,
       centerHeight: (bounds.min.y + bounds.max.y) / 2 - unit.mesh.position.y,
       radius: Math.max(bounds.max.x - bounds.min.x, bounds.max.y - bounds.min.y, bounds.max.z - bounds.min.z) / 2,
+      selected: false,
     };
     this.addLabel(
       unit.id,
@@ -609,22 +665,26 @@ export class HUD {
     );
   }
 
-  pickTargetAt(clientX: number, clientY: number, towns: readonly Tower[], touch = false): Unit | Tower | null {
+  pickTargetAt(clientX: number, clientY: number, towns: readonly Tower[], press?: 'mouse' | 'touch'): Unit | Tower | null {
     const rect = this.root.getBoundingClientRect();
     const x = (clientX - rect.left) / rect.width;
     const y = (clientY - rect.top) / rect.height;
     if (!rect.width || !rect.height || x < 0 || x > 1 || y < 0 || y > 1) return null;
     this.camera.updateMatrixWorld();
     this.pickRay.setFromCamera(this.pickPosition.set(x * 2 - 1, 1 - y * 2), this.camera);
-    const pixelRadius = (touch ? 15 : 5) * 2 / (rect.height * this.camera.projectionMatrix.elements[5]);
-    return this.pickUnit(pixelRadius) ?? this.pickLandmark(towns);
+    const anglePerPixel = 2 / (rect.height * this.camera.projectionMatrix.elements[5]);
+    const nearbyMargin = press === 'touch' ? 18 : press === 'mouse' ? 16 : 0;
+    const minimumHitRadius = press === 'touch' ? 15 : 5;
+    return this.pickUnit(minimumHitRadius * anglePerPixel, nearbyMargin * anglePerPixel) ?? this.pickLandmark(towns);
   }
 
-  private pickUnit(pixelRadius: number): Unit | null {
+  private pickUnit(minimumRadius: number, nearbyMargin: number): Unit | null {
     const { ray } = this.pickRay;
     const center = this.labelPosition;
     let best: Unit | null = null;
     let bestAngle = Infinity;
+    let nearby: Unit | null = null;
+    let nearbyAngle = Infinity;
     for (const { inspection } of this.labels.values()) {
       if (!inspection) continue;
       const { unit, centerHeight, radius } = inspection;
@@ -635,12 +695,19 @@ export class HUD {
       const depth = center.dot(ray.direction);
       if (depth < this.camera.near || depth > this.camera.far) continue;
       const angle = distanceSquared / depth ** 2;
-      if (angle <= Math.max(pixelRadius, radius / depth) ** 2 && angle < bestAngle) {
-        best = unit;
-        bestAngle = angle;
+      const hitRadius = Math.max(minimumRadius, radius / depth);
+      if (angle <= hitRadius ** 2) {
+        if (angle < bestAngle) {
+          best = unit;
+          bestAngle = angle;
+        }
+      } else if (nearbyMargin && !inspection.selected && unit.team === this.playerTeam && unit.canReceiveOrders &&
+          angle <= (hitRadius + nearbyMargin) ** 2 && angle < nearbyAngle) {
+        nearby = unit;
+        nearbyAngle = angle;
       }
     }
-    return best;
+    return best ?? nearby;
   }
 
   private pickLandmark(towns: readonly Tower[]): Tower | null {
@@ -682,14 +749,27 @@ export class HUD {
 
   private showUnitName(unit: Unit | null): void {
     if (unit === this.namedUnit) return;
+    const previous = this.namedUnit && this.labels.get(this.namedUnit.id);
     this.namedUnit = unit;
     const label = unit && this.labels.get(unit.id);
-    if (!label) {
-      this.unitName.remove();
-      return;
+    if (previous) this.updateUnitName(previous);
+    if (label) this.updateUnitName(label);
+  }
+
+  private updateUnitName(label: WorldLabel): void {
+    const inspection = label.inspection;
+    if (!inspection) return;
+    const { unit, selected } = inspection;
+    const shown = selected || unit === this.namedUnit;
+    if (!inspection.name && shown) {
+      const name = document.createElement('span');
+      name.className = 'world-unit-name';
+      bindTranslation(name, 'text', getCardDisplayName(unit.stats, 'zh'), getCardDisplayName(unit.stats, 'en'));
+      label.el.appendChild(name);
+      inspection.name = name;
     }
-    bindTranslation(this.unitName, 'text', getCardDisplayName(unit.stats, 'zh'), getCardDisplayName(unit.stats, 'en'));
-    label.el.appendChild(this.unitName);
+    inspection.name?.classList.toggle('hidden', !shown);
+    inspection.name?.classList.toggle('world-unit-name--selected', selected);
   }
 
   registerMainBaseLabel(base: Tower): void {
@@ -721,7 +801,13 @@ export class HUD {
     const el = document.createElement('div');
     el.className = `world-label ${team}`;
     if (showHealth) {
-      el.innerHTML = `<div class="hp-bar" style="width:${healthBarWidth(maxHp, isMainBase)}"><div class="hp-fill" style="width:${healthBarWidth(hp, isMainBase)}"></div></div>`;
+      if (isMainBase) {
+        el.innerHTML = `<div class="hp-bar" style="width:${maxHp / 10}px"><div class="hp-fill" style="width:${hp / 10}px"></div></div>`;
+      } else {
+        el.classList.add('world-label--unit');
+        el.innerHTML = `<div class="hp-bar" style="width:${unitHealthWidth(hp, maxHp)}"><div class="hp-fill"></div></div>
+          <div class="supply-bar"><div class="supply-fill"></div></div>`;
+      }
     }
     if (isMainBase) {
       el.classList.add('world-label--base');
@@ -736,6 +822,7 @@ export class HUD {
     this.labels.set(id, {
       el, fill: el.querySelector('.hp-fill'), isMainBase, getPos, getHp, maxHp, getVisible,
       screenX: NaN, screenY: NaN, displayedHp: hp, inspection,
+      supplyFill: el.querySelector('.supply-fill'), displayedSupply: NaN,
     });
   }
 
@@ -765,10 +852,24 @@ export class HUD {
       }
       if (!label.fill) continue;
       const hp = THREE.MathUtils.clamp(label.getHp(), 0, label.maxHp);
-      if (label.displayedHp === hp) continue;
-      label.displayedHp = hp;
-      label.fill.style.width = healthBarWidth(hp, label.isMainBase);
-      if (label.isMainBase) label.el.setAttribute('aria-valuenow', String(hp));
+      if (label.displayedHp !== hp) {
+        label.displayedHp = hp;
+        if (label.isMainBase) {
+          label.fill.style.width = `${hp / 10}px`;
+          label.el.setAttribute('aria-valuenow', String(hp));
+        } else {
+          label.fill.parentElement!.style.width = unitHealthWidth(hp, label.maxHp);
+        }
+      }
+      const unit = label.inspection?.unit;
+      if (label.supplyFill && unit) {
+        const supply = Math.round(100 * unit.supply / unit.stats.supply);
+        if (label.displayedSupply !== supply) {
+          label.displayedSupply = supply;
+          label.supplyFill.style.width = `${supply}%`;
+        }
+        label.el.classList.toggle('world-label--returning', unit.returning);
+      }
     }
     if (this.namedLandmark) this.projectLandmarkName(this.namedLandmark.mesh, width, height);
   }

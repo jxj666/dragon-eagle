@@ -1,6 +1,6 @@
 // ============ 棋子参数编辑页面（单表 + 阵营行） ============
 // 一张表：列是兵种棋子，行是棋子属性，均可添加或删除。
-// 「阵营」行：龙 / 鹰；「移动」行：左 / 右。单元格可直接编辑并自动保存。
+// 「阵营」行：龙 / 鹰。单元格可直接编辑并自动保存。
 
 import { EventBus } from '../core/EventBus';
 import { icon } from './Icons';
@@ -13,6 +13,8 @@ import {
   EditorTable,
   FLIGHT_ALTITUDE_ROW,
   MAX_TARGET_ALTITUDE_ROW,
+  LOGISTICS_ROWS,
+  logisticsDefault,
   MAX_UNIT_STARS,
   PIECE_TYPE_ROW,
   STAR_LEVEL_ROW,
@@ -22,7 +24,6 @@ import {
   escapeHtml,
   exportTableJson,
   isCostRow,
-  isMoveRow,
   isTeamRow,
   loadEditorTable,
   minimumUnitStars,
@@ -30,6 +31,18 @@ import {
 } from '../data/EditorData';
 import { resolvePieceDesign } from '../models/PieceDesign';
 import './EditorPage.css';
+
+const logisticsLabels = {
+  补给: 'Supply',
+  移动耗补给: 'Supply per unit of travel',
+  攻击耗补给: 'Supply per shot',
+  雨天抗性: 'Rain resistance',
+};
+
+function logisticsField(row: string): keyof typeof LOGISTICS_ROWS | undefined {
+  const label = row.trim();
+  return Object.hasOwn(LOGISTICS_ROWS, label) ? label as keyof typeof LOGISTICS_ROWS : undefined;
+}
 
 export class EditorPage {
   private root: HTMLElement;
@@ -101,7 +114,7 @@ export class EditorPage {
     const rowsHtml = t.rows
       .map((r, ri) => {
         const isTeam = isTeamRow(r);
-        const isMove = isMoveRow(r);
+        const logistics = logisticsField(r);
         const isType = r.trim() === PIECE_TYPE_ROW;
         const isPriority = r.trim() === ATTACK_PRIORITY_ROW;
         const isDeploymentTime = r.trim() === DEPLOYMENT_TIME_ROW;
@@ -115,9 +128,6 @@ export class EditorPage {
             if (isTeam) {
               return `<td><select data-cell="${ri},${ci}">${localizedOption('0', ...teamNames.ally, v === 0)}${localizedOption('1', ...teamNames.enemy, v === 1)}</select></td>`;
             }
-            if (isMove) {
-              return `<td><select data-cell="${ri},${ci}">${localizedOption('0', '左', 'Left', v === 0)}${localizedOption('1', '右', 'Right', v === 1)}</select></td>`;
-            }
             if (isType || isPriority) {
               const placeholder = isPriority ? translationAttrs('placeholder', '就近', 'Nearest target') : 'placeholder="兵 / 甲 / 空"';
               return `<td><input type="text" data-cell="${ri},${ci}" data-text-cell aria-label="${escapeHtml(`${name} ${r}`)}" ${placeholder} value="${escapeHtml(String(v))}"></td>`;
@@ -125,6 +135,12 @@ export class EditorPage {
             if (isAirDefense) {
               const enabled = Number(v) === 1;
               return `<td><select data-cell="${ri},${ci}" aria-label="${escapeHtml(`${name} ${r}`)}">${localizedOption('0', '否', 'No', !enabled)}${localizedOption('1', '是', 'Yes', enabled)}</select></td>`;
+            }
+            if (logistics) {
+              const min = logistics === '雨天抗性' || logistics === '补给' ? 1 : 0;
+              const max = logistics === '雨天抗性' ? ' max="10"' : '';
+              const value = t.cells[ri]?.[ci] === '' ? '' : v;
+              return `<td><input type="number" min="${min}"${max} step="any" data-cell="${ri},${ci}" ${translationAttrs('aria-label', `${name} ${logistics}`, `${name} ${logisticsLabels[logistics]}`)} value="${escapeHtml(String(value))}"></td>`;
             }
             if (isDeploymentTime || isAltitude || isCost || isStarLevel) {
               const airDefenseTime = isDeploymentTime && Number(t.cells[defenseRow]?.[ci]) === 1;
@@ -136,9 +152,8 @@ export class EditorPage {
             return `<td><input type="text" data-cell="${ri},${ci}" value="${escapeHtml(String(v))}"></td>`;
           })
           .join('');
-        const title = isTeam ? translationAttrs('title', '阵营：龙 / 鹰', 'Faction: Dragon or Eagle')
-          : isMove ? translationAttrs('title', '移动方向：左 / 右', 'Movement direction: left or right') : '';
-        const rowHead = isType || isPriority || isDeploymentTime || isAltitude || isStarLevel || isAirDefense ? escapeHtml(r) :
+        const title = isTeam ? translationAttrs('title', '阵营：龙 / 鹰', 'Faction: Dragon or Eagle') : '';
+        const rowHead = logistics ? localized(logistics, logisticsLabels[logistics]) : isType || isPriority || isDeploymentTime || isAltitude || isStarLevel || isAirDefense ? escapeHtml(r) :
           `<input class="name-input" data-row-name="${ri}" value="${escapeHtml(r)}" ${title}><button class="editor-del-btn icon-label" type="button" data-del-row="${ri}" ${translationAttrs('title', '删除该属性', 'Delete this stat')} ${translationAttrs('aria-label', `删除属性 ${r}`, `Delete stat ${r}`)}>${icon('close')}</button>`;
         return `<tr><th class="row-head" scope="row">${rowHead}</th>${cellsHtml}<td></td></tr>`;
       })
@@ -192,6 +207,16 @@ export class EditorPage {
         const num = Number(raw);
         if (el instanceof HTMLInputElement && el.type === 'number' && this.table.cells[ri]) {
           const row = this.table.rows[ri];
+          const logistics = logisticsField(row);
+          if (logistics) {
+            const min = Number(el.min);
+            const max = el.max ? Number(el.max) : Infinity;
+            const value = raw === '' ? '' : Math.min(max, Math.max(min, num));
+            this.table.cells[ri][ci] = value;
+            el.value = String(value);
+            saveEditorTable(this.table);
+            return;
+          }
           const value = row.trim() === STAR_LEVEL_ROW ? clampUnitStars(num, resolvePieceDesign(this.table.columns[ci]))
             : ri === deploymentRow ? clampDeploymentTime(num, Number(this.table.cells[defenseRow]?.[ci]) === 1)
             : isCostRow(row) ? clampUnitCost(num) : Math.max(0, Number.isFinite(num) ? num : 0);
@@ -262,7 +287,9 @@ export class EditorPage {
         this.table.columns.splice(ci, 0, name);
         this.table.cells.forEach((row, ri) => {
           const attribute = this.table.rows[ri].trim();
-          const initial = attribute === PIECE_TYPE_ROW || attribute === ATTACK_PRIORITY_ROW ? '' : attribute === STAR_LEVEL_ROW ? stars : 0;
+          const logistics = logisticsField(attribute);
+          const initial = logistics ? logisticsDefault(resolvePieceDesign(name), LOGISTICS_ROWS[logistics])
+            : attribute === PIECE_TYPE_ROW || attribute === ATTACK_PRIORITY_ROW ? '' : attribute === STAR_LEVEL_ROW ? stars : 0;
           while (row.length < ci) row.push(initial);
           row.splice(ci, 0, initial);
         });

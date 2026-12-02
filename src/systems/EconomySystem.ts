@@ -48,6 +48,11 @@ export class EconomySystem {
     return true;
   }
 
+  refund(points: number): void {
+    this.elixir += points;
+    this.emitChange();
+  }
+
   upgradeBase(): boolean {
     const upgradeCost = getBaseUpgradeCost(this.baseLevel);
     if (upgradeCost === undefined || !this.canSpend(upgradeCost)) return false;

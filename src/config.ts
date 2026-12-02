@@ -12,6 +12,8 @@ import type { CardDef } from './data/EffectCards';
 export type Team = 'ally' | 'enemy';
 export type AIDifficulty = 'easy' | 'normal' | 'hard';
 export const DEFAULT_AI_DIFFICULTY: AIDifficulty = 'easy';
+export const AI_DEPLOY_COOLDOWN: Record<AIDifficulty, number> = { easy: 3, normal: 2, hard: 1 };
+export const AI_TOWN_SEARCH_WAIT = 5;
 
 export interface MatchResult {
   winner: Team | null;
@@ -34,6 +36,7 @@ export type UnitStats = UnitDef;
 
 export const MAP_SCALE = 2;
 export const TOWN_VISION_RADIUS = 10;
+export const TOWN_COVER_RADIUS = 5;
 export const TOWN_MIN_SPACING = 10;
 const BASE_ARENA_WIDTH = 32;
 const BASE_ARENA_DEPTH = 36;
@@ -68,8 +71,8 @@ export const TEAM_COLORS: Record<Team, number> = { ally: 0xe63946, enemy: 0x3a86
 
 /** 占领规则：进攻方进入据点范围，且范围内无对手、无交火时计时。 */
 export const OCCUPY = {
-  siteRadius: 2.25,
-  largeTownRadius: 3.3,
+  siteRadius: 4.5,
+  largeTownRadius: 6.6,
   townEngageDistance: 5,
   largeTownEngageDistance: 6.6,
   townStageTime: 10,
@@ -77,7 +80,6 @@ export const OCCUPY = {
 
 /** 战场规则 */
 export const BATTLE = {
-  maxChase: 10,
   spawnProtection: 1, // 部署保护（秒）
   minPenetrationMultiplier: 0.5,
   maxPenetrationMultiplier: 2,

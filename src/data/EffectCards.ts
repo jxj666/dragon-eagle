@@ -1,5 +1,5 @@
 import type { Team, UnitDef } from '../config';
-import { isStationaryUnit, type PieceDesign } from '../models/PieceDesign';
+import { pieceFamily, type PieceDesign } from '../models/PieceDesign';
 
 export type MissileVariant = 'df11' | 'tomahawk';
 export type CardModel = PieceDesign | MissileVariant;
@@ -19,15 +19,14 @@ export type CardDef = UnitDef | EffectCardDef;
 
 export const CARD_TYPE_LABELS = {
   normal: '普通卡',
-  stationary: '驻留卡',
-  effect: '效果卡',
+  special: '特种卡',
 } as const;
 
 export type CardType = keyof typeof CARD_TYPE_LABELS;
 
 export function getCardType(card: CardDef): CardType {
-  if (isEffectCard(card)) return 'effect';
-  return isStationaryUnit(card) ? 'stationary' : 'normal';
+  if (isEffectCard(card)) return 'special';
+  return card.flightAltitude > 0 && pieceFamily(card.model) !== 'helicopter' ? 'special' : 'normal';
 }
 
 export const MISSILE_BLAST_DIAMETER = 3;

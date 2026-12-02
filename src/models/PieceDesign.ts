@@ -146,8 +146,17 @@ export function canEngageTarget(
     !(targetModel && isPatrolAircraft(targetModel) && pieceFamily(attacker.model) === 'helicopter');
 }
 
-export function isStationaryUnit({ model }: { model: PieceDesign }): boolean {
-  return model === 'm777' || isPatrolAircraft(model) || isStationaryAirDefenseDesign(model);
+export function deploysOnArrival(model: PieceDesign): boolean {
+  return pieceFamily(model) === 'artillery' || isStationaryAirDefenseDesign(model);
+}
+
+export function defaultRainResistance(model: PieceDesign): number {
+  const family = pieceFamily(model);
+  if (family === 'infantry') return 3;
+  if (family === 'helicopter' || isPatrolAircraft(model)) return 10;
+  if (family === 'lightVehicle' ||
+      ['zbl08', 'lav3', 'stryker', 'pcl181', 'm777', 'type625', 'mshorad', 'avenger', 'hq16f', 'patriot', 'hq9', 'typhon'].includes(model)) return 6;
+  return 9;
 }
 
 export type WeaponKind = 'rifle' | 'machineGun' | 'autocannon' | 'cannon' | 'artillery' | 'rocket' | 'airMissile';

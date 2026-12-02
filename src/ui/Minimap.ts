@@ -6,6 +6,8 @@ import { bindTranslation } from './Language';
 
 interface MinimapSite {
   team: Team | null;
+  occupyTeam: Team | null;
+  flashUntil: number;
   pos: GroundPoint;
   isMainBase: boolean;
   isLargeTown: boolean;
@@ -18,6 +20,7 @@ interface MinimapUnit {
 }
 
 export interface MinimapState {
+  time: number;
   sites: readonly MinimapSite[];
   units: readonly MinimapUnit[];
   vision: readonly VisionCircle[];
@@ -160,7 +163,9 @@ export class Minimap {
     for (const site of state.sites) {
       const x = centerX + site.pos.x * axis;
       const y = centerY + site.pos.z * axis;
-      const color = site.team === null ? NEUTRAL_MARKER : TEAM_MARKER[site.team];
+      const flashing = !site.isMainBase && (site.occupyTeam !== null || site.flashUntil > state.time);
+      const colorTeam = site.occupyTeam ?? site.team;
+      const color = colorTeam === null ? NEUTRAL_MARKER : TEAM_MARKER[colorTeam];
       context.beginPath();
       if (site.isMainBase) {
         context.moveTo(x, y - 9);
@@ -175,7 +180,9 @@ export class Minimap {
       }
       context.strokeStyle = color;
       context.lineWidth = 2;
+      if (flashing) context.globalAlpha = 0.62 + 0.38 * Math.cos(state.time * Math.PI * 2 / 0.8);
       context.stroke();
+      context.globalAlpha = 1;
       if (!site.isMainBase) continue;
 
       context.fillStyle = color;

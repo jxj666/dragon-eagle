@@ -5,7 +5,7 @@ import { ARENA_MAPS, BASE_PROGRESSION, MAP_SCALE, type AIDifficulty, ArenaMap, M
 import { GameAudio } from '../audio/GameAudio';
 import { EventBus } from './EventBus';
 import type { GroundPoint } from './Arena';
-import { OrbitCamera, type ViewAngle } from './OrbitCamera';
+import { OrbitCamera, type PointerPosition, type ViewAngle } from './OrbitCamera';
 import { isEffectCard, MISSILE_BLAST_DIAMETER } from '../data/EffectCards';
 import type { CardDef } from '../data/EffectCards';
 import { BattleSystem } from '../systems/BattleSystem';
@@ -17,7 +17,8 @@ import { buildArenaDecor, buildArenaOutline, buildGround, buildGroundGeometry } 
 import type { WeaponKind } from '../models/PieceDesign';
 import { DeploymentIndicator } from '../entities/DeploymentIndicator';
 import type { Tower } from '../entities/Tower';
-import type { Unit } from '../entities/Unit';
+import { Unit } from '../entities/Unit';
+import { Rain } from '../entities/Rain';
 
 const groundSize = 400 * MAP_SCALE;
 type CombatSound = { weapon: WeaponKind; position: THREE.Vector3 };
@@ -29,7 +30,11 @@ export class Game {
   private camera: OrbitCamera;
   private readonly sun = new THREE.DirectionalLight(0xfff2df, 1.4);
   private readonly arenaOutline = buildArenaOutline(ARENA_MAPS.small.width, ARENA_MAPS.small.depth);
-  private readonly ground: THREE.Mesh;
+  private readonly ground: ReturnType<typeof buildGround>;
+  private readonly rain: Rain;
+  private readonly selectedUnits = new Set<Unit>();
+  private selectionFromBox = false;
+  private groupSelection = false;
   private decor = new THREE.Group();
   private arena: ArenaMap = ARENA_MAPS.small;
   private events = new EventBus();
@@ -77,13 +82,16 @@ export class Game {
       canvas,
       (x, y, touch) => this.deployAtScreenPoint(x, y, touch),
       (angle) => this.events.emit('view-angle-changed', angle),
+      (start, end, complete) => this.selectInBox(start, end, complete),
+      () => this.started && !this.paused,
     );
     this.camera.faceTeam(this.playerTeam, this.arena);
 
     // 系统
     this.battle = new BattleSystem(this.scene, this.events, this.arena);
     this.ground = buildGround(groundSize, this.battle.terrain);
-    this.scene.add(this.ground, this.arenaOutline);
+    this.scene.add(this.ground.mesh, this.arenaOutline);
+    this.rain = new Rain(this.scene);
     this.refreshArenaDecor();
     this.deploymentIndicator = new DeploymentIndicator(this.scene);
     this.economy = new EconomySystem(this.events);
@@ -136,6 +144,25 @@ export class Game {
     this.events.on('town-neutralized', (town: Tower) => this.audio.play('neutral', 'signal', this.audibleAt(town.pos)));
     this.events.on('town-captured', (town: Tower) => this.audio.play(town.team === this.playerTeam ? 'capture' : 'loseSite', 'signal', this.audibleAt(town.pos)));
     this.events.on('spend-elixir', (cost: number) => this.economy.spend(cost));
+    this.events.on('unit-returned', (unit: Unit) => {
+      const points = unit.stats.cost / 2;
+      if (unit.team === this.playerTeam) this.economy.refund(points);
+      else this.ai.refund(points);
+    });
+    this.events.on('toggle-group-selection', () => {
+      if (!this.started || this.paused) return;
+      this.hud.clearSelectedCard();
+      this.setGroupSelection(!this.groupSelection);
+    });
+    this.events.on('card-selected', () => {
+      this.setGroupSelection(false);
+      this.selectUnits([]);
+    });
+    canvas.ownerDocument.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || !this.started || this.paused) return;
+      this.selectUnits([]);
+      this.hud.clearSelectedCard();
+    });
     this.events.on('toggle-test-mode', () => {
       if (this.started && !this.paused) this.economy.toggleUnlimited();
     });
@@ -155,6 +182,8 @@ export class Game {
     this.updateScore();
     this.events.on('game-over', ({ winner }: MatchResult) => {
       this.started = false;
+      this.setGroupSelection(false);
+      this.selectUnits([]);
       this.audio.stopMusic();
       if (winner !== null) this.audio.play(winner === this.playerTeam ? 'victory' : 'defeat');
     });
@@ -175,6 +204,7 @@ export class Game {
     });
     this.events.on('game-pause', (paused: boolean) => {
       this.paused = paused;
+      this.camera.setBoxSelection(this.groupSelection && !paused);
       this.audio.setMusicPaused(paused);
     });
     this.events.on('game-restart', () => {
@@ -218,12 +248,48 @@ export class Game {
   private deployAtScreenPoint(x: number, y: number, touch = false): void {
     if (!this.started || this.paused) return;
     const card = this.hud.getSelectedCard();
-    if (touch) this.inspectedTarget = card ? null : this.hud.pickTargetAt(x, y, this.battle.towers, true);
-    if (!card) return;
+    const target = card ? null : this.hud.pickTargetAt(x, y, this.battle.towers, touch ? 'touch' : 'mouse');
+    if (touch) this.inspectedTarget = target;
+    if (target instanceof Unit && target.team === this.playerTeam && target.canReceiveOrders) {
+      if (this.selectionFromBox && this.selectedUnits.has(target)) return;
+      this.selectUnits(this.selectedUnits.size === 1 && this.selectedUnits.has(target) ? [] : [target]);
+      return;
+    }
+    if (!card && this.selectedUnits.size === 0) return;
     const hit = this.camera.raycastToGround(x, y, this.canvas, this.battle.terrain);
     if (!hit) return;
-    const placement = this.planCardPlacement(card, hit);
-    if (this.hud.tryDeploy(hit.x, hit.z) && placement) this.deploymentIndicator.confirm(placement);
+    if (card) {
+      const placement = this.planCardPlacement(card, hit);
+      if (this.hud.tryDeploy(hit.x, hit.z) && placement) this.deploymentIndicator.confirm(placement);
+      return;
+    }
+    const placement = this.battle.orderMovement([...this.selectedUnits], this.playerTeam, hit, this.selectionFromBox);
+    if (placement) {
+      this.deploymentIndicator.confirm(placement);
+      this.selectUnits([]);
+    }
+  }
+
+  private setGroupSelection(enabled: boolean): void {
+    this.groupSelection = enabled;
+    this.camera.setBoxSelection(enabled && !this.paused);
+    this.hud.setGroupSelection(enabled);
+    this.canvas.classList.toggle('group-selecting', enabled);
+  }
+
+  private selectInBox(start: PointerPosition | null, end: PointerPosition, complete: boolean): void {
+    const active = this.started && !this.paused;
+    const units = this.hud.updateSelectionBox(active ? start : null, end, complete);
+    if (!active || !complete) return;
+    this.selectUnits(units, units.length > 0);
+    if (units.length) this.setGroupSelection(false);
+  }
+
+  private selectUnits(units: readonly Unit[], fromBox = false): void {
+    this.selectedUnits.clear();
+    for (const unit of units) this.selectedUnits.add(unit);
+    this.selectionFromBox = fromBox && units.length > 0;
+    this.hud.showSelectedUnits(this.selectedUnits);
   }
 
   private updateDeploymentIndicator(dt: number): void {
@@ -231,11 +297,17 @@ export class Game {
     if (this.started && !this.paused) {
       const card = this.hud.getSelectedCard();
       const pointer = this.deploymentPointer;
-      if (card && pointer) {
-        const hit = this.camera.raycastToGround(pointer.x, pointer.y, this.canvas, this.battle.terrain);
-        if (hit) preview = this.planCardPlacement(card, hit);
+      if ([...this.selectedUnits].some((unit) => !unit.canReceiveOrders)) {
+        this.selectUnits([...this.selectedUnits].filter((unit) => unit.canReceiveOrders), this.selectionFromBox);
       }
-      this.deploymentIndicator.update(dt, preview, this.battle.terrain.heightAt);
+      if (pointer && (card || this.selectedUnits.size)) {
+        const hit = this.camera.raycastToGround(pointer.x, pointer.y, this.canvas, this.battle.terrain);
+        if (hit) {
+          preview = card ? this.planCardPlacement(card, hit)
+            : this.battle.planMovement([...this.selectedUnits], this.playerTeam, hit, this.selectionFromBox);
+        }
+      }
+      this.deploymentIndicator.update(dt, preview, this.battle.terrain.heightAt, this.camera.camera.quaternion);
     } else {
       this.deploymentIndicator.clear();
     }
@@ -276,8 +348,8 @@ export class Game {
   }
 
   private refreshTerrain(): void {
-    this.ground.geometry.dispose();
-    this.ground.geometry = buildGroundGeometry(groundSize, this.battle.terrain);
+    this.ground.mesh.geometry.dispose();
+    this.ground.mesh.geometry = buildGroundGeometry(groundSize, this.battle.terrain);
     this.refreshArenaDecor();
   }
 
@@ -315,6 +387,10 @@ export class Game {
     this.started = false;
     this.paused = false;
     this.inspectedTarget = null;
+    this.setGroupSelection(false);
+    this.selectUnits([]);
+    this.rain.reset();
+    this.ground.setWetness(0);
     this.audio.stopMusic();
     this.deploymentIndicator.clear();
     this.battle.reset();
@@ -348,23 +424,32 @@ export class Game {
 
   private tick(): void {
     const dt = Math.min(this.clock.getDelta(), 0.05);
-    this.camera.update();
+    this.camera.update(dt);
 
     if (this.started && !this.paused) {
       const view = this.camera.camera;
       view.updateMatrixWorld();
       this.soundFrustum.setFromProjectionMatrix(this.soundProjection.multiplyMatrices(view.projectionMatrix, view.matrixWorldInverse));
       const opponent = this.opponentTeam;
+      const rainIntensity = this.rain.update(dt, this.camera.focus, view.position.distanceTo(this.camera.focus));
+      this.ground.setWetness(rainIntensity);
       this.economy.update(dt, this.battle.getElixirBonus(this.playerTeam));
       this.ai.update(
         dt, opponent, this.battle.getElixirBonus(opponent), this.arena,
         () => this.battle.getMinimapState(opponent),
         (card, { x, z }) => {
           const plan = this.battle.planDeployment(card.id, opponent, x, z);
-          return plan ? { destination: plan.destination, entry: plan.order.entry } : undefined;
+          return plan ? { destination: plan.destination, entry: plan.order.entry, radius: plan.order.radius } : undefined;
         },
+        (id, point, preview) => {
+          const unit = this.battle.units.find((piece) => piece.id === id && piece.team === opponent && piece.canReceiveOrders);
+          if (!unit) return;
+          const placement = preview ? this.battle.planMovement([unit], opponent, point) : this.battle.orderMovement([unit], opponent, point);
+          return placement?.destination;
+        },
+        this.rain.active,
       );
-      this.battle.update(dt);
+      this.battle.update(dt, this.rain.active);
       if (this.started) this.audio.updateWorldSounds(this.battle.visibleMissileFlights(this.inSoundViewport));
       this.minimapRefresh -= dt;
       if (this.minimapRefresh <= 0 || !this.started) this.refreshMinimap();
