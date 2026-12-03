@@ -19,7 +19,6 @@ const campTents = new Map<Team, THREE.Group>();
 const campRoofMaterials = new Map<string, THREE.MeshStandardMaterial>();
 export const BASE_FIRE_HEALTH = 0.6;
 export const BASE_COLLAPSE_HEALTH = 0.3;
-const damagedTentName = 'camp-damaged-tent';
 
 function starGeometry(): THREE.ShapeGeometry {
   const shape = new THREE.Shape();
@@ -146,17 +145,14 @@ function tentsFor(team: Team): THREE.Group {
   const cached = campTents.get(team);
   if (cached) return cached.clone();
 
-  const parts = new Map<number, THREE.BufferGeometry[]>();
-  const damagedParts = new Map<number, THREE.BufferGeometry[]>();
+  const tentParts = tentScales.map(() => new Map<number, THREE.BufferGeometry[]>());
   const addPart = (geometry: THREE.BufferGeometry, color: number, firstTent = 0) => {
     for (let index = firstTent; index < tentScales.length; index++) {
       const size = tentScales[index];
-      const [x, z] = SITE_PLOTS[index];
       const part = geometry.index ? geometry.toNonIndexed() : geometry.clone();
       part.scale(size, size, size);
-      const batchByColor = index === 2 ? damagedParts : parts;
+      const batchByColor = tentParts[index];
       const batch = batchByColor.get(color) ?? [];
-      if (index !== 2) part.translate(x, 0, z);
       batch.push(part);
       batchByColor.set(color, batch);
     }
@@ -166,11 +162,10 @@ function tentsFor(team: Team): THREE.Group {
   for (const side of [-1, 1]) addPart(projectToRoof(starGeometry(), side), 0xffedc6, 1);
 
   const plot = new THREE.Group();
-  const damagedTent = new THREE.Group();
-  damagedTent.name = damagedTentName;
-  damagedTent.position.set(SITE_PLOTS[2][0], 0, SITE_PLOTS[2][1]);
-  plot.add(damagedTent);
-  for (const [group, batches] of [[plot, parts], [damagedTent, damagedParts]] as const) {
+  for (const [index, batches] of tentParts.entries()) {
+    const group = new THREE.Group();
+    const [x, z] = SITE_PLOTS[index];
+    group.position.set(x, 0, z);
     for (const [color, batch] of batches) {
       const mesh = new THREE.Mesh(mergeGeometries(batch), new THREE.MeshStandardMaterial({ color, roughness: 0.95 }));
       mesh.castShadow = true;
@@ -178,15 +173,15 @@ function tentsFor(team: Team): THREE.Group {
       group.add(mesh);
       for (const geometry of batch) geometry.dispose();
     }
+    plot.add(group);
   }
-  const [x, z] = SITE_PLOTS[0];
   const material = tentRoofMaterial(team, BASE_PROGRESSION.startLevel);
   for (const side of [-1, 1]) {
-    const geometry = projectToRoof(new THREE.PlaneGeometry(0.98, 0.8), side).translate(x, 0, z);
+    const geometry = projectToRoof(new THREE.PlaneGeometry(0.98, 0.8), side);
     const emblem = new THREE.Mesh(geometry, material);
     emblem.name = 'camp-emblem';
     emblem.receiveShadow = true;
-    plot.add(emblem);
+    plot.children[0].add(emblem);
   }
   campTents.set(team, plot);
   return plot.clone();
@@ -194,17 +189,17 @@ function tentsFor(team: Team): THREE.Group {
 
 export class MainCampModel extends SiteModel {
   private readonly roofDecals: THREE.Mesh[];
-  private readonly damagedTent: THREE.Object3D;
+  private readonly tents: readonly THREE.Object3D[];
   private fire: THREE.Group | undefined;
-  private damageStage: 0 | 1 | 2 = 0;
+  private damageStage: 0 | 1 | 2 | 3 = 0;
 
   constructor(private readonly owner: Team) {
     super(owner, true, 3);
     const tents = tentsFor(owner);
     tents.rotation.y = owner === 'ally' ? Math.PI : 0;
-    this.roofDecals = tents.children.filter((child): child is THREE.Mesh =>
+    this.tents = tents.children;
+    this.roofDecals = this.tents[0].children.filter((child): child is THREE.Mesh =>
       child instanceof THREE.Mesh && child.name === 'camp-emblem');
-    this.damagedTent = tents.getObjectByName(damagedTentName)!;
     this.add(tents);
   }
 
@@ -214,11 +209,18 @@ export class MainCampModel extends SiteModel {
   }
 
   setHealth(fraction: number): void {
-    const stage = fraction <= BASE_COLLAPSE_HEALTH ? 2 : fraction <= BASE_FIRE_HEALTH ? 1 : 0;
+    const stage = fraction <= 0 ? 3 : fraction <= BASE_COLLAPSE_HEALTH ? 2 : fraction <= BASE_FIRE_HEALTH ? 1 : 0;
     if (stage === this.damageStage) return;
     this.damageStage = stage;
-    this.damagedTent.scale.y = stage === 2 ? 0.44 : 1;
-    this.damagedTent.rotation.z = stage === 2 ? -0.32 : 0;
+    for (const [index, tent] of this.tents.entries()) {
+      const collapsed = stage === 3 || (stage === 2 && index > 0);
+      tent.scale.set(collapsed ? 1.12 : 1, collapsed ? 0.12 : 1, collapsed ? 1.08 : 1);
+      tent.rotation.y = collapsed ? (index === 1 ? -0.29 : 0.26) : 0;
+      tent.rotation.z = collapsed ? (index === 1 ? -0.11 : 0.09) : 0;
+      tent.position.y = collapsed ? 0.04 : 0;
+    }
+    this.flag.visible = stage !== 3;
+    for (const decal of this.roofDecals) decal.visible = stage !== 3;
     if (stage && !this.fire) {
       const fire = new THREE.Group();
       fire.name = 'camp-fire';
@@ -235,12 +237,12 @@ export class MainCampModel extends SiteModel {
   override wave(time: number): void {
     super.wave(time);
     if (!this.fire?.visible) return;
-    const intensity = this.damageStage === 2 ? 1.24 : 1;
+    const intensity = this.damageStage === 3 ? 0.72 : this.damageStage === 2 ? 1.24 : 1;
     for (const [index, child] of this.fire.children.entries()) {
       const sprite = child as THREE.Sprite;
       if (index < 3) {
         const flicker = Math.sin(time * 17 + index * 2.3);
-        sprite.position.set((index - 1) * 0.19, 0.72 + flicker * 0.12, 0.22);
+        sprite.position.set((index - 1) * 0.19, (this.damageStage >= 2 ? 0.27 : 0.72) + flicker * 0.12, 0.22);
         sprite.scale.set(0.55 * intensity, (0.90 + flicker * 0.21) * intensity, 1);
         sprite.material.opacity = 0.80 + flicker * 0.16;
       } else {

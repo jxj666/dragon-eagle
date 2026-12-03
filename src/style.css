@@ -35,7 +35,7 @@ body {
   cursor: grab;
 }
 
-#game-canvas:is(.deploying, .group-selecting) {
+#game-canvas:is(.deploying, .box-selecting) {
   cursor: crosshair;
 }
 
@@ -965,6 +965,32 @@ body {
 
 .world-label--unit {
   align-items: flex-start;
+}
+
+.world-label--changing-deployment::before {
+  content: '';
+  position: absolute;
+  top: -8px;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  border: 1px solid #191a15;
+  border-radius: 50%;
+  background: #ef5560;
+  transform: translateX(-50%);
+  animation: deployment-pulse 0.6s ease-in-out infinite alternate;
+}
+
+.world-label--changing-deployment.enemy::before { background: #55a5f5; }
+.world-label--changing-deployment .world-unit-name { bottom: calc(100% + 11px); }
+
+@keyframes deployment-pulse {
+  from { opacity: 0.25; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .world-label--changing-deployment::before { animation: none; }
 }
 
 .world-label--unit .supply-bar {

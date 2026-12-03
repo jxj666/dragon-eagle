@@ -23,6 +23,10 @@ const TOUCH_TAP_DURATION = 500;
 const FIELD_OF_VIEW = 50;
 const PAN_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 const KEYBOARD_PAN_SPEED = 480;
+const POINTER_PAN_MAX_SPEED = 1680;
+const POINTER_PAN_IDLE_DELAY = 0.14;
+const POINTER_PAN_ACCELERATION = 1;
+const POINTER_PAN_SLOP = 8;
 const KEYBOARD_CONTROLS = 'input, select, textarea, [contenteditable]:not([contenteditable="false"]), dialog';
 export const VIEW_ANGLES = [30, 45, 60, 75, 90] as const;
 export type ViewAngle = (typeof VIEW_ANGLES)[number];
@@ -47,13 +51,18 @@ export class OrbitCamera {
   private readonly coarsePointer: MediaQueryList;
   private lastPointerWasTouch = false;
   private readonly panKeys = new Set<string>();
+  private pointerPanAnchor: PointerPosition | null = null;
+  private readonly pointerPanVelocity = new THREE.Vector2();
+  private pointerPanElapsed = 0;
+  private pointerPanWait = 0;
+  private arena: ArenaMap | null = null;
 
   private mouse: MouseGesture | null = null;
   private readonly touches = new Map<number, PointerPosition>();
   private touchTap: (PointerPosition & { id: number; startedAt: number }) | null = null;
   private touchPair: [PointerPosition, PointerPosition] | null = null;
   private multiTouchGesture = false;
-  private boxSelection = false;
+  private touchBoxMode = false;
   private boxOrigin: (PointerPosition & { id: number }) | null = null;
   private boxDragging = false;
 
@@ -62,7 +71,7 @@ export class OrbitCamera {
     onGroundPress: (x: number, y: number, touch: boolean) => void,
     private readonly onViewAngleChange: (angle: number) => void,
     private readonly onSelectionBox: (start: PointerPosition | null, end: PointerPosition, complete: boolean) => void,
-    private readonly canPanWithKeyboard: () => boolean,
+    private readonly canControl: () => boolean,
   ) {
     this.camera = new THREE.PerspectiveCamera(FIELD_OF_VIEW, 1, 0.1, 200);
     const document = canvas.ownerDocument;
@@ -76,8 +85,32 @@ export class OrbitCamera {
     this.coarsePointer.addEventListener('change', refreshView);
 
     const clearPanKeys = () => this.panKeys.clear();
+    const clearPanning = () => { clearPanKeys(); this.stopPointerPan(); };
+    const trackPointerPan = (event: PointerEvent) => {
+      if (event.pointerType !== 'mouse' || event.buttons !== 0 || !this.canControl()) {
+        this.stopPointerPan();
+        return;
+      }
+      const anchor = this.pointerPanAnchor;
+      if (anchor && Math.hypot(event.clientX - anchor.x, event.clientY - anchor.y) <= POINTER_PAN_SLOP) return;
+      this.pointerPanAnchor = { x: event.clientX, y: event.clientY };
+      const rect = canvas.getBoundingClientRect();
+      const x = event.clientX - (rect.left + rect.width / 2);
+      const y = rect.top + rect.height / 2 - event.clientY;
+      const distance = Math.hypot(x, y);
+      const reach = Math.hypot(rect.width, rect.height) / 2;
+      const speed = distance > POINTER_PAN_SLOP && reach > 0
+        ? POINTER_PAN_MAX_SPEED * Math.min(1, distance / reach) ** 1.5 / distance : 0;
+      this.pointerPanVelocity.set(x * speed, y * speed);
+      this.pointerPanWait = POINTER_PAN_IDLE_DELAY;
+      this.pointerPanElapsed = 0;
+    };
+    canvas.addEventListener('pointerenter', trackPointerPan);
+    canvas.addEventListener('pointermove', trackPointerPan);
+    canvas.addEventListener('pointerleave', this.stopPointerPan);
+    canvas.addEventListener('pointercancel', this.stopPointerPan);
     document.addEventListener('keydown', (event) => {
-      if (!PAN_KEYS.has(event.key) || event.defaultPrevented || hasModifier(event) || !this.canPanWithKeyboard()) return;
+      if (!PAN_KEYS.has(event.key) || event.defaultPrevented || hasModifier(event) || !this.canControl()) return;
       if (event.target instanceof Element && event.target.closest(KEYBOARD_CONTROLS)) return;
       event.preventDefault();
       if (event.repeat) return;
@@ -89,9 +122,9 @@ export class OrbitCamera {
       if (event.target instanceof Element && event.target.closest(KEYBOARD_CONTROLS)) clearPanKeys();
     });
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) clearPanKeys();
+      if (document.hidden) clearPanning();
     });
-    window.addEventListener('blur', clearPanKeys);
+    window.addEventListener('blur', clearPanning);
 
     // 按在界面按钮上的第二根手指也会取消地图轻点。
     canvas.ownerDocument.addEventListener('pointerdown', (e) => {
@@ -103,16 +136,20 @@ export class OrbitCamera {
     }, { capture: true });
     canvas.addEventListener('pointerdown', (e) => {
       if (e.pointerType !== 'touch' && e.button !== 0 && e.button !== 2) return;
+      this.stopPointerPan();
       canvas.setPointerCapture(e.pointerId);
       const point = { x: e.clientX, y: e.clientY };
       const wasTouchView = this.touchView;
       this.lastPointerWasTouch = e.pointerType === 'touch';
       if (wasTouchView !== this.touchView) refreshView();
-      if (this.boxSelection && e.isPrimary && e.button === 0 && !hasModifier(e)) {
+      const touch = e.pointerType === 'touch';
+      const startBox = this.canControl() && e.isPrimary && e.button === 0 && !hasModifier(e)
+        && (!touch || (this.touchBoxMode && this.touches.size === 0));
+      if (startBox) {
         this.boxOrigin = { ...point, id: e.pointerId };
       }
-      if (e.pointerType === 'touch') {
-        this.touchTap = this.touches.size === 0 && e.isPrimary
+      if (touch) {
+        this.touchTap = this.touches.size === 0 && e.isPrimary && !startBox
           ? { ...point, id: e.pointerId, startedAt: e.timeStamp }
           : null;
         this.touches.set(e.pointerId, point);
@@ -148,11 +185,11 @@ export class OrbitCamera {
       else this.pan(mouse.button === 0 ? -dx : dx, dy);
     });
     const endPointer = (e: PointerEvent) => {
-      if (this.boxOrigin?.id === e.pointerId) {
-        if (e.type === 'pointerup' && this.boxDragging) {
-          this.onSelectionBox(this.boxOrigin, { x: e.clientX, y: e.clientY }, true);
-        }
+      const origin = this.boxOrigin;
+      if (origin?.id === e.pointerId) {
+        const complete = e.type === 'pointerup' && this.boxDragging;
         this.endBox();
+        if (complete) this.onSelectionBox(origin, { x: e.clientX, y: e.clientY }, true);
       }
       const mouse = this.mouse;
       if (mouse?.id === e.pointerId) {
@@ -216,9 +253,15 @@ export class OrbitCamera {
     this.touches.set(id, next);
   }
 
-  setBoxSelection(enabled: boolean): void {
-    this.boxSelection = enabled;
+  get touchBoxSelection(): boolean {
+    return this.touchBoxMode;
+  }
+
+  setTouchBoxSelection(enabled: boolean): void {
+    this.touchBoxMode = enabled;
     this.endBox();
+    this.touchTap = null;
+    if (this.mouse?.button === 0) this.mouse = null;
   }
 
   private moveBox(id: number, point: PointerPosition, slop: number): boolean {
@@ -265,11 +308,39 @@ export class OrbitCamera {
     this.target.z -= (dx * sin + dy * cos) * scale;
   }
 
+  private readonly stopPointerPan = (): void => {
+    this.pointerPanAnchor = null;
+    this.pointerPanWait = 0;
+    this.pointerPanVelocity.set(0, 0);
+    this.pointerPanElapsed = 0;
+  };
+
+  private updatePointerPan(dt: number): void {
+    const wait = Math.min(dt, this.pointerPanWait);
+    this.pointerPanWait -= wait;
+    const movementTime = dt - wait;
+    const { x, y } = this.pointerPanVelocity;
+    if (!this.arena || movementTime <= 0 || (x === 0 && y === 0)) return;
+    const elapsed = this.pointerPanElapsed;
+    this.pointerPanElapsed = Math.min(POINTER_PAN_ACCELERATION, elapsed + movementTime);
+    const accelerationTime = this.pointerPanElapsed - elapsed;
+    const start = elapsed / POINTER_PAN_ACCELERATION;
+    const end = this.pointerPanElapsed / POINTER_PAN_ACCELERATION;
+    // Integrate the smoothstep speed curve so the distance is independent of the frame rate.
+    const integral = (t: number) => t ** 3 * (1 - t / 2);
+    const step = movementTime - accelerationTime + (integral(end) - integral(start)) * POINTER_PAN_ACCELERATION;
+    this.pan(x * step, y * step);
+    this.target.x = THREE.MathUtils.clamp(this.target.x, -this.arena.width / 2, this.arena.width / 2);
+    this.target.z = THREE.MathUtils.clamp(this.target.z, -this.arena.depth / 2, this.arena.depth / 2);
+  }
+
   private zoom(factor: number): void {
     this.distance = THREE.MathUtils.clamp(this.distance * factor, this.minDistance, this.maxDistance);
   }
 
   faceTeam(team: Team, arena: ArenaMap): void {
+    this.arena = arena;
+    this.stopPointerPan();
     const scale = getArenaViewScale(arena);
     this.teamAzimuth = team === 'ally' ? Math.PI : 0;
     this.azimuth = this.teamAzimuth;
@@ -288,6 +359,7 @@ export class OrbitCamera {
   }
 
   focusOn({ x, z }: GroundPoint): void {
+    this.stopPointerPan();
     this.target.set(x, 0, z);
     this.update();
     this.camera.updateMatrixWorld();
@@ -302,6 +374,7 @@ export class OrbitCamera {
   }
 
   resize(aspect: number): void {
+    this.stopPointerPan();
     this.camera.aspect = aspect;
     // 竖屏拉宽纵向视角，让棋盘宽度仍落在画布内。
     const halfFov = THREE.MathUtils.degToRad(FIELD_OF_VIEW / 2);
@@ -311,7 +384,11 @@ export class OrbitCamera {
 
   update(dt = 0): void {
     this.updatePinch();
-    if (!this.canPanWithKeyboard()) this.panKeys.clear();
+    if (!this.canControl()) {
+      this.panKeys.clear();
+      this.stopPointerPan();
+    }
+    this.updatePointerPan(dt);
     if (dt > 0 && this.panKeys.size) {
       const dx = Number(this.panKeys.has('ArrowRight')) - Number(this.panKeys.has('ArrowLeft'));
       const dy = Number(this.panKeys.has('ArrowUp')) - Number(this.panKeys.has('ArrowDown'));

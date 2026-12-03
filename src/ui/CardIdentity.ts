@@ -27,6 +27,9 @@ const units = new Map<string, CardIdentity>([
   ['PLZ-05自行榴弹炮', ['PLZ-05', '自行榴弹炮']],
   ['M777榴弹炮', ['M777', '牵引榴弹炮']],
   ['M109自行榴弹炮', ['M109', '自行榴弹炮']],
+  ['89式122毫米自行火箭炮', ['89式', '122毫米自行火箭炮']],
+  ['PTZ-89自行反坦克炮', ['PTZ-89', '自行反坦克炮']],
+  ['M142自行火箭炮', ['M142', '自行火箭炮']],
   ['ZBL-08式轮式步兵战车', ['ZBL-08', '轮式步战车']],
   ['“斯特赖克”装甲车', ['斯特赖克', '轮式装甲车']],
   ['直-9W', ['直-9W', '武装直升机']],
@@ -35,10 +38,11 @@ const units = new Map<string, CardIdentity>([
   ['AH-1Z 蝰蛇', ['AH-1Z', '武装直升机']],
   ['直-10', ['直-10', '武装直升机']],
   ['AH-64 阿帕奇', ['AH-64', '武装直升机']],
-  ['歼-10', ['歼-10', '战斗机']],
+  ['歼-10', ['歼-10 对空', '战斗机']],
   ['F-16', ['F-16', '战斗机']],
-  ['歼-10-对地', ['歼-10', '对地攻击']],
+  ['歼-10-对地', ['歼-10 对地', '攻击机']],
   ['F-16-对地', ['F-16', '对地攻击']],
+  ['A-10 对地攻击机', ['A-10', '对地攻击机']],
   ['歼轰-7A 飞豹', ['歼轰-7A', '飞豹攻击机']],
   ['F-117A 夜鹰', ['F-117A', '夜鹰隐身攻击机']],
   ['歼-20', ['歼-20', '隐身战斗机']],
@@ -86,12 +90,16 @@ const englishUnits: Partial<Record<PieceDesign, CardIdentity>> = {
   zbd04a: ['ZBD-04A', 'Tracked IFV'], bradley: ['M2', 'Tracked IFV'],
   pcl181: ['PCL-181', 'Truck-Mounted Howitzer'], plz05: ['PLZ-05', 'Self-Propelled Howitzer'],
   m777: ['M777', 'Towed Howitzer'], m109: ['M109', 'Self-Propelled Howitzer'],
+  phz89: ['Type 89', '122 mm Rocket Artillery'],
+  ptz89: ['PTZ-89', 'Tank Destroyer'],
+  m142: ['M142', 'High Mobility Artillery Rocket System'],
   zbl08: ['ZBL-08', 'Wheeled IFV'], stryker: ['Stryker', 'Wheeled Combat Vehicle'],
   z9w: ['Z-9W', 'Attack Helicopter'], littleBird: ['AH-6', 'Light Helicopter'],
   z19: ['Z-19', 'Attack Helicopter'], viper: ['AH-1Z', 'Attack Helicopter'],
   z10: ['Z-10', 'Attack Helicopter'], apache: ['AH-64', 'Attack Helicopter'],
-  j10: ['J-10', 'Fighter'], f16: ['F-16', 'Fighter'],
-  j10Ground: ['J-10', 'Ground Attack'], f16Ground: ['F-16', 'Ground Attack'],
+  j10: ['J-10 A2A', 'Fighter'], f16: ['F-16', 'Fighter'],
+  j10Ground: ['J-10 A2G', 'Ground Attack'], f16Ground: ['F-16', 'Ground Attack'],
+  a10: ['A-10', 'Ground Attack Aircraft'],
   jh7: ['JH-7A', 'Ground Attack'], f117: ['F-117A', 'Stealth Attack Aircraft'],
   j20: ['J-20', 'Stealth Fighter'], f22: ['F-22', 'Stealth Fighter'],
   j35: ['J-35A', 'Stealth Fighter'], f35: ['F-35A', 'Stealth Fighter'],
@@ -125,7 +133,16 @@ export function getCardIdentity(card: CardDef, language: Language = getLanguage(
   return identity ?? [card.name, card.airDefense ? '防空单位' : weaponTypes[family]];
 }
 
-export function getCardDisplayName(card: CardDef, language?: Language): string {
+const newEquipmentNames: Record<string, string> = {
+  '89式122毫米自行火箭炮': 'Type 89 122 mm Self-Propelled Rocket Artillery',
+  'PTZ-89自行反坦克炮': 'PTZ-89 Tank Destroyer',
+  'M142自行火箭炮': 'M142 High Mobility Artillery Rocket System',
+};
+
+export function getCardDisplayName(card: CardDef, language: Language = getLanguage()): string {
+  if (!isEffectCard(card) && Object.hasOwn(newEquipmentNames, card.name)) {
+    return language === 'zh' ? card.name : newEquipmentNames[card.name];
+  }
   const [model, weaponType] = getCardIdentity(card, language);
   return model + ' · ' + weaponType;
 }

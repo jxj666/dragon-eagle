@@ -7,7 +7,7 @@ import type { AIDifficulty, UnitStats } from '../config';
 import { isEffectCard, MISSILE_BLAST_DIAMETER, type CardDef, type EffectCardDef } from '../data/EffectCards';
 import { clampToArena, groundDistanceSquared, type GroundPoint } from '../core/Arena';
 import { EventBus } from '../core/EventBus';
-import { AIRCRAFT_PATROL_RADIUS, canEngageTarget, isPatrolAircraft, isReconDesign, isSniperInfantry, targetsOnlyAir } from '../models/PieceDesign';
+import { aircraftPatrolRadius, canEngageTarget, isReconDesign, isSniperInfantry, targetsOnlyAir } from '../models/PieceDesign';
 import type { BattleMapState } from './BattleSystem';
 
 const profiles = {
@@ -76,10 +76,6 @@ function travelSpeed(card: UnitStats, raining: boolean): number {
   return (card.speed ?? 2.2) * (raining && card.flightAltitude === 0 ? card.rainResistance / 10 : 1);
 }
 
-function patrolRadius(card: UnitStats): number {
-  return card.flightAltitude > 0 && isPatrolAircraft(card.model) ? AIRCRAFT_PATROL_RADIUS : 0;
-}
-
 function closestPass(center: GroundPoint, point: GroundPoint, patrol: number): number {
   return Math.abs(distance(center, point) - patrol);
 }
@@ -90,9 +86,9 @@ function uncoveredThreats(threats: readonly ObservedUnit[], allies: readonly Obs
       const dps = expectedDps(ally.stats, threat);
       if (dps <= 0) return total;
       const from = ally.destination ?? ally.patrol ?? ally.pos;
-      const approach = ally.destination ? closestPass(from, ally.pos, patrolRadius(ally.stats)) : 0;
+      const approach = ally.destination ? closestPass(from, ally.pos, aircraftPatrolRadius(ally.stats)) : 0;
       const eta = approach / travelSpeed(ally.stats, raining);
-      if (eta > 8 || closestPass(from, threat.pos, patrolRadius(ally.stats)) > ally.stats.range) return total;
+      if (eta > 8 || closestPass(from, threat.pos, aircraftPatrolRadius(ally.stats)) > ally.stats.range) return total;
       const shots = ally.stats.attackSupply > 0 ? (ally.supply ?? 0) / ally.stats.attackSupply : Infinity;
       return total + dps * Math.min(1, shots / Math.max(1, ally.stats.attackSpeed * 5)) * (1 - eta / 10);
     }, 0);
@@ -113,7 +109,7 @@ function chooseFocus(
     groundDistanceSquared(unit.destination ?? unit.pos, site.pos) <= site.occupyRadius ** 2;
   const goals: Focus[] = [];
 
-  const attackers = opponents.filter((unit) => unit.stats.damage > 0 && !targetsOnlyAir(unit.stats) &&
+  const attackers = opponents.filter((unit) => canEngageTarget(unit.stats, 0) &&
     nearSite(unit, ownBase, Math.max(9, unit.stats.range + ownBase.radius + 3)));
   const baseThreats = uncoveredThreats(attackers, allies, raining);
   if (baseThreats.length) goals.push({ site: ownBase, threats: baseThreats, defending: true, priority: 20 });
@@ -164,7 +160,7 @@ function unitPlacement(
   const { arena, home, raining, profile } = context;
   const { site, defending } = focus;
   const recon = isReconDesign(card.model);
-  const patrol = patrolRadius(card);
+  const patrol = aircraftPatrolRadius(card);
   if (recon && (defending || allies.some((unit) => unit.id !== current?.id && isReconDesign(unit.stats.model)))) return;
   let aim: ObservedUnit | undefined;
   let matchup = 0;
@@ -367,7 +363,7 @@ export class AISystem {
 
     const deck = getCardDefs(team);
     const unlocked = deck.filter((card) => card.stars <= this.baseLevel);
-    const upgradeCost = getBaseUpgradeCost(this.baseLevel);
+    const upgradeCost = getBaseUpgradeCost(arena, this.baseLevel);
     const canCounter = (card: CardDef) => !isEffectCard(card) && primary.threats.some((threat) => expectedDps(card, threat) > 0);
     const unlockDefense = primary.defending && primary.threats.length > 0 && !unlocked.some(canCounter) && deck.some(canCounter);
     const groundForces = allies.filter((unit) => !unit.flying && !targetsOnlyAir(unit.stats)).length;
@@ -476,10 +472,10 @@ export class AISystem {
       for (const focus of goals) {
         if (!unit.flying && !focus.site.isMainBase && nearSite(unit, focus.site, focus.site.occupyRadius)) continue;
         const alreadyCovers = focus.threats.some((threat) => canHit(unit.stats, threat) &&
-          closestPass(unit.patrol ?? unit.pos, threat.pos, patrolRadius(unit.stats)) <= unit.stats.range);
+          closestPass(unit.patrol ?? unit.pos, threat.pos, aircraftPatrolRadius(unit.stats)) <= unit.stats.range);
         if (alreadyCovers) continue;
         if (focus.site.isMainBase && !focus.defending && canEngageTarget(unit.stats, 0) &&
-            closestPass(unit.patrol ?? unit.pos, focus.site.pos, patrolRadius(unit.stats)) <= unit.stats.range + focus.site.radius) continue;
+            closestPass(unit.patrol ?? unit.pos, focus.site.pos, aircraftPatrolRadius(unit.stats)) <= unit.stats.range + focus.site.radius) continue;
         if (!focus.defending && !focus.site.isMainBase && !focus.threats.length && allies.some((other) =>
           !other.flying && other.id !== unit.id && groundDistanceSquared(other.destination ?? other.pos, focus.site.pos) <= focus.site.occupyRadius ** 2)) continue;
 

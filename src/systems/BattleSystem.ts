@@ -14,13 +14,14 @@ import { AttackTarget, Unit } from '../entities/Unit';
 import { Tower } from '../entities/Tower';
 import { Projectile } from '../entities/Projectile';
 import { MissileStrike } from '../entities/MissileStrike';
+import { Wreckage } from '../entities/Wreckage';
 import { FogLayer, VisionCircle } from '../entities/FogLayer';
 import { MainCampModel } from '../models/MainCampModel';
 import { TownModel } from '../models/TownModel';
 import { townLandmarks } from '../models/TownLandmarks';
 import { buildUnitModel, MAIN_ROTOR_NAME, MUZZLE_NAME, TAIL_ROTOR_NAME } from '../models/UnitModels';
 import { InfantryMotion } from '../models/InfantryMotion';
-import { AIRCRAFT_PATROL_RADIUS, BATTLE_MODEL_SCALE, detectionMultiplier, INFANTRY_MODEL_SCALE, isPatrolAircraft, pieceFamily, pieceWeapon } from '../models/PieceDesign';
+import { aircraftPatrolRadius, BATTLE_MODEL_SCALE, detectionMultiplier, INFANTRY_MODEL_SCALE, pieceFamily, pieceWeapon } from '../models/PieceDesign';
 import { EventBus } from '../core/EventBus';
 import type { MinimapState } from '../ui/Minimap';
 
@@ -130,6 +131,7 @@ export class BattleSystem {
   private finished = false;
   private readonly pendingDeployments: DeploymentOrder[] = [];
   private missileStrikes: Array<{ order: MissileStrikeOrder; missile: MissileStrike }> = [];
+  private wrecks: Array<{ wreck: Wreckage; team: Team }> = [];
 
   constructor(scene: THREE.Scene, events: EventBus, private arena: ArenaMap) {
     this.scene = scene;
@@ -202,7 +204,7 @@ export class BattleSystem {
   }
 
   private attackRadii(stats: UnitStats): { patrolRadius?: number; attackRadius: number } {
-    const patrolRadius = stats.flightAltitude > 0 && isPatrolAircraft(stats.model) ? AIRCRAFT_PATROL_RADIUS : undefined;
+    const patrolRadius = aircraftPatrolRadius(stats) || undefined;
     return { patrolRadius, attackRadius: stats.range > 0 ? stats.range + (patrolRadius ?? 0) : 0 };
   }
 
@@ -210,7 +212,7 @@ export class BattleSystem {
     const blockingSiteAt = (point: GroundPoint) => stats.flightAltitude === 0
       ? this.towers.find((tower) => tower.alive() && overlaps(point, radius, tower))
       : undefined;
-    const patrol = stats.flightAltitude > 0 && isPatrolAircraft(stats.model);
+    const patrol = aircraftPatrolRadius(stats) > 0;
     let destination = patrol ? clampToArena(point, 0, this.arena) : clampToArena(point, radius, this.arena);
     const blockingSite = blockingSiteAt(destination);
     if (blockingSite) {
@@ -261,7 +263,7 @@ export class BattleSystem {
     const ranges = units.map((unit) => this.attackRadii(unit.stats));
     return {
       team, ...placement, grouped,
-      patrolRadius: ranges.find((range) => range.patrolRadius)?.patrolRadius,
+      patrolRadius: Math.max(...ranges.map((range) => range.patrolRadius ?? 0)) || undefined,
       attackRadius: Math.max(...ranges.map((range) => range.attackRadius)),
     };
   }
@@ -411,6 +413,14 @@ export class BattleSystem {
       if (tail) tail.rotation.x += dt * 40;
       unit.mesh.position.y = unit.pos.y + Math.sin(this.environmentTime * 3.4 + unit.pos.x * 0.15) * 0.08;
     }
+    this.wrecks = this.wrecks.filter(({ wreck, team }) => {
+      if (!wreck.update(dt)) {
+        wreck.dispose();
+        return false;
+      }
+      wreck.mesh.visible = team === this.playerTeam || this.inVision(this.playerTeam, wreck.mesh.position);
+      return true;
+    });
     if (this.finished) {
       this.updateProjectiles(dt, this.projectiles.length, false);
       this.updateMissileStrikes(dt, false);
@@ -751,12 +761,22 @@ export class BattleSystem {
       this.scene.remove(u.mesh);
       this.aircraftRotors.delete(u);
       if (u.withdrawn) this.events.emit('unit-returned', u);
+      else {
+        const wreck = new Wreckage(u, this.terrain.heightAt(u.pos.x, u.pos.z));
+        wreck.mesh.visible = u.mesh.visible;
+        this.wrecks.push({ wreck, team: u.team });
+        this.scene.add(wreck.mesh);
+      }
       this.events.emit('unit-dead', u);
       return false;
     });
 
     this.towers = this.towers.filter((t) => {
       if (t.alive()) return true;
+      if (t.isMainBase) {
+        this.events.emit('tower-destroyed', t);
+        return true;
+      }
       this.scene.remove(t.mesh);
       t.mesh.dispose();
       this.events.emit('tower-destroyed', t);
@@ -789,6 +809,7 @@ export class BattleSystem {
       returning: unit.returning,
       deployed: unit.team === team && !unit.isDeploying,
       kind: unit.flying ? 'aircraft' : pieceFamily(unit.stats.model) === 'infantry' ? 'infantry' : 'vehicle',
+      changingDeployment: unit.isChangingDeployment,
       flying: unit.flying,
       altitude: unit.pos.y,
       radius: unit.radius,
@@ -841,6 +862,8 @@ export class BattleSystem {
     this.projectiles = [];
     for (const { missile } of this.missileStrikes) this.removeMissile(missile);
     this.missileStrikes = [];
+    for (const { wreck } of this.wrecks) wreck.dispose();
+    this.wrecks = [];
     this.pendingDeployments.length = 0;
     this.nextId = 1;
     if (arena !== this.arena) {

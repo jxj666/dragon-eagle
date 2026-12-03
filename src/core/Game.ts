@@ -34,7 +34,6 @@ export class Game {
   private readonly rain: Rain;
   private readonly selectedUnits = new Set<Unit>();
   private selectionFromBox = false;
-  private groupSelection = false;
   private decor = new THREE.Group();
   private arena: ArenaMap = ARENA_MAPS.small;
   private events = new EventBus();
@@ -149,17 +148,18 @@ export class Game {
       if (unit.team === this.playerTeam) this.economy.refund(points);
       else this.ai.refund(points);
     });
-    this.events.on('toggle-group-selection', () => {
+    this.events.on('toggle-touch-box-selection', () => {
       if (!this.started || this.paused) return;
       this.hud.clearSelectedCard();
-      this.setGroupSelection(!this.groupSelection);
+      this.setTouchBoxSelection(!this.camera.touchBoxSelection);
     });
     this.events.on('card-selected', () => {
-      this.setGroupSelection(false);
+      this.setTouchBoxSelection(false);
       this.selectUnits([]);
     });
     canvas.ownerDocument.addEventListener('keydown', (event) => {
       if (event.key !== 'Escape' || !this.started || this.paused) return;
+      this.setTouchBoxSelection(false);
       this.selectUnits([]);
       this.hud.clearSelectedCard();
     });
@@ -182,7 +182,7 @@ export class Game {
     this.updateScore();
     this.events.on('game-over', ({ winner }: MatchResult) => {
       this.started = false;
-      this.setGroupSelection(false);
+      this.setTouchBoxSelection(false);
       this.selectUnits([]);
       this.audio.stopMusic();
       if (winner !== null) this.audio.play(winner === this.playerTeam ? 'victory' : 'defeat');
@@ -192,7 +192,9 @@ export class Game {
     this.events.on('start-level-selected', (level: number) => { this.startLevel = level; });
     this.events.on('game-start', (team: Team) => this.startMatch(team));
     this.events.on('view-angle', (angle: ViewAngle) => this.camera.setViewAngle(angle));
-    this.events.on('view-center', () => this.camera.focusOn({ x: 0, z: 0 }));
+    this.events.on<GroundPoint>('minimap-activate', (point) => {
+      if (this.started && !this.paused) this.camera.focusOn(point);
+    });
     this.events.on('view-main-base', () => {
       const position = this.battle.getMainBasePosition(this.playerTeam);
       if (position) this.camera.focusOn(position);
@@ -204,7 +206,7 @@ export class Game {
     });
     this.events.on('game-pause', (paused: boolean) => {
       this.paused = paused;
-      this.camera.setBoxSelection(this.groupSelection && !paused);
+      if (paused) this.setTouchBoxSelection(false);
       this.audio.setMusicPaused(paused);
     });
     this.events.on('game-restart', () => {
@@ -270,19 +272,19 @@ export class Game {
     }
   }
 
-  private setGroupSelection(enabled: boolean): void {
-    this.groupSelection = enabled;
-    this.camera.setBoxSelection(enabled && !this.paused);
-    this.hud.setGroupSelection(enabled);
-    this.canvas.classList.toggle('group-selecting', enabled);
-  }
-
   private selectInBox(start: PointerPosition | null, end: PointerPosition, complete: boolean): void {
     const active = this.started && !this.paused;
+    this.canvas.classList.toggle('box-selecting', active && start !== null && !complete);
     const units = this.hud.updateSelectionBox(active ? start : null, end, complete);
     if (!active || !complete) return;
+    this.hud.clearSelectedCard();
     this.selectUnits(units, units.length > 0);
-    if (units.length) this.setGroupSelection(false);
+    if (units.length && this.camera.touchBoxSelection) this.setTouchBoxSelection(false);
+  }
+
+  private setTouchBoxSelection(enabled: boolean): void {
+    this.camera.setTouchBoxSelection(enabled);
+    this.hud.setTouchBoxSelection(enabled);
   }
 
   private selectUnits(units: readonly Unit[], fromBox = false): void {
@@ -319,7 +321,7 @@ export class Game {
     this.audio.play('start');
     this.audio.startMusic(team);
     this.playerTeam = team;
-    this.economy.reset(this.startLevel);
+    this.economy.reset(this.arena, this.startLevel);
     this.ai.reset(this.startLevel);
     this.battle.setMainBaseLevel(team, this.startLevel);
     this.battle.setMainBaseLevel(this.opponentTeam, this.startLevel);
@@ -342,7 +344,7 @@ export class Game {
     this.updateArenaLighting();
     this.battle.reset(arena);
     this.refreshTerrain();
-    this.economy.reset();
+    this.economy.reset(arena);
     this.camera.faceTeam(this.playerTeam, arena);
     this.updateScore();
   }
@@ -387,7 +389,7 @@ export class Game {
     this.started = false;
     this.paused = false;
     this.inspectedTarget = null;
-    this.setGroupSelection(false);
+    this.setTouchBoxSelection(false);
     this.selectUnits([]);
     this.rain.reset();
     this.ground.setWetness(0);
@@ -396,7 +398,7 @@ export class Game {
     this.battle.reset();
     this.refreshTerrain();
     this.sun.shadow.needsUpdate = true;
-    this.economy.reset();
+    this.economy.reset(this.arena);
     this.ai.reset();
     this.hud.resetToIntro();
     this.camera.faceTeam(this.playerTeam, this.arena);

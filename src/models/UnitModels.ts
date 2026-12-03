@@ -19,6 +19,7 @@ export const AIR_DEFENSE_INFANTRY_COMBAT_ANGLE = -0.47;
 export const MAIN_ROTOR_NAME = 'main-rotor';
 export const TAIL_ROTOR_NAME = 'tail-rotor';
 export const AIR_DEFENSE_TURRET_NAME = 'air-defense-turret';
+export const TANK_TURRET_NAME = 'tank-turret';
 
 /** Combine parts by finish so the extra geometry does not add a draw call per detail. */
 class Parts {
@@ -407,18 +408,30 @@ function antenna(p: Parts, x: number, y: number, z: number): void {
   p.tube(rubber, 0.011, [x, y + 0.09, z], [x + 0.025, y + 0.37, z - 0.045], 0.006);
 }
 
+function mountTankTurret(body: Parts, turret: THREE.Group, pivotZ: number): THREE.Group {
+  const model = body.build();
+  const pivot = new THREE.Group();
+  pivot.name = TANK_TURRET_NAME;
+  pivot.position.z = pivotZ;
+  turret.position.z = -pivotZ;
+  pivot.add(turret);
+  model.add(pivot);
+  return model;
+}
+
 function tank(accent: number, abrams: boolean): THREE.Group {
+  const body = new Parts();
   const p = new Parts();
   const hull = abrams ? 0x9f9065 : 0x648063;
   const trim = abrams ? 0xc4ad79 : 0x84956f;
   const panel = abrams ? 0x7e7254 : 0x526b59;
 
-  undercarriage(p, abrams ? 7 : 6, 1.14, hull, trim, accent);
-  p.armor(panel, [0.75, -0.71, 0.65], [0.85, -0.73, 0.79], 0.13, 0.29);
-  p.armor(hull, [0.92, -0.74, 0.81], [0.85, -0.69, 0.53], 0.285, 0.49);
-  p.box(trim, [0.78, 0.032, 0.25], [0, 0.477, 0.56], -0.43);
-  deckDetails(p, -0.52, 0.662, 0.49, trim);
-  p.tube(steel, 0.287, [0, 0.479, -0.038], [0, 0.54, -0.038]);
+  undercarriage(body, abrams ? 7 : 6, 1.14, hull, trim, accent);
+  body.armor(panel, [0.75, -0.71, 0.65], [0.85, -0.73, 0.79], 0.13, 0.29);
+  body.armor(hull, [0.92, -0.74, 0.81], [0.85, -0.69, 0.53], 0.285, 0.49);
+  body.box(trim, [0.78, 0.032, 0.25], [0, 0.477, 0.56], -0.43);
+  deckDetails(body, -0.52, 0.662, 0.49, trim);
+  body.tube(steel, 0.287, [0, 0.479, -0.038], [0, 0.54, -0.038]);
   if (abrams) {
     p.armor(panel, [0.69, -0.53, 0.34], [0.84, -0.58, 0.325], 0.52, 0.625);
     p.armor(hull, [0.86, -0.58, 0.37], [0.73, -0.52, 0.17], 0.62, 0.79);
@@ -455,11 +468,11 @@ function tank(accent: number, abrams: boolean): THREE.Group {
   }
   for (const side of [-1, 1]) {
     const x = side * 0.365;
-    p.box(panel, [0.111, 0.07, 0.078], [x, 0.416, 0.692], -0.39);
-    p.box(lamps, [0.073, 0.032, 0.015], [x, 0.411, 0.736], -0.39);
+    body.box(panel, [0.111, 0.07, 0.078], [x, 0.416, 0.692], -0.39);
+    body.box(lamps, [0.073, 0.032, 0.015], [x, 0.411, 0.736], -0.39);
     if (abrams) {
-      p.box(hull, [0.035, 0.10, 0.34], [side * 0.447, 0.255, 0.496]);
-      p.box(hull, [0.035, 0.10, 0.34], [side * 0.447, 0.255, 0.144]);
+      body.box(hull, [0.035, 0.10, 0.34], [side * 0.447, 0.255, 0.496]);
+      body.box(hull, [0.035, 0.10, 0.34], [side * 0.447, 0.255, 0.144]);
     }
   }
 
@@ -468,8 +481,8 @@ function tank(accent: number, abrams: boolean): THREE.Group {
   p.box(steel, [0.089, 0.106, 0.105], [0.21, 0.821, 0.085]);
   p.box(glass, [0.06, 0.048, 0.025], [0.21, 0.827, 0.145]);
   p.box(trim, [0.063, 0.012, 0.017], [0.21, 0.854, 0.151]);
-  grabHandle(p, -0.22, 0.49, 0.411, 0.115);
-  grabHandle(p, 0.22, 0.49, 0.411, 0.115);
+  grabHandle(body, -0.22, 0.49, 0.411, 0.115);
+  grabHandle(body, 0.22, 0.49, 0.411, 0.115);
   p.box(steel, [0.19, 0.028, 0.13], [0.02, 0.795, -0.375]);
   for (const z of [-0.415, -0.375, -0.335]) p.box(trim, [0.147, 0.018, 0.014], [0.02, 0.816, z]);
   antenna(p, -0.26, 0.77, -0.39);
@@ -483,7 +496,7 @@ function tank(accent: number, abrams: boolean): THREE.Group {
   p.tube(panel, 0.059, [0, 0.68, collar], [0, 0.68, collar + 0.15], 0.047);
   p.tube(steel, 0.037, [0, 0.68, 1.245], [0, 0.68, 1.29]);
   p.tube(rubber, 0.021, [0, 0.68, 1.29], [0, 0.68, 1.296]);
-  return p.build([0, 0.68, 1.296]);
+  return mountTankTurret(body, p.build([0, 0.68, 1.296]), -0.038);
 }
 
 const tankVariants = {
@@ -491,30 +504,33 @@ const tankVariants = {
   type15: { hull: 0x778d72, trim: 0xb0be9b, panel: 0x506b5c, wheels: 6, span: 1.00, roof: 0.43, turretWidth: 0.61, turretTop: 0.69, turretRear: -0.40, muzzle: 1.21 },
   type96: { hull: 0x546f5c, trim: 0x879e82, panel: 0x3c5149, wheels: 6, span: 1.15, roof: 0.49, turretWidth: 0.78, turretTop: 0.77, turretRear: -0.45, muzzle: 1.31 },
   booker: { hull: 0xa18e6a, trim: 0xcbbb95, panel: 0x77684f, wheels: 6, span: 1.11, roof: 0.47, turretWidth: 0.76, turretTop: 0.78, turretRear: -0.55, muzzle: 1.24 },
+  ptz89: { hull: 0x64765b, trim: 0x8a9872, panel: 0x506048, wheels: 6, span: 1.08, roof: 0.45, turretWidth: 0.69, turretTop: 0.77, turretRear: -0.60, muzzle: 1.43 },
 };
 
 function variantTank(accent: number, design: keyof typeof tankVariants): THREE.Group {
+  const body = new Parts();
   const p = new Parts();
   const { hull, trim, panel, wheels, span, roof, turretWidth, turretTop, turretRear, muzzle } = tankVariants[design];
   const end = span / 2;
   const rounded = design === 'type59';
-  undercarriage(p, wheels, span, hull, trim, accent);
-  p.armor(panel, [0.75, -end - 0.12, end + 0.08], [0.87, -end - 0.16, end + 0.16], 0.13, 0.29);
-  p.armor(hull, [0.91, -end - 0.16, end + 0.17], [0.84, -end - 0.12, end - 0.06], 0.28, roof);
-  deckDetails(p, -end + 0.06, end + 0.08, roof, trim);
-  p.tube(panel, turretWidth * 0.36, [0, roof, -0.04], [0, roof + 0.055, -0.04]);
+  const pivotZ = design === 'ptz89' ? -0.22 : -0.04;
+  undercarriage(body, wheels, span, hull, trim, accent);
+  body.armor(panel, [0.75, -end - 0.12, end + 0.08], [0.87, -end - 0.16, end + 0.16], 0.13, 0.29);
+  body.armor(hull, [0.91, -end - 0.16, end + 0.17], [0.84, -end - 0.12, end - 0.06], 0.28, roof);
+  deckDetails(body, -end + 0.06, end + 0.08, roof, trim);
+  body.tube(panel, turretWidth * 0.36, [0, roof, pivotZ], [0, roof + 0.055, pivotZ]);
 
   const gunY = roof + 0.16;
   if (rounded) {
     p.sphere(hull, [turretWidth * 0.5, turretTop - gunY, 0.32], [0, gunY, -0.02]);
     p.tube(trim, 0.302, [0, gunY + 0.041, -0.02], [0, gunY + 0.058, -0.02], 0.290);
     for (const x of [-0.25, 0.25]) {
-      p.tube(trim, 0.072, [x, roof + 0.025, -0.72], [x, roof + 0.025, -0.47]);
+      body.tube(trim, 0.072, [x, roof + 0.025, -0.72], [x, roof + 0.025, -0.47]);
       for (const z of [-0.64, -0.52]) {
-        p.tube(steel, 0.079, [x, roof + 0.025, z], [x, roof + 0.025, z + 0.020]);
+        body.tube(steel, 0.079, [x, roof + 0.025, z], [x, roof + 0.025, z + 0.020]);
       }
-      p.box(panel, [0.104, 0.036, 0.101], [x, roof + 0.013, 0.36], -0.29);
-      grabHandle(p, x, roof + 0.022, 0.366, 0.065);
+      body.box(panel, [0.104, 0.036, 0.101], [x, roof + 0.013, 0.36], -0.29);
+      grabHandle(body, x, roof + 0.022, 0.366, 0.065);
     }
   } else {
     p.armor(panel, [turretWidth * 0.88, turretRear, 0.24], [turretWidth, turretRear, 0.34], roof + 0.05, roof + 0.14);
@@ -527,10 +543,10 @@ function variantTank(accent: number, design: keyof typeof tankVariants): THREE.G
   switch (design) {
     case 'type15':
       for (const side of [-1, 1]) {
-        p.box(trim, [0.062, 0.041, 0.42], [side * 0.42, roof - 0.006, 0.074]);
-        p.box(panel, [0.12, 0.033, 0.22], [side * 0.257, roof + 0.015, 0.285], -0.36);
+        body.box(trim, [0.062, 0.041, 0.42], [side * 0.42, roof - 0.006, 0.074]);
+        body.box(panel, [0.12, 0.033, 0.22], [side * 0.257, roof + 0.015, 0.285], -0.36);
         for (const z of [-0.110, 0.009, 0.127, 0.246]) {
-          p.box(panel, [0.022, 0.030, 0.062], [side * 0.452, roof - 0.006, z]);
+          body.box(panel, [0.022, 0.030, 0.062], [side * 0.452, roof - 0.006, z]);
         }
       }
       p.box(steel, [0.096, 0.067, 0.088], [-0.143, turretTop + 0.030, 0.053]);
@@ -542,7 +558,7 @@ function variantTank(accent: number, design: keyof typeof tankVariants): THREE.G
           p.box(panel, [0.119, 0.061, 0.113], [side * 0.32, turretTop - 0.010, z], -0.30);
           p.box(trim, [0.10, 0.024, 0.098], [side * 0.322, turretTop + 0.030, z], -0.30);
         }
-        p.box(trim, [0.115, 0.032, 0.225], [side * 0.224, roof + 0.013, 0.295], -0.33);
+        body.box(trim, [0.115, 0.032, 0.225], [side * 0.224, roof + 0.013, 0.295], -0.33);
       }
       break;
     case 'booker':
@@ -554,6 +570,10 @@ function variantTank(accent: number, design: keyof typeof tankVariants): THREE.G
       }
       p.box(trim, [0.63, 0.027, 0.035], [0, gunY + 0.111, turretRear - 0.121]);
       break;
+    case 'ptz89':
+      p.box(trim, [0.49, 0.036, 0.16], [0, turretTop, -0.40]);
+      for (const z of [0.44, 0.50, 0.56]) body.box(panel, [0.28, 0.018, 0.025], [-0.19, roof + 0.016, z]);
+      break;
   }
 
   const hatchBase = rounded ? turretTop - 0.025 : turretTop;
@@ -562,15 +582,28 @@ function variantTank(accent: number, design: keyof typeof tankVariants): THREE.G
   p.box(glass, [0.067, 0.039, 0.026], [0.145, turretTop + 0.017, 0.069]);
   p.box(trim, [0.071, 0.014, 0.024], [0.145, turretTop + 0.041, 0.078]);
   p.box(accent, [0.12, 0.018, 0.07], [0.10, hatchBase + 0.005, -0.17]);
-  antenna(p, 0.20, rounded ? roof : roof + 0.15, turretRear + 0.025);
+  antenna(rounded ? body : p, 0.20, rounded ? roof : roof + 0.15, turretRear + 0.025);
 
   p.box(panel, [0.17, 0.105, 0.13], [0, gunY, 0.31]);
-  p.tube(steel, 0.053, [0, gunY, 0.35], [0, gunY, 0.48]);
-  p.tube(hull, 0.042, [0, gunY, 0.45], [0, gunY, muzzle], 0.027);
-  p.tube(trim, 0.052, [0, gunY, 0.72], [0, gunY, 0.85], 0.044);
-  p.tube(steel, 0.038, [0, gunY, muzzle - 0.044], [0, gunY, muzzle]);
-  p.tube(rubber, 0.019, [0, gunY, muzzle], [0, gunY, muzzle + 0.006]);
-  return p.build([0, gunY, muzzle + 0.006]);
+  const articulated = design === 'ptz89';
+  const barrel = articulated ? new Parts() : p;
+  const hingeZ = 0.35;
+  const at = (z: number): Point => articulated ? [0, 0, z - hingeZ] : [0, gunY, z];
+  barrel.tube(steel, 0.053, at(hingeZ), at(0.48));
+  barrel.tube(hull, 0.042, at(0.45), at(muzzle), 0.027);
+  barrel.tube(trim, 0.052, at(0.72), at(0.85), 0.044);
+  barrel.tube(steel, 0.038, at(muzzle - 0.044), at(muzzle));
+  barrel.tube(rubber, 0.019, at(muzzle), at(muzzle + 0.006));
+  const tip = at(muzzle + 0.006);
+  if (!articulated) return mountTankTurret(body, p.build(tip), pivotZ);
+
+  const gun = barrel.build(tip);
+  gun.name = DEPLOYMENT_WEAPON_NAME;
+  gun.position.set(0, gunY, hingeZ);
+  gun.rotation.x = 0.13;
+  const turret = p.build();
+  turret.add(gun);
+  return mountTankTurret(body, turret, pivotZ);
 }
 
 function fightingVehicle(accent: number, bradley: boolean): THREE.Group {
@@ -843,6 +876,35 @@ function mountArtilleryBarrel(body: Parts, barrel: Parts, pivot: Point, length: 
   return model;
 }
 
+function rocketArtillery(accent: number, wheeled: boolean): THREE.Group {
+  const body = new Parts();
+  const launcher = new Parts();
+  const paint = wheeled ? 0x9f906b : 0x617851;
+  const trim = wheeled ? 0xb6a583 : 0x84936b;
+  if (wheeled) {
+    artilleryTruck(body, accent, 0, 0.78, false);
+  } else {
+    undercarriage(body, 6, 1.16, paint, trim, accent);
+    body.armor(steel, [0.76, -0.70, 0.61], [0.89, -0.72, 0.79], 0.13, 0.31);
+    body.armor(paint, [0.90, -0.71, 0.80], [0.80, -0.67, 0.56], 0.30, 0.53);
+    deckDetails(body, -0.52, 0.64, 0.53, trim);
+    hatch(body, -0.21, 0.53, 0.30, trim, 0.10);
+  }
+  body.box(steel, [0.48, 0.13, 0.40], [0, wheeled ? 0.41 : 0.57, -0.38]);
+  const width = wheeled ? 0.52 : 0.66;
+  const height = wheeled ? 0.35 : 0.26;
+  launcher.box(paint, [width, height, 0.77], [0, 0, 0]);
+  launcher.box(trim, [width + 0.02, 0.024, 0.77], [0, height / 2, 0]);
+  launcher.box(steel, [width * 0.88, height * 0.81, 0.023], [0, 0, 0.386]);
+  for (const side of [-1, 1]) {
+    launcher.box(trim, [0.019, height, 0.073], [side * width / 2, 0, -0.24]);
+    launcher.box(trim, [0.019, height, 0.073], [side * width / 2, 0, 0.24]);
+    launcher.box(rubber, [width * 0.37, height * 0.54, 0.010], [side * width * 0.22, 0, 0.399]);
+  }
+  launcher.box(accent, [0.13, 0.015, 0.09], [0, height / 2 + 0.01, -0.14]);
+  return mountArtilleryBarrel(body, launcher, [0, wheeled ? 0.64 : 0.77, -0.39], 0.41);
+}
+
 function truckWheel(p: Parts, x: number, z: number, side: number, radius: number, hub: number): void {
   p.tire(radius, x - side * 0.07, x + side * 0.07, radius, z);
   p.tube(steel, radius * 0.68, [x + side * 0.065, radius, z], [x + side * 0.077, radius, z]);
@@ -1047,7 +1109,7 @@ function smoothSections(profile: AirframeSection[]): AirframeSection[] {
 }
 
 /** Loft smooth or chamfered cross sections along the aircraft silhouette. */
-function fuselage(parts: Parts, color: number, profile: AirframeSection[], angular = false, offset = 0): void {
+function fuselage(parts: Parts, color: number, profile: AirframeSection[], angular = false, offset = 0, openFront = false): void {
   const sections = angular ? profile : smoothSections(profile);
   const corners = [[0.64, 1], [1, 0.53], [0.76, 0], [-0.76, 0], [-1, 0.53], [-0.64, 1]];
   const rings = 16 * MODEL_DETAIL;
@@ -1077,7 +1139,8 @@ function fuselage(parts: Parts, color: number, profile: AirframeSection[], angul
   }
   const last = (sections.length - 1) * ring.length;
   for (let vertex = 1; vertex < ring.length - 1; vertex++) {
-    indices.push(0, vertex + 1, vertex, last, last + vertex, last + vertex + 1);
+    if (!openFront) indices.push(0, vertex + 1, vertex);
+    indices.push(last, last + vertex, last + vertex + 1);
   }
   const shell = new THREE.BufferGeometry();
   shell.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -1100,6 +1163,13 @@ function airframeIntake(parts: Parts, color: number, x: number, z: number, width
   const housing = new THREE.BoxGeometry(width, height, 0.38).rotateY(-Math.sign(x) * 0.08);
   parts.add(color, housing, [x, y, z - 0.17]);
   parts.box(rubber, [width * 0.78, height * 0.72, 0.014], [x, y, z + 0.024]);
+}
+
+function undersideIntake(parts: Parts, color: number, x: number): void {
+  // Recess the dark surface behind the lip where the duct meets the belly.
+  fuselage(parts, color, [[0.235, 0.073, 0.087, 0.169], [0.062, 0.087, 0.079, 0.196],
+    [-0.25, 0.103, 0.064, 0.236], [-0.64, 0.105, 0.101, 0.276]], true, x, true);
+  parts.box(rubber, [0.135, 0.070, 0.008], [x, 0.128, 0.190]);
 }
 
 function jetNozzle(parts: Parts, x: number, z: number, radius: number, flat = false): void {
@@ -1369,8 +1439,10 @@ function rosterFighter(accent: number, frame: FighterAirframe, stealth: boolean)
       wingPanel(parts, color, 0.279, [[side * body * 0.47, front], [side * root, wideEngineDeck ? -0.08 : 0.055],
         [side * root * 0.94, -0.42], [side * body * 0.89, rear + 0.15]]);
     }
-    if (!noseIntake) {
-      const intakeX = (wideEngineDeck ? 0.30 : body * (intake === 'underside' ? 0.83 : 0.92)) * side;
+    if (intake === 'underside') {
+      undersideIntake(parts, color, engineSpacing * 0.88 * side);
+    } else if (!noseIntake) {
+      const intakeX = (wideEngineDeck ? 0.30 : body * 0.92) * side;
       airframeIntake(parts, trim, intakeX, wideEngineDeck ? 0.28 : 0.36, body * 0.71, stealth ? 0.108 : 0.155);
     }
     wingPanel(parts, trim, 0.29, [[side * 0.12, rear + 0.34], [side * 0.57, rear + 0.08], [side * 0.47, rear - 0.17], [side * 0.14, rear - 0.10]]);
@@ -1397,6 +1469,43 @@ function rosterFighter(accent: number, frame: FighterAirframe, stealth: boolean)
     parts.add(trim, fin, [x - 0.024, 0, 0]);
   }
   return parts.build(stealth ? [0.23, 0.145, 0.08] : [0.56, 0.178, -0.35]);
+}
+
+function thunderbolt(accent: number): THREE.Group {
+  const parts = new Parts();
+  const paint = 0x9ba39f;
+  const trim = 0x75817b;
+  fuselage(parts, paint, [[1.21, 0.043, 0.20, 0.30], [0.99, 0.134, 0.133, 0.383],
+    [0.63, 0.186, 0.106, 0.441], [0.10, 0.182, 0.118, 0.431], [-0.56, 0.144, 0.167, 0.403],
+    [-1.04, 0.088, 0.252, 0.351], [-1.26, 0.039, 0.271, 0.313]]);
+  parts.sphere(glass, [0.126, 0.108, 0.244], [0, 0.419, 0.57]);
+  parts.sphere(glassHighlight, [0.018, 0.011, 0.121], [-0.048, 0.516, 0.601]);
+  parts.tube(steel, 0.033, [0, 0.214, 1.165], [0, 0.214, 1.233]);
+  const finOutline = new THREE.Shape([new THREE.Vector2(0.307, -0.80), new THREE.Vector2(0.695, -0.99),
+    new THREE.Vector2(0.669, -1.15), new THREE.Vector2(0.296, -1.21)]);
+
+  for (const side of [-1, 1]) {
+    wingPanel(parts, paint, 0.218, [[0.10 * side, 0.32], [1.42 * side, 0.224], [1.45 * side, -0.019],
+      [1.12 * side, -0.214], [0.53 * side, -0.33], [0.13 * side, -0.438]]);
+    wingPanel(parts, trim, 0.297, [[0.046 * side, -0.787], [0.56 * side, -0.86],
+      [0.56 * side, -1.108], [0.056 * side, -1.172]]);
+    parts.add(paint, fighterPanel(finOutline, 0.047).rotateZ(Math.PI / 2).rotateY(Math.PI / 2), [side * 0.55 - 0.0235, 0, 0]);
+    parts.box(accent, [0.139, 0.014, 0.084], [side * 0.93, 0.248, -0.071]);
+    parts.box(trim, [0.143, 0.177, 0.36], [side * 0.224, 0.398, -0.56]);
+    const engineX = side * 0.31;
+    fuselage(parts, paint, [[-0.31, 0.135, 0.349, 0.616], [-0.444, 0.167, 0.316, 0.648],
+      [-0.698, 0.152, 0.324, 0.628], [-0.872, 0.101, 0.38, 0.565]], false, engineX);
+    parts.tube(rubber, 0.111, [engineX, 0.482, -0.314], [engineX, 0.482, -0.302]);
+    parts.tube(steel, 0.091, [engineX, 0.472, -0.936], [engineX, 0.472, -0.845], 0.107);
+    parts.tube(rubber, 0.065, [engineX, 0.472, -0.940], [engineX, 0.472, -0.934]);
+    for (const pylon of [0.52, 0.81]) {
+      const x = side * pylon;
+      parts.box(trim, [0.060, 0.076, 0.204], [x, 0.179, 0.014]);
+      parts.tube(0x6e7260, 0.051, [x, 0.126, -0.20], [x, 0.126, 0.133]);
+    }
+  }
+
+  return parts.build([0.52, 0.126, 0.133]);
 }
 
 function reconnaissanceAircraft(accent: number, highAltitude: boolean): THREE.Group {
@@ -1933,14 +2042,16 @@ export function buildUnitModel(design: PieceDesign, team: Team): THREE.Group {
     else if (design === 'f35') template = f35Fighter(accent);
     else if (design === 'jh7') template = flyingLeopard(accent);
     else if (design === 'f117') template = nighthawk(accent);
+    else if (design === 'a10') template = thunderbolt(accent);
     else if (airframe) template = rosterFighter(accent, airframe, detectionMultiplier(design) < 1);
-    else if (design === 'type59' || design === 'type15' || design === 'type96' || design === 'booker') template = variantTank(accent, design);
+    else if (design === 'type59' || design === 'type15' || design === 'type96' || design === 'booker' || design === 'ptz89') template = variantTank(accent, design);
     else if (family === 'tank') template = tank(accent, design === 'abrams' || (design === 'tank' && team === 'enemy'));
     else if (family === 'lightVehicle') template = lightVehicle(accent, design === 'humvee');
     else if (design === 'zbl08' || design === 'lav3') template = wheeledVehicle(accent, design === 'lav3');
     else if (design === 'stryker') template = stryker(accent);
     else if (family === 'ifv') template = fightingVehicle(accent, design === 'bradley' || (design === 'ifv' && team === 'enemy'));
     else if (design === 'pcl181') template = truckArtillery(accent);
+    else if (design === 'phz89' || design === 'm142') template = rocketArtillery(accent, design === 'm142');
     else if (design === 'm777') template = towedArtillery(accent);
     else if (family === 'artillery') template = artillery(accent, design === 'm109' || (design === 'artillery' && team === 'enemy'));
     else if (family === 'fighter') template = fighter(accent, design === 'f16' || design === 'f16Ground', isGroundAttackFighter(design));

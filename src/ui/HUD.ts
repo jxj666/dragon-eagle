@@ -23,7 +23,7 @@ import {
 } from './Language';
 import { Minimap } from './Minimap';
 import type { MinimapState } from './Minimap';
-import { AIRCRAFT_PATROL_RADIUS, detectionMultiplier, isGroundAttackFighter, isPatrolAircraft, pieceFamily } from '../models/PieceDesign';
+import { aircraftPatrolRadius, detectionMultiplier, isGroundAttackFighter, pieceFamily, targetsOnlyVehicles } from '../models/PieceDesign';
 import { TownModel } from '../models/TownModel';
 import type { ElixirState } from '../systems/EconomySystem';
 import type { GameAudio } from '../audio/GameAudio';
@@ -73,7 +73,7 @@ export class HUD {
   private cards: CardUI[] = [];
   private selected: CardUI | null = null;
   private readonly selectionBox = document.createElement('div');
-  private readonly groupButton: HTMLButtonElement;
+  private readonly boxSelectButton: HTMLButtonElement;
   private toastEl: HTMLElement;
   private toastTimer: number | undefined;
   private onDeploy: (card: CardDef, x: number, z: number) => boolean;
@@ -153,7 +153,14 @@ export class HUD {
     bindTranslation(this.testBtn, 'aria-label', '测试模式', 'Test mode');
     this.testBtn.innerHTML = `${icon('bolt')} <span>${localized("测试", "Test")}</span>`;
     this.testBtn.addEventListener('click', () => this.events.emit('toggle-test-mode', undefined));
-    handActions.append(this.upgradeBtn, this.testBtn);
+    this.boxSelectButton = document.createElement('button');
+    this.boxSelectButton.id = 'btn-touch-box-select';
+    this.boxSelectButton.type = 'button';
+    this.boxSelectButton.className = 'icon-label';
+    this.boxSelectButton.innerHTML = `${icon('box-select')} <span>${localized('框选', 'Box select')}</span>`;
+    this.setTouchBoxSelection(false);
+    this.boxSelectButton.addEventListener('click', () => this.events.emit('toggle-touch-box-selection', undefined));
+    handActions.append(this.upgradeBtn, this.boxSelectButton, this.testBtn);
 
     // 右上角控制栏
     const ctrl = document.createElement('div');
@@ -173,7 +180,7 @@ export class HUD {
     const mapPanel = document.createElement('section');
     mapPanel.className = 'tactical-map';
     bindTranslation(mapPanel, 'aria-label', '战场地图', 'Battlefield map');
-    this.minimap = new Minimap(mapPanel, this.camera);
+    this.minimap = new Minimap(mapPanel, this.camera, (point) => this.events.emit('minimap-activate', point));
     const audioButton = ctrl.querySelector<HTMLButtonElement>('#btn-audio')!;
     const updateAudioButton = () => {
       if (audio.muted) bindTranslation(audioButton, 'title', '开启音效', 'Unmute audio');
@@ -201,17 +208,13 @@ export class HUD {
     viewControls.setAttribute('role', 'group');
     bindTranslation(viewControls, 'aria-label', '镜头定位', 'Camera controls');
     viewControls.innerHTML = `
-      <button class="icon-label" id="btn-view-center" type="button" ${translationAttrs("title", "回到地图中心", "Center the map")}>${icon('center')} <span>${localized("视图居中", "Center map")}</span></button>
       <label class="view-angle-control" ${translationAttrs("title", "切换视角", "Change view angle")}>
         ${icon('eye')}
         <select id="view-angle" ${translationAttrs("aria-label", "俯视角度", "View angle")}></select>
       </label>
       <button class="icon-label" id="btn-view-main-base" type="button" ${translationAttrs("title", "聚焦己方主基地", "Center on your HQ")}>${icon('flag')} <span>${localized("主基地居中", "Center HQ")}</span></button>
-      <button class="icon-label" id="btn-group-select" type="button" aria-pressed="false" ${translationAttrs("title", "框选己方棋子", "Box-select friendly units")}>${icon('box-select')} <span>${localized("群选", "Group select")}</span></button>
     `;
     mapPanel.appendChild(viewControls);
-    this.groupButton = viewControls.querySelector<HTMLButtonElement>('#btn-group-select')!;
-    this.groupButton.addEventListener('click', () => this.events.emit('toggle-group-selection', undefined));
     this.selectionBox.className = 'unit-selection-box hidden';
     this.selectionBox.setAttribute('aria-hidden', 'true');
     this.root.appendChild(this.selectionBox);
@@ -235,7 +238,6 @@ export class HUD {
       if (viewAngle.value !== value) viewAngle.value = value;
     });
     this.root.appendChild(mapPanel);
-    viewControls.querySelector('#btn-view-center')!.addEventListener('click', () => this.events.emit('view-center', undefined));
     viewControls.querySelector('#btn-view-main-base')!.addEventListener('click', () => this.events.emit('view-main-base', undefined));
 
     // 暂停遮罩
@@ -433,6 +435,7 @@ export class HUD {
     // 事件订阅
     this.updateElixir({
       points: ELIXIR.start, baseLevel: BASE_PROGRESSION.startLevel, unlimited: false,
+      upgradeCost: getBaseUpgradeCost(ARENA_MAPS.small, BASE_PROGRESSION.startLevel),
     });
     this.events.on('elixir-changed', (state: ElixirState) => this.updateElixir(state));
     this.events.on('tower-destroyed', (t: Tower) => {
@@ -499,22 +502,28 @@ export class HUD {
     card.type = 'button';
     card.className = `card card-${family}`;
     card.dataset.cardType = type;
+    const patrolRadius = effect ? 0 : aircraftPatrolRadius(def);
     const detail: Translation = effect ? [
       `速度 ${def.speed}/s · 圆锥精度 ${def.maxDeviation} · 爆炸直径 ${MISSILE_BLAST_DIAMETER} · 地面友伤`,
       `Speed ${def.speed}/s · Accuracy cone ${def.maxDeviation} · Blast diameter ${MISSILE_BLAST_DIAMETER} · Ground friendly fire`,
     ] : family === 'recon' ? [
-      `盘旋半径 ${AIRCRAFT_PATROL_RADIUS} · 视野 ${def.visionRange} · 无攻击`,
-      `Patrol radius ${AIRCRAFT_PATROL_RADIUS} · Vision ${def.visionRange} · Unarmed`,
+      `盘旋半径 ${patrolRadius} · 视野 ${def.visionRange} · 无攻击`,
+      `Patrol radius ${patrolRadius} · Vision ${def.visionRange} · Unarmed`,
     ] : !effect && isGroundAttackFighter(def.model) ? [
-      `盘旋半径 ${AIRCRAFT_PATROL_RADIUS} · 仅对地`, `Patrol radius ${AIRCRAFT_PATROL_RADIUS} · Ground targets only`,
+      `盘旋半径 ${patrolRadius} · 仅对地`, `Patrol radius ${patrolRadius} · Ground targets only`,
     ] : family === 'fighter' ? [
-      `盘旋半径 ${AIRCRAFT_PATROL_RADIUS} · 仅对空`, `Patrol radius ${AIRCRAFT_PATROL_RADIUS} · Air targets only`,
-    ] : def.deploymentTime > 0 ? [`部署 ${def.deploymentTime} 秒`, `Setup ${def.deploymentTime}s`] : ['', ''];
+      `盘旋半径 ${patrolRadius} · 仅对空`, `Patrol radius ${patrolRadius} · Air targets only`,
+    ] : patrolRadius ? [`盘旋半径 ${patrolRadius}`, `Patrol radius ${patrolRadius}`]
+      : def.deploymentTime > 0 ? [`部署 ${def.deploymentTime} 秒`, `Setup ${def.deploymentTime}s`] : ['', ''];
     const [designationZh, weaponTypeZh] = getCardIdentity(def, 'zh');
     const [designationEn, weaponTypeEn] = getCardIdentity(def, 'en');
     const detection = effect ? 1 : detectionMultiplier(def.model);
     const zhStats = [designationZh, weaponTypeZh, cardTypeName(type, 'zh'), `${def.stars} 星`, `${def.cost} 行动点`, infantry ? '部署 1 名步兵' : '', detail[0]];
     const enStats = [designationEn, weaponTypeEn, cardTypeName(type, 'en'), `${def.stars}★`, `${def.cost} AP`, infantry ? 'Deploy 1 soldier' : '', detail[1]];
+    if (!effect && targetsOnlyVehicles(def.model)) {
+      zhStats.push('仅攻击车辆');
+      enStats.push('Vehicles only');
+    }
     if (detection < 1) {
       zhStats.push(`隐身系数 ${detection}`);
       enStats.push(`Detection ×${detection}`);
@@ -569,7 +578,7 @@ export class HUD {
     document.getElementById('game-canvas')!.classList.toggle('deploying', this.selected !== null);
   }
 
-  private updateElixir({ points, baseLevel, unlimited }: ElixirState): void {
+  private updateElixir({ points, baseLevel, unlimited, upgradeCost }: ElixirState): void {
     const upgraded = baseLevel > this.baseLevel && !this.root.classList.contains('choosing-team');
     this.baseLevel = baseLevel;
     this.currentElixir = unlimited ? Infinity : points;
@@ -579,7 +588,6 @@ export class HUD {
     this.testBtn.setAttribute('aria-pressed', String(unlimited));
     if (unlimited) bindTranslation(this.testBtn, 'title', '关闭测试模式', 'Disable test mode');
     else bindTranslation(this.testBtn, 'title', '开启测试模式（无限行动点）', 'Enable test mode (unlimited action points)');
-    const upgradeCost = getBaseUpgradeCost(baseLevel);
     const maxed = upgradeCost === undefined;
     this.upgradeBtn.disabled = maxed || this.currentElixir < upgradeCost;
     const upgradeTitle: Translation = maxed ? ['主基地已满级', 'HQ at maximum level']
@@ -595,8 +603,10 @@ export class HUD {
   }
 
   // ---------- 选中与状态条 ----------
-  setGroupSelection(enabled: boolean): void {
-    this.groupButton.setAttribute('aria-pressed', String(enabled));
+  setTouchBoxSelection(enabled: boolean): void {
+    this.boxSelectButton.setAttribute('aria-pressed', String(enabled));
+    if (enabled) bindTranslation(this.boxSelectButton, 'title', '取消框选', 'Cancel box selection');
+    else bindTranslation(this.boxSelectButton, 'title', '开启框选，然后单指拖框', 'Enable box selection, then drag with one finger');
   }
 
   clearSelectedCard(): void {
@@ -832,8 +842,10 @@ export class HUD {
     const height = this.root.clientHeight;
     const v = this.labelPosition;
     for (const label of this.labels.values()) {
-      if (!label.fill && label.inspection?.unit !== this.namedUnit) continue;
-      if (!label.getVisible()) {
+      const unit = label.inspection?.unit;
+      const changingDeployment = unit?.isChangingDeployment ?? false;
+      label.el.classList.toggle('world-label--changing-deployment', changingDeployment);
+      if ((!label.fill && unit !== this.namedUnit && !changingDeployment) || !label.getVisible()) {
         label.el.classList.add('hidden');
         continue;
       }
@@ -861,7 +873,6 @@ export class HUD {
           label.fill.parentElement!.style.width = unitHealthWidth(hp, label.maxHp);
         }
       }
-      const unit = label.inspection?.unit;
       if (label.supplyFill && unit) {
         const supply = Math.round(100 * unit.supply / unit.stats.supply);
         if (label.displayedSupply !== supply) {
@@ -911,7 +922,7 @@ export class HUD {
       else this.showToast('已下达部署指令', 'Deployment ordered');
     } else {
       if (effect) this.showToast('请选择战场内的导弹落点', 'Choose a missile target on the battlefield');
-      else if (isPatrolAircraft(def.model)) this.showToast('请选择战场内的盘旋点', 'Choose a patrol center on the battlefield');
+      else if (aircraftPatrolRadius(def)) this.showToast('请选择战场内的盘旋点', 'Choose a patrol center on the battlefield');
       else if (def.flightAltitude > 0) this.showToast('请选择战场内的飞行落点', 'Choose a flight destination on the battlefield');
       else this.showToast('请选择战场内、避开主基地的落点', 'Choose a destination on the battlefield clear of the HQ');
     }

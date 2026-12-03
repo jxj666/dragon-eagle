@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { ArenaMap, BATTLE, Team, UnitStats } from '../config';
 import { findLocalDetour, Footprint, GroundPoint, groundDistanceSquared, moveOnArena, overlaps } from '../core/Arena';
-import { AIRCRAFT_PATROL_RADIUS, canEngageTarget, deploysOnArrival, isPatrolAircraft, isSniperInfantry, pieceFamily, type PieceDesign } from '../models/PieceDesign';
+import { aircraftPatrolRadius, canEngageTarget, deploysOnArrival, isPatrolAircraft, isSniperInfantry, pieceFamily, type PieceDesign } from '../models/PieceDesign';
 import {
   AIR_DEFENSE_COMBAT_ANGLE, AIR_DEFENSE_INFANTRY_COMBAT_ANGLE, AIR_DEFENSE_TURRET_NAME, ARTILLERY_BARREL_NAME,
-  ARTILLERY_COMBAT_ANGLE, DEPLOYMENT_WEAPON_NAME, INFANTRY_WEAPON_COMBAT_ANGLE,
+  ARTILLERY_COMBAT_ANGLE, DEPLOYMENT_WEAPON_NAME, INFANTRY_WEAPON_COMBAT_ANGLE, TANK_TURRET_NAME,
 } from '../models/UnitModels';
 
 export type AttackTarget = Footprint & {
@@ -50,10 +50,13 @@ export class Unit implements Footprint {
   private arrivalWait = 0;
   private patrolCenter: GroundPoint | null = null;
   private patrolAngle = 0;
+  private readonly patrolRadius: number;
   private readonly deploymentWeapon?: THREE.Object3D;
   private readonly travelAngle: number;
   private readonly combatAngle: number;
   private readonly airDefenseTurret?: THREE.Object3D;
+  private readonly tankTurret?: THREE.Object3D;
+  private readonly turretPosition = new THREE.Vector3();
   private combatProgress = 0;
   private navigation: NavigationProgress | null = null;
 
@@ -72,16 +75,18 @@ export class Unit implements Footprint {
     this.supply = stats.supply;
     this.flying = stats.flightAltitude > 0;
     this.patrolAircraft = this.flying && isPatrolAircraft(stats.model);
+    this.patrolRadius = aircraftPatrolRadius(stats);
     this.setupOnArrival = deploysOnArrival(stats.model);
-    const margin = this.patrolAircraft ? 2 * (AIRCRAFT_PATROL_RADIUS + radius + 0.05) : 0;
+    const margin = this.patrolRadius ? 2 * (this.patrolRadius + radius + 0.05) : 0;
     this.movementBounds = { width: arena.width + margin, depth: arena.depth + margin };
     this.pos = new THREE.Vector3(entry.x, stats.flightAltitude, entry.z);
     this.orderMovement(destination, arrivalArea);
-    if (this.deploymentGoal) this.face(this.deploymentGoal);
+    if (this.deploymentGoal) this.mesh.rotation.y = Math.atan2(this.deploymentGoal.x - entry.x, this.deploymentGoal.z - entry.z);
     const artilleryBarrel = mesh.getObjectByName(ARTILLERY_BARREL_NAME);
     this.deploymentWeapon = artilleryBarrel ?? mesh.getObjectByName(DEPLOYMENT_WEAPON_NAME);
     this.travelAngle = this.deploymentWeapon?.rotation.x ?? 0;
     this.airDefenseTurret = stats.airDefense ? mesh.getObjectByName(AIR_DEFENSE_TURRET_NAME) : undefined;
+    this.tankTurret = mesh.getObjectByName(TANK_TURRET_NAME);
     this.combatAngle = artilleryBarrel ? ARTILLERY_COMBAT_ANGLE : this.airDefenseTurret ? AIR_DEFENSE_COMBAT_ANGLE
       : stats.airDefense && pieceFamily(stats.model) === 'infantry' ? AIR_DEFENSE_INFANTRY_COMBAT_ANGLE : INFANTRY_WEAPON_COMBAT_ANGLE;
     if (this.deploymentWeapon && stats.deploymentTime === 0) this.deploymentWeapon.rotation.x = this.combatAngle;
@@ -100,6 +105,10 @@ export class Unit implements Footprint {
     return this.destination;
   }
 
+  get isChangingDeployment(): boolean {
+    return this.combatProgress > 0 && this.combatProgress < this.stats.deploymentTime;
+  }
+
   get orderedPatrol(): Readonly<GroundPoint> | null {
     return this.patrolCenter;
   }
@@ -110,7 +119,7 @@ export class Unit implements Footprint {
 
   orderMovement(destination: GroundPoint, arrivalArea?: Footprint): void {
     if (!this.canReceiveOrders) return;
-    this.patrolCenter = this.patrolAircraft ? destination : null;
+    this.patrolCenter = this.patrolRadius > 0 ? destination : null;
     let goal = destination;
     if (this.patrolCenter) {
       if (groundDistanceSquared(this.pos, destination) > 1e-8) {
@@ -174,6 +183,7 @@ export class Unit implements Footprint {
     const speed = (this.stats.speed ?? 2.2) * (raining && !this.flying ? this.stats.rainResistance / 10 : 1);
     const before = { x: this.pos.x, z: this.pos.z };
     if (this.deploymentGoal) {
+      this.turnTankTurret(0, dt);
       if (this.combatProgress > 0) {
         this.setCombatProgress(Math.max(0, this.combatProgress - dt), duration);
         if (this.combatProgress < 1e-9) {
@@ -195,12 +205,12 @@ export class Unit implements Footprint {
     if (this.returning || this.supply <= 0) return;
 
     if (this.patrolCenter) {
-      const angle = this.patrolAngle + speed * dt / AIRCRAFT_PATROL_RADIUS;
+      const angle = this.patrolAngle + speed * dt / this.patrolRadius;
       const next = this.patrolPosition(this.patrolCenter, angle);
       moveOnArena(this, next, speed * dt, obstacles, this.movementBounds, { waitAtBlockedGoal: false });
       if (groundDistanceSquared(this.pos, next) < 1e-8) {
         this.patrolAngle = angle % (Math.PI * 2);
-        this.mesh.rotation.set(0, -this.patrolAngle, -0.22);
+        this.mesh.rotation.set(0, -this.patrolAngle, this.patrolAircraft ? -0.22 : -0.10);
       } else {
         this.faceMovement(before, dt);
       }
@@ -210,7 +220,7 @@ export class Unit implements Footprint {
 
     const aim = findAttackTarget(this, this.counterTarget);
     if (aim !== this.counterTarget) this.counterTarget = null;
-    if (aim) this.face(aim.pos);
+    const aimed = !aim || this.faceTarget(aim.pos, dt);
     if (duration > 0) {
       const setUp = this.setupOnArrival || !!aim;
       const next = this.combatProgress + (setUp ? dt : -dt);
@@ -219,6 +229,7 @@ export class Unit implements Footprint {
       if (progress === 0 && this.airDefenseTurret) this.airDefenseTurret.rotation.y = 0;
       if (progress < duration) return;
     }
+    if (aim && !aimed) return { target: aim, fired: false };
     return this.attack(aim, cooldownOverrun);
   }
 
@@ -276,16 +287,32 @@ export class Unit implements Footprint {
     return { target: aim, fired: true, damage };
   }
 
-  private face(point: GroundPoint): void {
+  private faceTarget(point: GroundPoint, dt: number): boolean {
+    if (this.tankTurret) {
+      const pivot = this.tankTurret.getWorldPosition(this.turretPosition);
+      const yaw = Math.atan2(point.x - pivot.x, point.z - pivot.z) - this.mesh.rotation.y;
+      return this.turnTankTurret(yaw, dt);
+    }
     const direction = Math.atan2(point.x - this.pos.x, point.z - this.pos.z);
     if (this.airDefenseTurret) this.airDefenseTurret.rotation.y = direction - this.mesh.rotation.y;
     else this.mesh.rotation.y = direction;
+    return true;
+  }
+
+  private turnTankTurret(yaw: number, dt: number): boolean {
+    const turret = this.tankTurret;
+    if (!turret) return true;
+    const delta = yaw - turret.rotation.y;
+    const difference = Math.atan2(Math.sin(delta), Math.cos(delta));
+    const step = 4.5 * dt;
+    turret.rotation.y += THREE.MathUtils.clamp(difference, -step, step);
+    return Math.abs(difference) <= step;
   }
 
   private patrolPosition(center: GroundPoint, angle: number): GroundPoint {
     return {
-      x: center.x + Math.cos(angle) * AIRCRAFT_PATROL_RADIUS,
-      z: center.z + Math.sin(angle) * AIRCRAFT_PATROL_RADIUS,
+      x: center.x + Math.cos(angle) * this.patrolRadius,
+      z: center.z + Math.sin(angle) * this.patrolRadius,
     };
   }
 

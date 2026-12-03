@@ -1,9 +1,9 @@
-import { AI_DEPLOY_COOLDOWN, AI_TOWN_SEARCH_WAIT, ARENA_MAPS, BASE_PROGRESSION, BATTLE, ELIXIR, MAIN_BASE_HP, OCCUPY, TOWN_COVER_RADIUS, TOWN_MIN_SPACING, TOWN_VISION_RADIUS, getCardDefs, getUnitDefs } from '../config';
-import type { Team, UnitDef } from '../config';
+import { AI_DEPLOY_COOLDOWN, AI_TOWN_SEARCH_WAIT, ARENA_MAPS, BASE_PROGRESSION, BATTLE, ELIXIR, MAIN_BASE_HP, OCCUPY, TOWN_COVER_RADIUS, TOWN_MIN_SPACING, TOWN_VISION_RADIUS, getBaseUpgradeCost, getCardDefs, getUnitDefs } from '../config';
+import type { ArenaMap, Team, UnitDef } from '../config';
 import { AIR_DEFENSE_DEPLOYMENT_TIME, MAX_UNIT_STARS, MIN_HELICOPTER_STARS, RECON_STARS } from '../data/EditorData';
 import { CARD_TYPE_LABELS, EFFECT_CARDS, getCardType, MISSILE_BLAST_DIAMETER, isEffectCard } from '../data/EffectCards';
 import type { CardDef, CardModel, CardType } from '../data/EffectCards';
-import { AIRCRAFT_PATROL_RADIUS, detectionMultiplier, GROUND_ATTACK_ALTITUDE_OFFSET, isAirDefenseInfantry, isAntiTankInfantry, isGroundAttackFighter, isPatrolAircraft, pieceFamily, targetsOnlyAir } from '../models/PieceDesign';
+import { AIRCRAFT_PATROL_RADIUS, aircraftPatrolRadius, detectionMultiplier, GROUND_ATTACK_ALTITUDE_OFFSET, HELICOPTER_PATROL_RADIUS, isAntiTankInfantry, isGroundAttackFighter, pieceFamily, STATIONARY_AIR_DEFENSE_CEILINGS, targetsOnlyAir, targetsOnlyVehicles } from '../models/PieceDesign';
 import { icon } from './Icons';
 import { getCardDisplayName } from './CardIdentity';
 import { getWeaponDescription } from './UnitDescriptions';
@@ -31,7 +31,7 @@ const statInfo = {
   eye: { label: ['视野', 'Vision'], meaning: ['棋子为己方提供的视野半径，也用于探测敌军。', 'The radius of sight this unit shares with its faction and uses to detect enemies.'] },
   move: { label: ['移动速度', 'Move speed'], meaning: ['晴天时棋子每秒移动的距离。', 'Distance traveled per second in clear weather.'] },
   bolt: { label: ['费用', 'Cost'], meaning: ['使用这张卡牌需要消耗的行动点。', 'Action points spent to play this card.'] },
-  tag: { label: ['单位类型', 'Unit type'], meaning: ['影响索敌优先级的单位分类，例如步兵、装甲或空中单位。', 'A targeting category such as infantry, armor, or aircraft.'] },
+  tag: { label: ['单位类型', 'Unit type'], meaning: ['影响索敌优先级的单位分类，例如步兵、车辆或空中单位。', 'A targeting category such as infantry, vehicles, or aircraft.'] },
   center: { label: ['优先攻击', 'Target priority'], meaning: ['射程内有多个可攻击目标时，优先攻击这一类型。', 'The target category favored when several valid targets are in range.'] },
   'impact-accuracy': { label: ['圆锥精度', 'Accuracy cone'], meaning: ['导弹实际落点与瞄准点之间的最大水平偏移。', 'Maximum horizontal offset between the aiming point and the missile’s actual impact point.'] },
   timer: { label: ['部署时间', 'Setup time'], meaning: ['棋子在行进和战斗姿态之间切换所需的时间。', 'Time needed to switch between travel and combat posture.'] },
@@ -39,14 +39,14 @@ const statInfo = {
   star: { label: ['星级', 'Stars'], meaning: ['解锁卡牌所需的主基地等级，也决定单位获得的城镇减伤。', 'HQ level needed to unlock the card. A unit’s stars also determine how much damage town cover absorbs.'] },
   bow: { label: ['攻击目标', 'Targets'], meaning: ['这件武器可以攻击的目标类别。', 'Target categories this weapon can engage.'] },
   stealth: { label: ['隐身系数', 'Detection factor'], meaning: ['敌方视野乘以这个系数，得到发现该单位的距离。数值越低越难发现。', 'Multiply enemy vision by this factor to get the distance at which it can detect this unit. Lower is harder to detect.'] },
-  supply: { label: ['补给', 'Supply'], meaning: ['棋子入场时的补给总量。耗尽后会自动撤回基地。', 'Supply at deployment. When it runs out, the unit withdraws toward its HQ.'] },
+  supply: { label: ['自持力', 'Endurance'], meaning: ['棋子入场时的自持力。耗尽后会自动撤回基地。', 'Endurance at deployment. When it runs out, the unit withdraws toward its HQ.'] },
   rain: { label: ['雨天抗性', 'Rain resistance'], meaning: ['每 1 点保留 10% 的晴天移速。抗性 10 时雨天保持全速。', 'Each point retains 10% of clear-weather move speed. A value of 10 means full speed in rain.'] },
 } satisfies Record<string, StatInfo>;
 
 const alternateStatInfo = {
-  movementSupply: { label: ['每格移动耗补给', 'Supply per unit of travel'], meaning: ['每移动或盘旋经过一格距离消耗的补给。', 'Supply spent per unit of distance traveled or flown on patrol.'] },
-  attackSupply: { label: ['每发耗补给', 'Supply per shot'], meaning: ['每开火一次消耗的补给。', 'Supply spent on each shot fired.'] },
-  patrol: { label: ['盘旋半径', 'Patrol radius'], meaning: ['从所选部署点到定翼机盘旋航线的距离。', 'Distance from the chosen deployment point to the aircraft’s patrol path.'] },
+  movementSupply: { label: ['行动损耗', 'Movement drain'], meaning: ['每移动或盘旋经过一格距离消耗的自持力。', 'Endurance spent per unit of distance traveled, including patrols.'] },
+  attackSupply: { label: ['攻击损耗', 'Attack drain'], meaning: ['每开火一次消耗的自持力。', 'Endurance spent on each shot fired.'] },
+  patrol: { label: ['盘旋半径', 'Patrol radius'], meaning: ['从所选部署点到飞机盘旋航线的距离。', 'Distance from the chosen deployment point to the aircraft’s patrol path.'] },
   missileSpeed: { label: ['速度', 'Speed'], meaning: ['导弹每秒飞行的距离。', 'Distance the missile travels per second.'] },
   cardType: { label: ['卡牌类型', 'Card type'], meaning: ['实线普通卡部署地面棋子和直升机，双线特种卡部署定翼机或发射导弹。', 'Solid-bordered standard cards deploy ground units and helicopters. Double-bordered special cards deploy fixed-wing aircraft or launch missiles.'] },
 } satisfies Record<string, StatInfo>;
@@ -67,9 +67,14 @@ function asTranslation(value: StatValue): Translation {
 
 function unitClass(value: string): Translation {
   if (value === '兵') return [value, 'Infantry'];
-  if (value === '甲') return [value, 'Armor'];
+  if (value === '车') return [value, 'Vehicle'];
   if (value === '空') return [value, 'Air'];
   return [value, value];
+}
+
+function upgradeCosts(arena: ArenaMap): string {
+  const { startLevel, maxLevel } = BASE_PROGRESSION;
+  return Array.from({ length: maxLevel - startLevel }, (_, index) => getBaseUpgradeCost(arena, startLevel + index)).join(' / ');
 }
 
 interface CatalogEntry {
@@ -131,8 +136,8 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement): v
             <h3>${localized("卡牌类型", "Card Types")}</h3>
             <ul class="guide-quick-steps">
               <li>${localized("实线普通卡部署地面单位和直升机，双线特种卡部署定翼机或发射导弹。", "Solid borders mark standard ground and helicopter cards. Double borders mark special fixed-wing and missile cards.")}</li>
-              <li>${localized("点击己方棋子附近或用框选选中棋子，棋子上方会显示名称。点地面重新部署后取消选中。", "Click or tap near a friendly unit, or box-select several. Selected units show their names. Choose a destination to give the order and clear the selection.")}</li>
-              <li>${localized("棋子到达后就地攻击射程内的敌军。蓝条耗尽时自动撤回基地。", "Units engage enemies in range from their positions. When the blue supply bar empties, they return to HQ.")}</li>
+              <li>${localized("点选或框选己方棋子，再点战场下令。", "Select a friendly unit or box-select several, then click or tap the battlefield to give the order.")}</li>
+              <li>${localized("棋子到达后攻击射程内的敌军。蓝色自持力条耗尽时自动撤回基地。", "Units engage enemies in range on arrival. They withdraw toward HQ when the blue endurance bar empties.")}</li>
               <li>${localized("下雨时地面变暗，地面单位减速。", "Rain darkens the ground and slows ground units.")}</li>
             </ul>
           </div>
@@ -148,7 +153,8 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement): v
           <div>
             <h3>${localized("查看战场", "Viewing the Battlefield")}</h3>
             <ul class="guide-quick-steps">
-              <li>${localized("拖动或按键盘方向键可平移战场，用鼠标滚轮或双指捏合缩放。使用小地图旁的「视角」切换角度。", "Drag or use the arrow keys to pan. Scroll or pinch to zoom. Use the angle control next to the minimap to change the view.")}</li>
+              <li>${localized("桌面端鼠标在战场停稳后，镜头才会朝它平移。左键拖动可框选。触屏用单指平移、双指缩放。", "On desktop, the camera pans toward the pointer after it rests over the battlefield. Left-drag to box-select. On touchscreens, drag to pan and pinch to zoom.")}</li>
+              <li>${localized("点小地图可把镜头移到该位置。", "Click or tap the minimap to center the camera there.")}</li>
               <li>${localized("小地图上，菱形是主基地，圆圈是普通城镇，虚线框是镜头范围。", "On the minimap, diamonds mark HQs, circles mark ordinary towns, and the dashed outline shows the camera view.")}</li>
               <li>${localized('小地图上的实心圆、方形和三角分别代表步兵、车辆和飞机。', 'Solid circles, squares and triangles on the minimap mark infantry, vehicles and aircraft.')}</li>
               <li>${localized("鼠标悬停可看单位和地标名称，手机可在未选牌时轻点模型。", "Hover to see unit or landmark names. On touchscreens, tap a model with no card selected.")}</li>
@@ -159,12 +165,12 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement): v
           <div>
             <h3>${localized("部署与交战", "Deployment and Combat")}</h3>
             <p>${localized(
-              `选一张单位牌，再点击战场指定落点。地面棋子点到城镇或主基地时，箭头移到建筑外侧。棋子从己方主基地附近的地图边缘入场。到达后原地作战，战斗机和侦察机围绕落点盘旋。入场后的前 ${BATTLE.spawnProtection} 秒免疫伤害。`,
-              `Select a unit card and choose a destination. Ground markers snap outside towns and HQs. Units enter from the map edge near their HQ. They hold position on arrival, while fighters and recon aircraft circle their destination. Units are immune to damage for ${BATTLE.spawnProtection}s after entering.`,
+              `选一张单位牌，再点击战场指定落点。地面棋子点到城镇或主基地时，箭头移到建筑外侧。棋子从己方主基地附近的地图边缘入场。地面棋子到达后驻守，飞机围绕落点盘旋。入场后的前 ${BATTLE.spawnProtection} 秒免疫伤害。`,
+              `Select a unit card and choose a destination. Ground markers snap outside towns and HQs. Units enter from the map edge near their HQ. Ground units hold on arrival and aircraft patrol around their destination. Units are immune to damage for ${BATTLE.spawnProtection}s after entering.`,
             )}</p>
             <p>${localized(
-              '所有步兵卡默认从 1 星解锁，每张派出 1 人。普通步兵和防空步兵默认 1 费，反坦克步兵和狙击兵默认 2 费。ZBL-08、斯特赖克、04A 和 M2 步战车从 2 星解锁。',
-              'All infantry cards unlock at level 1 by default and deploy one soldier each. Standard and air defense infantry cost 1 AP. Anti-tank infantry and snipers cost 2 AP. The ZBL-08, Stryker, Type 04A, and M2 unlock at level 2.',
+              '1 星只有步兵和机枪越野车。2、3 星地面牌以轮式车辆为主，4、5 星以履带车辆为主。每张步兵卡派出 1 人。',
+              'Tier 1 contains infantry and armed utility vehicles. Ground cards are mostly wheeled at tiers 2 and 3 and mostly tracked at tiers 4 and 5. Each infantry card deploys one soldier.',
             )}</p>
             <p>${localized(
               "开局时整张战场地图都已探索。当前视野内保持清晰，视野以外覆盖半透明灰雾。敌方棋子只在当前视野内显示。",
@@ -175,14 +181,22 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement): v
               "Range measures horizontal distance. Target ceiling is the highest altitude a unit can attack. Helicopters normally fly at altitude 10 and can attack targets up to that height. Ordinary ground units have a ceiling of 0 and continue to act when enemies fly above it.",
             )}</p>
             <p>${localized("行进中的棋子被命中时，若共享视野内的攻击者位于自身射程和射高内且可交战，棋子原地反击并取消原命令。其余情况继续按原命令前进。", "A unit hit while moving cancels its order and returns fire from its current position if the attacker is visible, in range and a valid target. Otherwise it keeps moving.")}</p>
-            <p>${localized("直升机可飞越据点和地面棋子，抵达落点后悬停。点选直升机，再点战场即可重新部署。", "Helicopters can fly over sites and ground units, then hover at the destination. Select a helicopter and choose a new destination to redeploy it.")}</p>
             <p>${localized(
-              `歼-10 和 F-16 是 3 星特种卡，以选定落点为圆心按半径 ${AIRCRAFT_PATROL_RADIUS} 盘旋。常规版发射空对空导弹。对地版飞行高度低 ${GROUND_ATTACK_ALTITUDE_OFFSET}，只用火箭打击地面单位和主基地。防空车辆可以反制战机。`,
-              `The J-10 and F-16 are 3-star special cards that patrol in a circle of radius ${AIRCRAFT_PATROL_RADIUS}. Standard variants fire air-to-air missiles. Ground Attack variants fly ${GROUND_ATTACK_ALTITUDE_OFFSET} unit lower and fire rockets at ground units and HQs. Air defense vehicles can engage either variant.`,
+              `直升机飞越据点和地面棋子，以部署点为圆心按半径 ${HELICOPTER_PATROL_RADIUS} 盘旋。盘旋与移动按一样的距离费率扣除自持力。`,
+              `Helicopters fly over sites and ground units and patrol at radius ${HELICOPTER_PATROL_RADIUS}. Patrols and travel spend the same endurance per unit of distance.`,
+            )}</p>
+            <p>${localized('架设或收起武器时，棋子上方的阵营色圆点会闪烁。坦克先转动炮塔再开火。被击毁的棋子会留下残骸，10 秒内逐渐消失。', 'A faction-colored dot flashes while a unit sets up or packs up. Tank turrets turn before firing. Destroyed units leave wrecks that fade over 10 seconds.')}</p>
+            <p>${localized(
+              `歼-10 对空版和对地版均为 3 星。F-16 对空版为 3 星、对地版为 2 星。歼-8 是 2 星对空战机。这些战机以选定落点为圆心按半径 ${AIRCRAFT_PATROL_RADIUS} 盘旋。对空战机发射空对空导弹。对地版飞行高度低 ${GROUND_ATTACK_ALTITUDE_OFFSET}，只用火箭打击地面单位和主基地。`,
+              `Both J-10 variants unlock at 3 stars. The F-16 unlocks at 3 stars for air-to-air combat and 2 stars for ground attack. The J-8 is a 2-star air-to-air fighter. These aircraft patrol in a circle of radius ${AIRCRAFT_PATROL_RADIUS}. Air-to-air aircraft fire missiles at other aircraft. Ground attack variants fly ${GROUND_ATTACK_ALTITUDE_OFFSET} unit lower and fire rockets at ground units and HQs.`,
             )}</p>
             <p>${localized(
-              '歼轰-7A 飞豹和 F-117A 夜鹰是 4 星、5 费对地特种卡。飞豹飞行速度更快，夜鹰单发伤害更高，隐身系数为 0.6。两机只打击地面单位和主基地。',
-              'The JH-7A Flying Leopard and F-117A Nighthawk are 4-star ground-attack cards costing 5 AP each. The Flying Leopard flies faster. The Nighthawk hits harder and has a detection factor of 0.6. Both target only ground units and HQs.',
+              '鹰方 A-10 是 3 星、4 费对地攻击机，只攻击地面单位和主基地。',
+              'The Eagle faction’s A-10 is a 3-star ground attack aircraft that costs 4 AP and targets ground units and HQs only.',
+            )}</p>
+            <p>${localized(
+              '歼轰-7A 飞豹为 5 星，F-117A 夜鹰为 4 星，均消耗 5 个行动点。飞豹飞行速度更快，夜鹰单发伤害更高，隐身系数为 0.6。两机只打击地面单位和主基地。',
+              'The JH-7A Flying Leopard unlocks at 5 stars and the F-117A Nighthawk at 4 stars. Each costs 5 AP. The Flying Leopard flies faster. The Nighthawk hits harder and has a detection factor of 0.6. Both target only ground units and HQs.',
             )}</p>
             <p>${localized('战斗机和侦察机可选地图边沿作为盘旋中心，航线可以飞出棋盘。', 'Fighters and recon aircraft can patrol around a point on the map edge. Their orbit may extend beyond the battlefield.')}</p>
             <p>${localized(
@@ -195,12 +209,12 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement): v
             )}</p>
             <p>${localized("直升机发射火箭弹，默认优先攻击视野和攻击范围内的敌方直升机，其次攻击其他可交战目标。", "Helicopters fire rockets and prioritize enemy helicopters they can see and reach before engaging other targets.")}</p>
             <p>${localized(
-              "机动防空在原地接敌时架设，失去目标后收起。防空步兵只攻击直升机。2 星解锁 PGZ-09 和 M163，3 星解锁 625 型和复仇者，4 星解锁红旗-17 和 M-SHORAD。",
-              "Mobile air defense units set up to fire while holding position and pack up when they lose the target. Air defense infantry can target only helicopters. Level 2 unlocks the PGZ-09 and M163. Level 3 unlocks the Type 625 and Avenger. Level 4 unlocks the HQ-17 and M-SHORAD.",
+              "机动防空在原地接敌时架设，失去目标后收起。防空步兵仅攻击射程和射高内的空中目标。2 星解锁 PGZ-09 和 M163，3 星解锁 625 型和复仇者，4 星解锁红旗-17 和 M-SHORAD。",
+              "Mobile air defense units set up to fire while holding position and pack up when they lose the target. Air defense infantry targets only aircraft within range and below or at its altitude ceiling. Level 2 unlocks the PGZ-09 and M163. Level 3 unlocks the Type 625 and Avenger. Level 4 unlocks the HQ-17 and M-SHORAD.",
             )}</p>
             <p>${localized(
-              `自行火炮、M777 榴弹炮及中远程防空抵达落点后架设。红旗-16F 和爱国者是 3 星、3 费中程防空，红旗-9 和「台风」是 5 星远程防空。防空架设时间为 ${AIR_DEFENSE_DEPLOYMENT_TIME.min}–${AIR_DEFENSE_DEPLOYMENT_TIME.max} 秒。`,
-              `Self-propelled artillery, the M777, and medium- and long-range air defense set up when they arrive. The HQ-16F and Patriot are 3-star medium-range units costing 3 AP each. The HQ-9 and Typhon are 5-star long-range units. Air defense setup takes ${AIR_DEFENSE_DEPLOYMENT_TIME.min}–${AIR_DEFENSE_DEPLOYMENT_TIME.max}s.`,
+              `自行火炮、M777 榴弹炮及中远程防空抵达落点后架设。红旗-16F 和爱国者是 3 星、3 费中程防空，默认射高为 ${STATIONARY_AIR_DEFENSE_CEILINGS.medium}。红旗-9 和「台风」是 5 星远程防空，默认射高为 ${STATIONARY_AIR_DEFENSE_CEILINGS.long}。防空架设时间为 ${AIR_DEFENSE_DEPLOYMENT_TIME.min}–${AIR_DEFENSE_DEPLOYMENT_TIME.max} 秒。`,
+              `Self-propelled artillery, the M777, and medium- and long-range air defense set up when they arrive. The HQ-16F and Patriot are 3-star medium-range units costing 3 AP each, with a default target ceiling of ${STATIONARY_AIR_DEFENSE_CEILINGS.medium}. The HQ-9 and Typhon are 5-star long-range units with a default ceiling of ${STATIONARY_AIR_DEFENSE_CEILINGS.long}. Air defense setup takes ${AIR_DEFENSE_DEPLOYMENT_TIME.min}–${AIR_DEFENSE_DEPLOYMENT_TIME.max} seconds.`,
             )}</p>
             <p>${localized(
               "待命和盘旋中的棋子会自动攻击射程内的可见目标。棋子守住当前位置或盘旋航线，不会追击离开的目标。",
@@ -242,15 +256,15 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement): v
               "Enemy ground units in the capture zone, ground combat, or capturers fighting an aircraft they can return fire against will reset the timer. Flyovers and air-to-air combat leave the timer running.",
             )}</p>
             <p>${localized(
-              `每方主基地有 ${MAIN_BASE_HP} 点生命值。降至 60% 时起火，降至 30% 时部分帐篷塌陷。界面只显示己方血条。可攻击地面的棋子优先攻击射程内的敌军，其次攻击敌方主基地。摧毁敌方主基地即可获胜。`,
-              `Each HQ has ${MAIN_BASE_HP} health. It catches fire at 60% and one tent partly collapses at 30%. Health bars appear only for friendly units and the friendly HQ. Units that can attack ground targets prioritize enemies in range, then the enemy HQ. Destroying the enemy HQ wins the match.`,
+              `每方主基地有 ${MAIN_BASE_HP} 点生命值。降至 60% 时起火，降至 30% 时两座小帐篷完全塌陷。生命归零时，大帐篷塌陷，旗帜撤下。界面只显示己方血条。能攻击建筑的棋子优先攻击射程内的敌军，其次攻击敌方主基地。摧毁敌方主基地即可获胜。`,
+              `Each HQ has ${MAIN_BASE_HP} health. It catches fire at 60% and both small tents collapse at 30%. At zero health the main tent collapses and the flag is removed. Health bars appear only for friendly units and HQs. Units that can attack structures prioritize enemies in range, then the enemy HQ. Destroying the enemy HQ wins.`,
             )}</p>
           </div>
           <div>
-            <h3>${localized("补给与天气", "Supply and Weather")}</h3>
+            <h3>${localized("自持力与天气", "Endurance and Weather")}</h3>
             <p>${localized(
-              "己方棋子的血条按剩余血量显示为短、中、长三档。蓝条显示剩余补给。行进和盘旋按距离消耗补给，开火每发消耗更多。耗尽后棋子会自行撤到主基地附近的边缘，成功撤离返还 50% 行动点。",
-              "Friendly units have short, medium, or long health bars based on remaining health. The blue bar shows supply. Movement and patrols spend supply by distance, and each shot costs more. At zero supply, units withdraw to the edge near their HQ. A successful withdrawal refunds 50% of the card cost.",
+              "己方棋子的血条按剩余血量显示为短、中、长三档。蓝条显示剩余自持力。移动和盘旋按距离扣除，开火按发扣除。耗尽后棋子会自行撤到主基地附近的边缘，成功撤离返还 50% 行动点。",
+              "Friendly health bars have three lengths based on remaining health. The blue bar shows endurance. Movement and patrols spend it by distance, and attacks spend it per shot. At zero endurance, units withdraw to the edge near their HQ. A successful withdrawal refunds 50% of the card cost.",
             )}</p>
             <p>${localized(
               "雨天随机出现。雨线逐渐淡入或淡出，地面颜色同步渐变。雨天抗性 3、6、9 分别对应步兵、轮式和履带单位的 30%、60%、90% 移速。飞机和导弹保持全速。",
@@ -275,8 +289,8 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement): v
           <div>
             <h3>${localized("基地升级与选牌", "HQ Upgrades and Card Tiers")}</h3>
             <p>${localized(
-              `开战前可选 ${BASE_PROGRESSION.startLevel}–${BASE_PROGRESSION.maxLevel} 星起步，默认 1 星。双方的大帐篷上以数字标记基地等级。升至 2、3、4、5 星分别需要 ${BASE_PROGRESSION.upgradeCosts.join('、')} 个行动点。`,
-              `Choose ${BASE_PROGRESSION.startLevel}–${BASE_PROGRESSION.maxLevel} starting stars before the match, with 1 star selected by default. Numbers on the large tents show HQ levels. Upgrading to 2, 3, 4 or 5 stars costs ${BASE_PROGRESSION.upgradeCosts.join(', ')} AP respectively.`,
+              `开战前可选 ${BASE_PROGRESSION.startLevel}–${BASE_PROGRESSION.maxLevel} 星起步，默认 1 星。大帐篷上的数字表示基地等级。升至 2、3、4、5 星时，小型地图分别花费 ${upgradeCosts(ARENA_MAPS.small)} 点，中型地图花费 ${upgradeCosts(ARENA_MAPS.medium)} 点，大型地图花费 ${upgradeCosts(ARENA_MAPS.large)} 点。`,
+              `Choose ${BASE_PROGRESSION.startLevel}–${BASE_PROGRESSION.maxLevel} starting stars before the match. Large tents show HQ levels. Upgrading to 2, 3, 4, and 5 stars costs ${upgradeCosts(ARENA_MAPS.small)} AP on small maps, ${upgradeCosts(ARENA_MAPS.medium)} on medium maps, and ${upgradeCosts(ARENA_MAPS.large)} on large maps.`,
             )}</p>
             <p>${localized(
               '星级按钮显示该档的所有卡牌，当前档位以金色高亮。主基地升到对应等级后即可选用，已解锁的低星卡也可以继续部署。每次出牌扣除对应行动点，成功部署后卡牌保留在列表中。',
@@ -298,7 +312,7 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement): v
             <ul class="guide-quick-steps">
               <li>${localized("简单：较慢出牌，优先占领附近城镇，较晚升本。主基地告急时会调兵支援。", "Easy plays at a slower pace, captures nearby towns, and upgrades later. It repositions units to defend its HQ when needed.")}</li>
               <li>${localized("中等：争夺高收益城镇，增援受威胁的据点，并按兵种选克制牌。", "Normal contests valuable towns, reinforces threatened sites, and picks counters.")}</li>
-              <li>${localized("冷酷：更快调动部队，优先争夺大型市镇。选落点时会考虑射程、敌方火力和补给，控制半数城镇后可提前攻打敌方主基地。", "Hard repositions faster and prioritizes large towns. It weighs range, enemy fire, and supply when choosing positions, and can attack the enemy HQ once it holds half the towns.")}</li>
+              <li>${localized("冷酷：更快调动部队，优先争夺大型市镇。选落点时会考虑射程、敌方火力和自持力，控制半数城镇后可提前攻打敌方主基地。", "Hard repositions faster and prioritizes large towns. It weighs range, enemy fire, and endurance when choosing positions, and can attack the enemy HQ once it holds half the towns.")}</li>
             </ul>
             <p>${localized(
               `每个半场按城镇数划分为等大的区域，每块在远离边沿的位置随机生成一座城镇。任意两座城镇的中心至少相距 ${TOWN_MIN_SPACING} 个世界单位。城镇视野半径为 ${TOWN_VISION_RADIUS}。浅坡、树林、农房和羊群仅作场景装饰。`,
@@ -329,15 +343,15 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement): v
               "On mobile and desktop, select 30°, 45°, 60°, 75° or 90° with the angle control next to the minimap. The default is 60°. At 90° you see the map from directly above.",
             )}</p>
             <p>${localized(
-              "手机上单指拖动可平移地图，双指捏合可缩放。横滑卡牌列表可查看更多卡牌，选中后轻点战场部署。",
-              "On touchscreens, drag with one finger to pan and pinch to zoom. Swipe the card list sideways to see more cards. Select one and tap the battlefield to deploy it.",
+              "手机上单指拖动可平移地图，双指捏合可缩放。点击升本旁的「框选」后用单指拖框，选中后自动恢复平移。横滑卡牌列表可查看更多卡牌。",
+              "On touchscreens, drag with one finger to pan and pinch to zoom. Tap Box select beside Upgrade, then drag with one finger. Panning resumes after a successful selection. Swipe the card list sideways to see more cards.",
             )}</p>
             <p>${localized(
-              "用方向键或鼠标拖动可平移地图，按住 Shift 并用左键拖动可旋转视角，滚轮缩放。选中卡牌后，单击战场部署棋子。",
-              "Use the arrow keys or drag with either mouse button to pan. Hold Shift and drag with the left button to rotate. Scroll to zoom. Select a card and click the battlefield to deploy it.",
+              "鼠标在战场停稳后，镜头朝鼠标方向用 1 秒加速平移，离画面中心越远，目标速度越快。鼠标离开停留点超过 8 像素，或移到小地图和按钮上时，镜头立即停止自动平移。方向键和右键拖动可手动平移。左键拖动框选，按住 Shift 并用左键拖动旋转，滚轮缩放。",
+              "When the mouse settles over the battlefield, the camera accelerates toward it over 1 second. The farther the mouse is from the center, the higher the target speed. Automatic panning stops immediately if the pointer moves more than 8 pixels from its resting position or enters the minimap or a button. Use the arrow keys or right-drag to pan, left-drag to box-select, Shift-left-drag to rotate, and scroll to zoom.",
             )}</p>
-            <p>${localized("开启小地图下方的「群选」后，用鼠标左键或单指拖框选择己方棋子。成功框选后自动恢复拖动地图，点地面下令后取消选中。五角星和垂直旋转的箭头标出群选落点，圆圈标出攻击范围。战斗机的内圈是盘旋航线，外圈是盘旋时的最大攻击范围。", "Turn on Group select under the minimap. Drag with the left mouse button or one finger to select friendly units. Panning resumes as soon as the selection succeeds. Choose a destination to give the order and clear the selection. A star and a vertically spinning arrow mark the group destination. Circles mark attack range. Fighters show the patrol route inside and maximum patrol attack range outside.")}</p>
-            <p>${localized("小地图下方的「视图居中」回到地图中心，「主基地居中」聚焦己方主基地。", "Center map returns to the map center. Center HQ focuses on your headquarters.")}</p>
+            <p>${localized("框选后，点战场下令，成功后自动取消选中。五角星和箭头标出集体落点，飞机的内圈是盘旋航线，外圈是最大攻击范围。", "After box-selecting, click or tap the battlefield to send the selected units and clear the selection. A star and arrow mark group destinations. An aircraft's inner circle is its patrol path and the outer circle shows its maximum attack reach.")}</p>
+            <p>${localized("点击小地图以点击处为镜头中心，选中的棋子会保持选中。「主基地居中」聚焦己方主基地。", "Click or tap the minimap to center the camera on that point. Selected units stay selected. Center HQ focuses on your headquarters.")}</p>
             <p>${localized("左上角小地图的下方是己方半场。菱形标记主基地，空心圆标记普通城镇，方框标记大型市镇。虚线框标示镜头范围，随平移、缩放和视角变化。敌方棋子进入当前视野时才显示。", "Your half is at the bottom of the minimap. Diamonds mark HQs, circles mark ordinary towns, and squares mark large towns. The dashed camera outline follows pans, zooms, and angle changes. Enemy units appear only within current vision.")}</p>
             <p>${localized("鼠标悬停在棋子上可查看单位名称。触屏上未选牌时，轻点棋子查看名称。", "Hover over a unit to see its name. On touchscreens, tap it with no card selected.")}</p>
             <p>${localized(
@@ -558,18 +572,20 @@ function unitStats(card: UnitDef, compact: boolean): GuideStat[] {
     ['tag', unitClass(card.pieceType)],
     ['altitude', card.flightAltitude],
     ['center', unitClass(card.attackPriority)],
-    ['timer', card.deploymentTime, 's'],
+    ['timer', card.deploymentTime],
   ];
   if (!compact) fields.push(
     ['supply', card.supply], ['move', card.moveSupply, '', alternateStatInfo.movementSupply],
     ['battle', card.attackSupply, '', alternateStatInfo.attackSupply], ['rain', card.rainResistance],
   );
-  if (isPatrolAircraft(card.model)) fields.unshift(['range', AIRCRAFT_PATROL_RADIUS, '', alternateStatInfo.patrol]);
+  const patrolRadius = aircraftPatrolRadius(card);
+  if (patrolRadius > 0) fields.unshift(['range', patrolRadius, '', alternateStatInfo.patrol]);
   const detection = detectionMultiplier(card.model);
   if (detection < 1) fields.unshift(['stealth', detection]);
   if (card.damage === 0) fields.unshift(['bow', ['无攻击', 'Unarmed']]);
+  else if (targetsOnlyVehicles(card.model)) fields.unshift(['bow', ['仅车辆', 'Vehicles only']]);
   else if (isGroundAttackFighter(card.model)) fields.unshift(['bow', ['仅对地', 'Ground only']]);
-  else if (targetsOnlyAir(card)) fields.unshift(['bow', isAirDefenseInfantry(card.model) ? ['仅直升机', 'Helicopters only'] : ['仅对空', 'Air only']]);
+  else if (targetsOnlyAir(card)) fields.unshift(['bow', ['仅对空', 'Air only']]);
   else if (isAntiTankInfantry(card.model)) fields.unshift(['bow', ['步兵除外', 'Excludes infantry']]);
   return fields;
 }

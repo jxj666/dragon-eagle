@@ -6,12 +6,12 @@
 
 - **对局设置**：支持小型、中型和大型地图，三档电脑难度，以及 1–5 星起步。
 - **卡牌部署**：从已解锁的星级直接选牌，行动点可持续累积。实线普通卡部署地面棋子和直升机，双线特种卡部署定翼机或发射导弹。点选或框选己方棋子可重新部署。
-- **补给与天气**：移动、盘旋和开火消耗补给，耗尽后撤回己方基地边缘可返还半数行动点。随机降雨更换地表色彩，并按兵种降低地面移速。
-- **战机**：歼-10 和 F-16 各有对空和对地两种特种卡。对地版飞行高度更低，专门打击地面单位和主基地。
+- **自持力与天气**：移动、盘旋和开火消耗自持力，耗尽后撤回己方基地边缘可返还半数行动点。随机降雨更换地表色彩，并按兵种降低地面移速。
+- **战机**：歼-10 和 F-16 各有对空和对地两种特种卡。鹰方 A-10 是三星对地攻击机。对地攻击机飞行高度更低，专门打击地面单位和主基地。
 - **阵营地标**：双方各有八种地标。地标建筑最多五层，保留代表性的外观。每种地标在一局中最多出现一次，随机放在所在城镇的旗杆旁。鼠标悬停或未选牌时轻点地标可查看名称。
   - 龙方：天安门、布达拉宫、天坛、东方明珠、101 大厦、大雁塔、中银大厦、凤凰国际。
   - 鹰方：帝国大厦、自由女神像、国会大厦、白宫、五角大楼、华盛顿纪念碑、林肯纪念堂、超人雕像。
-- **镜头操作**：移动端和桌面端均可选择 30°、45°、60°、75°、90°，默认 60°。手机支持单指平移和双指缩放。
+- **镜头操作**：鼠标停稳后，镜头朝鼠标方向用 1 秒加速。停留点离画面中心越远，目标速度越快。鼠标离开停留点超过 8 像素，或移到小地图和按钮上时，镜头立即停止。左键拖动可框选。手机支持单指平移和双指缩放，点升本旁的「框选」后可单指拖框。两端均可点小地图定位镜头。
 - **界面语言**：首次打开时识别浏览器的首选语言。点击扬声器旁的「中」或「EN」切换，浏览器会记住手动选择。
 
 ## 技术栈
@@ -110,10 +110,10 @@ A: 编辑器的棋子参数保存在浏览器 localStorage，刷新后继续使�
 
 - Choose from three map sizes and three AI difficulty levels. Both sides start with the selected star tier, from 1 to 5.
 - Standard units move and fight after arriving. Stationary units set up or patrol. Effect cards trigger an effect near the chosen point.
-- The J-10 and F-16 have separate air-to-air and ground-attack cards. Ground-attack variants patrol at a lower altitude and target ground units and HQs.
+- The J-10 and F-16 have separate air-to-air and ground-attack cards. The Eagle faction also has the 3-star A-10. Ground-attack aircraft patrol at a lower altitude and target ground units and HQs.
 - Open the in-game **Game Guide** for quick rules, detailed rules, card stats, equipment histories and rotatable 3D models.
 - The game follows your browser's preferred supported language on the first visit. Use **中** or **EN** next to the speaker button to switch languages. The browser remembers your choice.
-- Drag to pan and scroll or pinch to zoom. The camera supports 30°, 45°, 60°, 75° and 90° views on desktop and mobile, with 60° selected by default.
+- On desktop, the camera accelerates toward the pointer over 1 second once it settles over the battlefield. The farther the pointer is from the center, the higher the target speed. Panning stops immediately when the pointer moves more than 8 pixels from where it settled or enters the minimap or a button. Left-drag to box-select. On touchscreens, drag to pan, pinch to zoom, or tap Box select before dragging to select units.
 
 ### Run locally
 

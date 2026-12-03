@@ -21,11 +21,11 @@ export interface MatchResult {
 }
 
 export const MAIN_BASE_HP = 1000;
-export const BASE_PROGRESSION = { startLevel: 1, maxLevel: MAX_UNIT_STARS, upgradeCosts: [5, 10, 15, 20] as const };
+export const BASE_PROGRESSION = { startLevel: 1, maxLevel: MAX_UNIT_STARS, upgradeCostStep: 5 };
 
-export function getBaseUpgradeCost(level: number): number | undefined {
-  if (level >= BASE_PROGRESSION.maxLevel) return undefined;
-  return BASE_PROGRESSION.upgradeCosts[level - BASE_PROGRESSION.startLevel];
+export function getBaseUpgradeCost(arena: ArenaMap, level: number): number | undefined {
+  if (level < BASE_PROGRESSION.startLevel || level >= BASE_PROGRESSION.maxLevel) return undefined;
+  return arena.firstUpgradeCost + (level - BASE_PROGRESSION.startLevel) * BASE_PROGRESSION.upgradeCostStep;
 }
 
 /** 兵种定义（微数据库） */
@@ -42,9 +42,9 @@ const BASE_ARENA_WIDTH = 32;
 const BASE_ARENA_DEPTH = 36;
 
 export const ARENA_MAPS = {
-  small: { name: '小型', width: BASE_ARENA_WIDTH * MAP_SCALE, depth: BASE_ARENA_DEPTH * MAP_SCALE, townRows: 1, townColumns: 3, largeTownsPerSide: 1, baseVision: 10 },
-  medium: { name: '中型', width: 48 * MAP_SCALE, depth: 54 * MAP_SCALE, townRows: 2, townColumns: 3, largeTownsPerSide: 2, baseVision: 15 },
-  large: { name: '大型', width: 72 * MAP_SCALE, depth: 80 * MAP_SCALE, townRows: 3, townColumns: 4, largeTownsPerSide: 3, baseVision: 20 },
+  small: { name: '小型', width: BASE_ARENA_WIDTH * MAP_SCALE, depth: BASE_ARENA_DEPTH * MAP_SCALE, townRows: 1, townColumns: 3, largeTownsPerSide: 1, baseVision: 10, firstUpgradeCost: 10 },
+  medium: { name: '中型', width: 48 * MAP_SCALE, depth: 54 * MAP_SCALE, townRows: 2, townColumns: 3, largeTownsPerSide: 2, baseVision: 15, firstUpgradeCost: 20 },
+  large: { name: '大型', width: 72 * MAP_SCALE, depth: 80 * MAP_SCALE, townRows: 3, townColumns: 4, largeTownsPerSide: 3, baseVision: 20, firstUpgradeCost: 30 },
 } as const;
 
 export type ArenaSize = keyof typeof ARENA_MAPS;

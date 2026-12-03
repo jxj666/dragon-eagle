@@ -4,6 +4,10 @@ import { pieceFamily } from '../models/PieceDesign';
 import { getLanguage, type Language, type Translation } from './Language';
 
 const descriptions = new Map<string, Translation>([
+  ['89式122毫米自行火箭炮', ['履带式火箭炮。在本作中到达落点后架设，为地面部队提供火力支援。', 'Tracked rocket artillery. In the game it sets up at its destination and supports ground forces.']],
+  ['PTZ-89自行反坦克炮', ['履带式自行火炮，抵达落点后架设 3 秒。炮塔可独立转向，只攻击地面车辆。', 'Tracked self-propelled artillery with an independently rotating turret. It sets up for 3 seconds after arriving and targets ground vehicles only.']],
+  ['A-10 对地攻击机', ['鹰方 3 星对地攻击机。围绕落点盘旋，可攻击地面单位和主基地。', 'A 3-star Eagle ground attack aircraft. It circles the selected point and can attack ground units and HQs.']],
+  ['M142自行火箭炮', ['轮式自行火箭炮。在本作中到达落点后架设，攻击地面目标。', 'Wheeled self-propelled rocket artillery. In the game it sets up at its destination and engages ground targets.']],
   ['95式步枪列兵', ['95式自动步枪是中国研制的制式步枪。1997 年，驻港部队进驻香港时公开携行该枪。它主要供步兵单兵使用。', "The Type 95 is a Chinese service rifle for infantry. It was publicly carried by the Hong Kong Garrison when it entered Hong Kong in 1997."]],
   ['M4A1卡宾枪步兵', ['M4A1 由美国 M4 卡宾枪改进而来，属于从 M16 发展出的枪族，主要作为美军的单兵武器使用。', "The M4A1 is a U.S. service carbine developed from the M4, part of the M16 family of rifles."]],
   ['红箭-12（HJ-12）', ['红箭-12 由中国北方工业研制，属于红箭反坦克导弹系列，供步兵对付坦克等装甲目标。', "Developed by China's Norinco, the HJ-12 is part of the Red Arrow anti-tank missile family. It gives infantry a weapon against tanks and other armored vehicles."]],

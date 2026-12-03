@@ -33,9 +33,9 @@ import { resolvePieceDesign } from '../models/PieceDesign';
 import './EditorPage.css';
 
 const logisticsLabels = {
-  补给: 'Supply',
-  移动耗补给: 'Supply per unit of travel',
-  攻击耗补给: 'Supply per shot',
+  自持力: 'Endurance',
+  行动损耗: 'Movement drain',
+  攻击损耗: 'Attack drain',
   雨天抗性: 'Rain resistance',
 };
 
@@ -129,7 +129,7 @@ export class EditorPage {
               return `<td><select data-cell="${ri},${ci}">${localizedOption('0', ...teamNames.ally, v === 0)}${localizedOption('1', ...teamNames.enemy, v === 1)}</select></td>`;
             }
             if (isType || isPriority) {
-              const placeholder = isPriority ? translationAttrs('placeholder', '就近', 'Nearest target') : 'placeholder="兵 / 甲 / 空"';
+              const placeholder = isPriority ? translationAttrs('placeholder', '就近', 'Nearest target') : 'placeholder="兵 / 车 / 空"';
               return `<td><input type="text" data-cell="${ri},${ci}" data-text-cell aria-label="${escapeHtml(`${name} ${r}`)}" ${placeholder} value="${escapeHtml(String(v))}"></td>`;
             }
             if (isAirDefense) {
@@ -137,7 +137,7 @@ export class EditorPage {
               return `<td><select data-cell="${ri},${ci}" aria-label="${escapeHtml(`${name} ${r}`)}">${localizedOption('0', '否', 'No', !enabled)}${localizedOption('1', '是', 'Yes', enabled)}</select></td>`;
             }
             if (logistics) {
-              const min = logistics === '雨天抗性' || logistics === '补给' ? 1 : 0;
+              const min = logistics === '雨天抗性' || logistics === '自持力' ? 1 : 0;
               const max = logistics === '雨天抗性' ? ' max="10"' : '';
               const value = t.cells[ri]?.[ci] === '' ? '' : v;
               return `<td><input type="number" min="${min}"${max} step="any" data-cell="${ri},${ci}" ${translationAttrs('aria-label', `${name} ${logistics}`, `${name} ${logisticsLabels[logistics]}`)} value="${escapeHtml(String(value))}"></td>`;

@@ -188,12 +188,20 @@
   border: 1px solid color-mix(in srgb, var(--hud-keyline) 55%, transparent);
   border-radius: 1px;
   background: var(--tactical-ink);
+  pointer-events: auto;
+  cursor: crosshair;
+  touch-action: manipulation;
+}
+
+#hud.tactical-hud:not(.choosing-team) #battle-minimap:focus-visible {
+  outline: 2px solid var(--tactical-brass);
+  outline-offset: 1px;
 }
 
 #hud.tactical-hud:not(.choosing-team) #view-controls {
   position: static;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(62px, 1.3fr) minmax(0, 1fr);
+  grid-template-columns: minmax(62px, 1.3fr) minmax(0, 1fr);
   gap: 4px;
 }
 
@@ -201,25 +209,6 @@
   width: 100%;
   min-width: 0;
   min-height: var(--hud-view-tool);
-}
-
-#hud.tactical-hud:not(.choosing-team) #view-controls #btn-group-select {
-  grid-column: 1 / -1;
-  justify-content: center;
-  gap: 5px;
-}
-
-#hud.tactical-hud:not(.choosing-team) #view-controls #btn-group-select > span {
-  position: static;
-  width: auto;
-  height: auto;
-  clip-path: none;
-}
-
-#hud.tactical-hud:not(.choosing-team) #view-controls #btn-group-select[aria-pressed='true'] {
-  border-color: var(--tactical-brass);
-  color: #f2e1ac;
-  background: #514530;
 }
 
 .view-angle-control {
@@ -427,6 +416,21 @@
   opacity: 0.52;
 }
 
+#hud.tactical-hud #hand-actions #btn-touch-box-select {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  #hud.tactical-hud #hand-actions #btn-touch-box-select {
+    display: inline-flex;
+  }
+}
+
+#hud.tactical-hud:not(.choosing-team) #hand-actions #btn-touch-box-select[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--tactical-brass) 30%, var(--tactical-panel));
+  border-color: var(--tactical-brass);
+}
+
 #hud.tactical-hud:not(.choosing-team) #hand-actions #btn-test-mode[aria-pressed="true"] {
   background: color-mix(in srgb, var(--tactical-brass) 30%, var(--tactical-panel));
   border-color: var(--tactical-brass);
@@ -591,14 +595,12 @@
   #hud.tactical-hud:not(.choosing-team) #toast { text-align: center; }
 }
 
-@media (max-width: 660px) {
+@media (max-width: 660px), (pointer: coarse) {
   #hud.tactical-hud:not(.choosing-team) #top-bar {
-    left: var(--hud-left);
+    top: calc(var(--hud-top) + var(--hud-tool) + 11px);
+    right: var(--hud-right);
+    left: auto;
     transform: none;
-  }
-
-  #hud.tactical-hud:not(.choosing-team) .tactical-map {
-    top: calc(var(--hud-top) + var(--hud-tool) + 8px);
   }
 }
 
@@ -640,11 +642,7 @@
   }
 }
 
-@media (max-width: 375px) {
-  #hud.tactical-hud:not(.choosing-team) {
-    --hud-tool: 32px;
-  }
-
+@media (max-width: 440px) {
   #hud.tactical-hud:not(.choosing-team) .tactical-console-tools {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -655,6 +653,13 @@
     grid-row: 2;
     grid-column: 1 / -1;
   }
+}
+
+@media (max-width: 375px) {
+  #hud.tactical-hud:not(.choosing-team) {
+    --hud-tool: 32px;
+  }
+
 }
 
 @media (max-width: 360px) {

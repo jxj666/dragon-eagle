@@ -8,7 +8,7 @@ export const SITE_PLOTS = [[-0.64, -0.52], [0.64, -0.52], [-0.64, 0.52], [0.64, 
 export const LARGE_TOWN_PLOTS = [-1.04, 0, 1.04].flatMap((z) => [-1.28, 0, 1.28].map((x) => [x, z] as const));
 
 export class SiteModel extends THREE.Group {
-  private readonly flag: FlagModel;
+  protected readonly flag: FlagModel;
 
   constructor(team: Team, isMainFlag: boolean, flagPlot: number, plots: readonly (readonly [number, number])[] = SITE_PLOTS) {
     super();

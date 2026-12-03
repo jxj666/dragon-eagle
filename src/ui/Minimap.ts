@@ -17,6 +17,7 @@ interface MinimapUnit {
   team: Team;
   pos: GroundPoint;
   kind: 'infantry' | 'vehicle' | 'aircraft';
+  changingDeployment: boolean;
 }
 
 export interface MinimapState {
@@ -73,13 +74,28 @@ export class Minimap {
   private viewportArena?: ArenaMap;
   private viewport: readonly GroundPoint[] = [];
 
-  constructor(root: HTMLElement, private readonly camera: PerspectiveCamera) {
+  constructor(root: HTMLElement, private readonly camera: PerspectiveCamera, activate: (point: GroundPoint) => void) {
     const canvas = root.ownerDocument.createElement('canvas');
     canvas.id = 'battle-minimap';
     canvas.width = SIZE;
     canvas.height = SIZE;
-    canvas.setAttribute('role', 'img');
-    bindTranslation(canvas, 'aria-label', '战场小地图，实心圆为步兵，方形为车辆，三角为飞机，虚线标示镜头范围', 'Battlefield minimap. Solid circles are infantry, squares are vehicles, and triangles are aircraft. The dashed outline marks the camera view.');
+    canvas.setAttribute('role', 'button');
+    canvas.tabIndex = 0;
+    bindTranslation(canvas, 'aria-label', '战场小地图。点击定位镜头', 'Battlefield minimap. Click to center the camera.');
+    canvas.addEventListener('click', (event) => {
+      if (!this.layout || !canvas.clientWidth || !canvas.clientHeight) return;
+      const { axis, bounds: [left, top, width, depth] } = this.layout;
+      const rect = canvas.getBoundingClientRect();
+      const x = (event.clientX - rect.left - canvas.clientLeft) * canvas.width / canvas.clientWidth;
+      const y = (event.clientY - rect.top - canvas.clientTop) * canvas.height / canvas.clientHeight;
+      if (x < left || x > left + width || y < top || y > top + depth) return;
+      activate({ x: (x - canvas.width / 2) / axis, z: (y - canvas.height / 2) / axis });
+    });
+    canvas.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      activate({ x: 0, z: 0 });
+    });
     this.context = canvas.getContext('2d');
     root.appendChild(canvas);
 
@@ -204,7 +220,9 @@ export class Minimap {
         context.arc(x, y, 2.2, 0, Math.PI * 2);
       }
       context.fillStyle = TEAM_MARKER[unit.team];
+      if (unit.changingDeployment) context.globalAlpha = 0.60 + 0.40 * Math.cos(state.time * Math.PI * 2 / 0.8);
       context.fill();
+      context.globalAlpha = 1;
     }
   }
 
