@@ -12,21 +12,23 @@ export interface PointerPosition {
 
 interface MouseGesture extends PointerPosition {
   id: number;
-  button: 0 | 2;
+  button: 0 | 1 | 2;
   dragging: boolean;
   canDeploy: boolean;
 }
 
 const MOUSE_DRAG_SLOP = 4;
+const MOUSE_BUTTON_MASKS = [1, 4, 2] as const;
+const RIGHT_DRAG_PAN_GAIN = 1.6;
 const TOUCH_TAP_SLOP = 8;
 const TOUCH_TAP_DURATION = 500;
 const FIELD_OF_VIEW = 50;
 const PAN_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 const KEYBOARD_PAN_SPEED = 480;
-const POINTER_PAN_MAX_SPEED = 1680;
-const POINTER_PAN_IDLE_DELAY = 0.14;
-const POINTER_PAN_ACCELERATION = 1;
-const POINTER_PAN_SLOP = 8;
+const EDGE_PAN_WIDTH_FRACTION = 0.1;
+const EDGE_PAN_DWELL_MS = 66;
+const EDGE_PAN_HOVER_SLOP = 4;
+const EDGE_PAN_SPEED = 840;
 const KEYBOARD_CONTROLS = 'input, select, textarea, [contenteditable]:not([contenteditable="false"]), dialog';
 export const VIEW_ANGLES = [30, 45, 60, 75, 90] as const;
 export type ViewAngle = (typeof VIEW_ANGLES)[number];
@@ -51,10 +53,8 @@ export class OrbitCamera {
   private readonly coarsePointer: MediaQueryList;
   private lastPointerWasTouch = false;
   private readonly panKeys = new Set<string>();
-  private pointerPanAnchor: PointerPosition | null = null;
-  private readonly pointerPanVelocity = new THREE.Vector2();
-  private pointerPanElapsed = 0;
-  private pointerPanWait = 0;
+  private readonly edgePanDirection = new THREE.Vector2();
+  private edgePanHover: (PointerPosition & { readyAt: number }) | null = null;
   private arena: ArenaMap | null = null;
 
   private mouse: MouseGesture | null = null;
@@ -67,7 +67,7 @@ export class OrbitCamera {
   private boxDragging = false;
 
   constructor(
-    canvas: HTMLCanvasElement,
+    private readonly canvas: HTMLCanvasElement,
     onGroundPress: (x: number, y: number, touch: boolean) => void,
     private readonly onViewAngleChange: (angle: number) => void,
     private readonly onSelectionBox: (start: PointerPosition | null, end: PointerPosition, complete: boolean) => void,
@@ -85,30 +85,37 @@ export class OrbitCamera {
     this.coarsePointer.addEventListener('change', refreshView);
 
     const clearPanKeys = () => this.panKeys.clear();
-    const clearPanning = () => { clearPanKeys(); this.stopPointerPan(); };
-    const trackPointerPan = (event: PointerEvent) => {
+    const clearPanning = () => { clearPanKeys(); this.stopEdgePan(); };
+    const trackEdgePan = (event: PointerEvent) => {
       if (event.pointerType !== 'mouse' || event.buttons !== 0 || !this.canControl()) {
-        this.stopPointerPan();
+        this.stopEdgePan();
         return;
       }
-      const anchor = this.pointerPanAnchor;
-      if (anchor && Math.hypot(event.clientX - anchor.x, event.clientY - anchor.y) <= POINTER_PAN_SLOP) return;
-      this.pointerPanAnchor = { x: event.clientX, y: event.clientY };
       const rect = canvas.getBoundingClientRect();
-      const x = event.clientX - (rect.left + rect.width / 2);
-      const y = rect.top + rect.height / 2 - event.clientY;
-      const distance = Math.hypot(x, y);
-      const reach = Math.hypot(rect.width, rect.height) / 2;
-      const speed = distance > POINTER_PAN_SLOP && reach > 0
-        ? POINTER_PAN_MAX_SPEED * Math.min(1, distance / reach) ** 1.5 / distance : 0;
-      this.pointerPanVelocity.set(x * speed, y * speed);
-      this.pointerPanWait = POINTER_PAN_IDLE_DELAY;
-      this.pointerPanElapsed = 0;
+      const margin = Math.min(rect.width * EDGE_PAN_WIDTH_FRACTION, rect.height / 2);
+      if (margin === 0) {
+        this.stopEdgePan();
+        return;
+      }
+      const left = Math.max(0, rect.left + margin - event.clientX);
+      const right = Math.max(0, event.clientX - rect.right + margin);
+      const top = Math.max(0, rect.top + margin - event.clientY);
+      const bottom = Math.max(0, event.clientY - rect.bottom + margin);
+      this.edgePanDirection.set(right - left, top - bottom).divideScalar(margin).clampLength(0, 1);
+      if (this.edgePanDirection.lengthSq() === 0) {
+        this.stopEdgePan();
+        return;
+      }
+      const hover = this.edgePanHover;
+      if (!hover || Math.hypot(event.clientX - hover.x, event.clientY - hover.y) > EDGE_PAN_HOVER_SLOP) {
+        this.edgePanHover = { x: event.clientX, y: event.clientY, readyAt: event.timeStamp + EDGE_PAN_DWELL_MS };
+        canvas.classList.remove('edge-panning');
+      }
     };
-    canvas.addEventListener('pointerenter', trackPointerPan);
-    canvas.addEventListener('pointermove', trackPointerPan);
-    canvas.addEventListener('pointerleave', this.stopPointerPan);
-    canvas.addEventListener('pointercancel', this.stopPointerPan);
+    canvas.addEventListener('pointerenter', trackEdgePan);
+    canvas.addEventListener('pointermove', trackEdgePan);
+    canvas.addEventListener('pointerleave', this.stopEdgePan);
+    canvas.addEventListener('pointercancel', this.stopEdgePan);
     document.addEventListener('keydown', (event) => {
       if (!PAN_KEYS.has(event.key) || event.defaultPrevented || hasModifier(event) || !this.canControl()) return;
       if (event.target instanceof Element && event.target.closest(KEYBOARD_CONTROLS)) return;
@@ -135,15 +142,17 @@ export class OrbitCamera {
       }
     }, { capture: true });
     canvas.addEventListener('pointerdown', (e) => {
-      if (e.pointerType !== 'touch' && e.button !== 0 && e.button !== 2) return;
-      this.stopPointerPan();
+      this.stopEdgePan();
+      const button = e.button;
+      if (!this.canControl() || (button !== 0 && button !== 1 && button !== 2)) return;
+      if (button === 1) e.preventDefault();
       canvas.setPointerCapture(e.pointerId);
       const point = { x: e.clientX, y: e.clientY };
       const wasTouchView = this.touchView;
       this.lastPointerWasTouch = e.pointerType === 'touch';
       if (wasTouchView !== this.touchView) refreshView();
       const touch = e.pointerType === 'touch';
-      const startBox = this.canControl() && e.isPrimary && e.button === 0 && !hasModifier(e)
+      const startBox = e.isPrimary && button === 0 && !hasModifier(e)
         && (!touch || (this.touchBoxMode && this.touches.size === 0));
       if (startBox) {
         this.boxOrigin = { ...point, id: e.pointerId };
@@ -155,10 +164,10 @@ export class OrbitCamera {
         this.touches.set(e.pointerId, point);
         if (!e.isPrimary || this.touches.size > 1) this.multiTouchGesture = true;
         if (this.touches.size === 2) this.updatePinch();
-      } else if (e.button === 0 || e.button === 2) {
+      } else {
         this.mouse = {
-          ...point, id: e.pointerId, button: e.button, dragging: false,
-          canDeploy: e.button === 0 && !hasModifier(e),
+          ...point, id: e.pointerId, button, dragging: false,
+          canDeploy: button === 0 && !hasModifier(e),
         };
       }
     });
@@ -168,8 +177,8 @@ export class OrbitCamera {
         return;
       }
       const mouse = this.mouse;
-      if (mouse?.id !== e.pointerId) return;
-      const buttons = mouse.button === 0 ? 1 : 2;
+      if (mouse?.id !== e.pointerId || !this.canControl()) return;
+      const buttons = MOUSE_BUTTON_MASKS[mouse.button];
       if (hasModifier(e) || e.buttons !== buttons) mouse.canDeploy = false;
       if (e.buttons !== buttons) return;
 
@@ -182,7 +191,8 @@ export class OrbitCamera {
       mouse.x = e.clientX;
       mouse.y = e.clientY;
       if (mouse.button === 0 && e.shiftKey && !this.touchView) this.rotate(dx, dy);
-      else this.pan(mouse.button === 0 ? -dx : dx, dy);
+      else if (mouse.button === 2) this.pan(dx * RIGHT_DRAG_PAN_GAIN, -dy * RIGHT_DRAG_PAN_GAIN);
+      else this.pan(-dx, dy);
     });
     const endPointer = (e: PointerEvent) => {
       const origin = this.boxOrigin;
@@ -306,33 +316,17 @@ export class OrbitCamera {
     const sin = Math.sin(azimuth);
     this.target.x += (dx * cos - dy * sin) * scale;
     this.target.z -= (dx * sin + dy * cos) * scale;
+    if (this.arena) {
+      this.target.x = THREE.MathUtils.clamp(this.target.x, -this.arena.width / 2, this.arena.width / 2);
+      this.target.z = THREE.MathUtils.clamp(this.target.z, -this.arena.depth / 2, this.arena.depth / 2);
+    }
   }
 
-  private readonly stopPointerPan = (): void => {
-    this.pointerPanAnchor = null;
-    this.pointerPanWait = 0;
-    this.pointerPanVelocity.set(0, 0);
-    this.pointerPanElapsed = 0;
+  private readonly stopEdgePan = (): void => {
+    this.edgePanHover = null;
+    this.edgePanDirection.set(0, 0);
+    this.canvas.classList.remove('edge-panning');
   };
-
-  private updatePointerPan(dt: number): void {
-    const wait = Math.min(dt, this.pointerPanWait);
-    this.pointerPanWait -= wait;
-    const movementTime = dt - wait;
-    const { x, y } = this.pointerPanVelocity;
-    if (!this.arena || movementTime <= 0 || (x === 0 && y === 0)) return;
-    const elapsed = this.pointerPanElapsed;
-    this.pointerPanElapsed = Math.min(POINTER_PAN_ACCELERATION, elapsed + movementTime);
-    const accelerationTime = this.pointerPanElapsed - elapsed;
-    const start = elapsed / POINTER_PAN_ACCELERATION;
-    const end = this.pointerPanElapsed / POINTER_PAN_ACCELERATION;
-    // Integrate the smoothstep speed curve so the distance is independent of the frame rate.
-    const integral = (t: number) => t ** 3 * (1 - t / 2);
-    const step = movementTime - accelerationTime + (integral(end) - integral(start)) * POINTER_PAN_ACCELERATION;
-    this.pan(x * step, y * step);
-    this.target.x = THREE.MathUtils.clamp(this.target.x, -this.arena.width / 2, this.arena.width / 2);
-    this.target.z = THREE.MathUtils.clamp(this.target.z, -this.arena.depth / 2, this.arena.depth / 2);
-  }
 
   private zoom(factor: number): void {
     this.distance = THREE.MathUtils.clamp(this.distance * factor, this.minDistance, this.maxDistance);
@@ -340,7 +334,6 @@ export class OrbitCamera {
 
   faceTeam(team: Team, arena: ArenaMap): void {
     this.arena = arena;
-    this.stopPointerPan();
     const scale = getArenaViewScale(arena);
     this.teamAzimuth = team === 'ally' ? Math.PI : 0;
     this.azimuth = this.teamAzimuth;
@@ -359,7 +352,7 @@ export class OrbitCamera {
   }
 
   focusOn({ x, z }: GroundPoint): void {
-    this.stopPointerPan();
+    this.stopEdgePan();
     this.target.set(x, 0, z);
     this.update();
     this.camera.updateMatrixWorld();
@@ -374,7 +367,7 @@ export class OrbitCamera {
   }
 
   resize(aspect: number): void {
-    this.stopPointerPan();
+    this.stopEdgePan();
     this.camera.aspect = aspect;
     // 竖屏拉宽纵向视角，让棋盘宽度仍落在画布内。
     const halfFov = THREE.MathUtils.degToRad(FIELD_OF_VIEW / 2);
@@ -386,14 +379,21 @@ export class OrbitCamera {
     this.updatePinch();
     if (!this.canControl()) {
       this.panKeys.clear();
-      this.stopPointerPan();
+      this.stopEdgePan();
     }
-    this.updatePointerPan(dt);
-    if (dt > 0 && this.panKeys.size) {
-      const dx = Number(this.panKeys.has('ArrowRight')) - Number(this.panKeys.has('ArrowLeft'));
-      const dy = Number(this.panKeys.has('ArrowUp')) - Number(this.panKeys.has('ArrowDown'));
-      const step = KEYBOARD_PAN_SPEED * dt / Math.max(1, Math.hypot(dx, dy));
-      this.pan(dx * step, dy * step);
+    if (dt > 0) {
+      const edgePanning = this.panKeys.size === 0 && this.edgePanHover !== null
+        && performance.now() >= this.edgePanHover.readyAt;
+      this.canvas.classList.toggle('edge-panning', edgePanning);
+      if (this.panKeys.size) {
+        const dx = Number(this.panKeys.has('ArrowRight')) - Number(this.panKeys.has('ArrowLeft'));
+        const dy = Number(this.panKeys.has('ArrowUp')) - Number(this.panKeys.has('ArrowDown'));
+        const step = KEYBOARD_PAN_SPEED * dt / Math.max(1, Math.hypot(dx, dy));
+        this.pan(dx * step, dy * step);
+      } else if (edgePanning) {
+        const { x, y } = this.edgePanDirection;
+        this.pan(x * EDGE_PAN_SPEED * dt, y * EDGE_PAN_SPEED * dt);
+      }
     }
     const azimuth = this.viewAzimuth;
     const elevation = this.viewElevation;
@@ -414,6 +414,8 @@ export class OrbitCamera {
   /** 把屏幕坐标投射到地面（用于部署单位） */
   raycastToGround(clientX: number, clientY: number, canvas: HTMLCanvasElement, terrain: ArenaTerrain): THREE.Vector3 | null {
     const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height || clientX < rect.left || clientX >= rect.right
+      || clientY < rect.top || clientY >= rect.bottom) return null;
     const ndc = new THREE.Vector2(
       ((clientX - rect.left) / rect.width) * 2 - 1,
       -((clientY - rect.top) / rect.height) * 2 + 1,

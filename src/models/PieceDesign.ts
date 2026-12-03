@@ -72,7 +72,6 @@ export type StationaryAirDefenseDesign = 'hq16f' | 'patriot' | 'hq9' | 'typhon';
 export const BATTLE_MODEL_SCALE = 0.7;
 export const INFANTRY_MODEL_SCALE = 0.8;
 export const AIRCRAFT_PATROL_RADIUS = 5;
-export const HELICOPTER_PATROL_RADIUS = 2;
 export const FIGHTER_ALTITUDE = 16;
 export const GROUND_ATTACK_ALTITUDE_OFFSET = 1;
 export const RECON_ALTITUDES = { jz8f: 18, u2: 22 } as const;
@@ -126,9 +125,7 @@ export function isPatrolAircraft(design: PieceDesign): boolean {
 }
 
 export function aircraftPatrolRadius({ model, flightAltitude }: { model: PieceDesign; flightAltitude: number }): number {
-  if (flightAltitude <= 0) return 0;
-  if (isPatrolAircraft(model)) return AIRCRAFT_PATROL_RADIUS;
-  return pieceFamily(model) === 'helicopter' ? HELICOPTER_PATROL_RADIUS : 0;
+  return flightAltitude > 0 && isPatrolAircraft(model) ? AIRCRAFT_PATROL_RADIUS : 0;
 }
 
 export function highAltitudeInterceptCeiling(design: PieceDesign): number | undefined {

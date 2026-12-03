@@ -2,8 +2,8 @@ import { AI_DEPLOY_COOLDOWN, AI_TOWN_SEARCH_WAIT, ARENA_MAPS, BASE_PROGRESSION, 
 import type { ArenaMap, Team, UnitDef } from '../config';
 import { AIR_DEFENSE_DEPLOYMENT_TIME, MAX_UNIT_STARS, MIN_HELICOPTER_STARS, RECON_STARS } from '../data/EditorData';
 import { CARD_TYPE_LABELS, EFFECT_CARDS, getCardType, MISSILE_BLAST_DIAMETER, isEffectCard } from '../data/EffectCards';
-import type { CardDef, CardModel, CardType } from '../data/EffectCards';
-import { AIRCRAFT_PATROL_RADIUS, aircraftPatrolRadius, detectionMultiplier, GROUND_ATTACK_ALTITUDE_OFFSET, HELICOPTER_PATROL_RADIUS, isAntiTankInfantry, isGroundAttackFighter, pieceFamily, STATIONARY_AIR_DEFENSE_CEILINGS, targetsOnlyAir, targetsOnlyVehicles } from '../models/PieceDesign';
+import type { CardDef, CardModel, CardType, EffectCardDef } from '../data/EffectCards';
+import { AIRCRAFT_PATROL_RADIUS, aircraftPatrolRadius, detectionMultiplier, GROUND_ATTACK_ALTITUDE_OFFSET, isAntiTankInfantry, isGroundAttackFighter, pieceFamily, STATIONARY_AIR_DEFENSE_CEILINGS, targetsOnlyAir, targetsOnlyVehicles } from '../models/PieceDesign';
 import { icon } from './Icons';
 import { getCardDisplayName } from './CardIdentity';
 import { getWeaponDescription } from './UnitDescriptions';
@@ -44,11 +44,13 @@ const statInfo = {
 } satisfies Record<string, StatInfo>;
 
 const alternateStatInfo = {
-  movementSupply: { label: ['行动损耗', 'Movement drain'], meaning: ['每移动或盘旋经过一格距离消耗的自持力。', 'Endurance spent per unit of distance traveled, including patrols.'] },
+  movementSupply: { label: ['行动损耗', 'Movement drain'], meaning: ['每移动一格消耗的自持力。直升机每秒的滞空消耗为飞行速度乘以行动损耗。', 'Endurance spent per unit of distance traveled. Helicopters spend their flight speed times their movement drain each second in the air.'] },
   attackSupply: { label: ['攻击损耗', 'Attack drain'], meaning: ['每开火一次消耗的自持力。', 'Endurance spent on each shot fired.'] },
   patrol: { label: ['盘旋半径', 'Patrol radius'], meaning: ['从所选部署点到飞机盘旋航线的距离。', 'Distance from the chosen deployment point to the aircraft’s patrol path.'] },
-  missileSpeed: { label: ['速度', 'Speed'], meaning: ['导弹每秒飞行的距离。', 'Distance the missile travels per second.'] },
-  cardType: { label: ['卡牌类型', 'Card type'], meaning: ['实线普通卡部署地面棋子和直升机，双线特种卡部署定翼机或发射导弹。', 'Solid-bordered standard cards deploy ground units and helicopters. Double-bordered special cards deploy fixed-wing aircraft or launch missiles.'] },
+  missileSpeed: { label: ['飞行速度', 'Flight speed'], meaning: ['导弹每秒飞行的距离。', 'Distance the missile travels per second.'] },
+  missileTrajectory: { label: ['飞行轨迹', 'Trajectory'], meaning: ['导弹抵达落点前的飞行方式。', 'How the missile flies to its impact point.'] },
+  missileTargets: { label: ['攻击目标', 'Targets'], meaning: ['爆炸会伤及范围内双方的地面单位和建筑。', 'The blast can hit ground units and buildings on both sides.'] },
+  cardType: { label: ['卡牌类型', 'Card type'], meaning: ['实线普通卡部署地面棋子和直升机，双线支援卡部署定翼机或发射导弹。', 'Solid-bordered standard cards deploy ground units and helicopters. Double-bordered support cards deploy fixed-wing aircraft or launch missiles.'] },
 } satisfies Record<string, StatInfo>;
 
 const catalogTeams = ['ally', 'enemy'] as const;
@@ -135,7 +137,7 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement): v
           <div>
             <h3>${localized("卡牌类型", "Card Types")}</h3>
             <ul class="guide-quick-steps">
-              <li>${localized("实线普通卡部署地面单位和直升机，双线特种卡部署定翼机或发射导弹。", "Solid borders mark standard ground and helicopter cards. Double borders mark special fixed-wing and missile cards.")}</li>
+              <li>${localized("实线普通卡部署地面单位和直升机，双线支援卡部署定翼机或发射导弹。", "Solid borders mark standard ground and helicopter cards. Double borders mark support cards for fixed-wing aircraft and missiles.")}</li>
               <li>${localized("点选或框选己方棋子，再点战场下令。", "Select a friendly unit or box-select several, then click or tap the battlefield to give the order.")}</li>
               <li>${localized("棋子到达后攻击射程内的敌军。蓝色自持力条耗尽时自动撤回基地。", "Units engage enemies in range on arrival. They withdraw toward HQ when the blue endurance bar empties.")}</li>
               <li>${localized("下雨时地面变暗，地面单位减速。", "Rain darkens the ground and slows ground units.")}</li>
@@ -153,7 +155,7 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement): v
           <div>
             <h3>${localized("查看战场", "Viewing the Battlefield")}</h3>
             <ul class="guide-quick-steps">
-              <li>${localized("桌面端鼠标在战场停稳后，镜头才会朝它平移。左键拖动可框选。触屏用单指平移、双指缩放。", "On desktop, the camera pans toward the pointer after it rests over the battlefield. Left-drag to box-select. On touchscreens, drag to pan and pinch to zoom.")}</li>
+              <li>${localized("横屏控件在右侧。手机竖屏把选兵区放在战场下方，其他控件放在上方。桌面鼠标停在战场边缘片刻可平移，触屏用单指平移、双指缩放。", "Controls are on the right in landscape. In portrait on phones, the cards and star selector are below the battlefield, with other controls above it. Hold the pointer near the edge briefly to pan, or drag and pinch on touchscreens.")}</li>
               <li>${localized("点小地图可把镜头移到该位置。", "Click or tap the minimap to center the camera there.")}</li>
               <li>${localized("小地图上，菱形是主基地，圆圈是普通城镇，虚线框是镜头范围。", "On the minimap, diamonds mark HQs, circles mark ordinary towns, and the dashed outline shows the camera view.")}</li>
               <li>${localized('小地图上的实心圆、方形和三角分别代表步兵、车辆和飞机。', 'Solid circles, squares and triangles on the minimap mark infantry, vehicles and aircraft.')}</li>
@@ -165,8 +167,8 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement): v
           <div>
             <h3>${localized("部署与交战", "Deployment and Combat")}</h3>
             <p>${localized(
-              `选一张单位牌，再点击战场指定落点。地面棋子点到城镇或主基地时，箭头移到建筑外侧。棋子从己方主基地附近的地图边缘入场。地面棋子到达后驻守，飞机围绕落点盘旋。入场后的前 ${BATTLE.spawnProtection} 秒免疫伤害。`,
-              `Select a unit card and choose a destination. Ground markers snap outside towns and HQs. Units enter from the map edge near their HQ. Ground units hold on arrival and aircraft patrol around their destination. Units are immune to damage for ${BATTLE.spawnProtection}s after entering.`,
+              `选一张单位牌，再点击战场指定落点。地面棋子点到城镇或主基地时，箭头移到建筑外侧。棋子从己方主基地附近的地图边缘入场。地面棋子到达后驻守，直升机在落点悬停，定翼机围绕落点盘旋。入场后的前 ${BATTLE.spawnProtection} 秒免疫伤害。`,
+              `Select a unit card and choose a destination. Ground markers snap outside towns and HQs. Units enter from the map edge near their HQ. Ground units hold on arrival, helicopters hover at the destination, and fixed-wing aircraft patrol around it. Units are immune to damage for ${BATTLE.spawnProtection}s after entering.`,
             )}</p>
             <p>${localized(
               '1 星只有步兵和机枪越野车。2、3 星地面牌以轮式车辆为主，4、5 星以履带车辆为主。每张步兵卡派出 1 人。',
@@ -182,8 +184,8 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement): v
             )}</p>
             <p>${localized("行进中的棋子被命中时，若共享视野内的攻击者位于自身射程和射高内且可交战，棋子原地反击并取消原命令。其余情况继续按原命令前进。", "A unit hit while moving cancels its order and returns fire from its current position if the attacker is visible, in range and a valid target. Otherwise it keeps moving.")}</p>
             <p>${localized(
-              `直升机飞越据点和地面棋子，以部署点为圆心按半径 ${HELICOPTER_PATROL_RADIUS} 盘旋。盘旋与移动按一样的距离费率扣除自持力。`,
-              `Helicopters fly over sites and ground units and patrol at radius ${HELICOPTER_PATROL_RADIUS}. Patrols and travel spend the same endurance per unit of distance.`,
+              '直升机可飞越据点和地面棋子。悬停时可转向交战，悬停与飞行的每秒自持力消耗相同。',
+              'Helicopters can fly over sites and ground units. They can turn to engage targets while hovering. Hovering and forward flight spend the same endurance per second.',
             )}</p>
             <p>${localized('架设或收起武器时，棋子上方的阵营色圆点会闪烁。坦克先转动炮塔再开火。被击毁的棋子会留下残骸，10 秒内逐渐消失。', 'A faction-colored dot flashes while a unit sets up or packs up. Tank turrets turn before firing. Destroyed units leave wrecks that fade over 10 seconds.')}</p>
             <p>${localized(
@@ -217,8 +219,8 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement): v
               `Self-propelled artillery, the M777, and medium- and long-range air defense set up when they arrive. The HQ-16F and Patriot are 3-star medium-range units costing 3 AP each, with a default target ceiling of ${STATIONARY_AIR_DEFENSE_CEILINGS.medium}. The HQ-9 and Typhon are 5-star long-range units with a default ceiling of ${STATIONARY_AIR_DEFENSE_CEILINGS.long}. Air defense setup takes ${AIR_DEFENSE_DEPLOYMENT_TIME.min}–${AIR_DEFENSE_DEPLOYMENT_TIME.max} seconds.`,
             )}</p>
             <p>${localized(
-              "待命和盘旋中的棋子会自动攻击射程内的可见目标。棋子守住当前位置或盘旋航线，不会追击离开的目标。",
-              "Units holding position or circling automatically engage visible targets in range. They keep their position or orbit when a target moves away.",
+              "待命、悬停或盘旋中的棋子会自动攻击射程内的可见目标。目标离开时，棋子守住当前位置或盘旋航线。",
+              "Units holding position, hovering or circling automatically engage visible targets in range. They keep their position or patrol path when a target moves away.",
             )}</p>
             <p>${localized(
               "默认步枪和机枪射击间隔较短、单发伤害较低。坦克炮和榴弹炮单发伤害较高，射击间隔也较长。各类武器有不同的开火与命中音效。",
@@ -263,8 +265,8 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement): v
           <div>
             <h3>${localized("自持力与天气", "Endurance and Weather")}</h3>
             <p>${localized(
-              "己方棋子的血条按剩余血量显示为短、中、长三档。蓝条显示剩余自持力。移动和盘旋按距离扣除，开火按发扣除。耗尽后棋子会自行撤到主基地附近的边缘，成功撤离返还 50% 行动点。",
-              "Friendly health bars have three lengths based on remaining health. The blue bar shows endurance. Movement and patrols spend it by distance, and attacks spend it per shot. At zero endurance, units withdraw to the edge near their HQ. A successful withdrawal refunds 50% of the card cost.",
+              "己方棋子的血条按剩余血量显示为短、中、长三档。蓝条显示剩余自持力。直升机按滞空时间扣除，其他棋子按移动距离扣除，开火另按发扣除。耗尽后棋子会自行撤到主基地附近的边缘，成功撤离返还 50% 行动点。",
+              "Friendly health bars have three lengths based on remaining health. The blue bar shows endurance. Helicopters spend it by time in the air, and other units spend it by distance traveled. Shots have a separate cost. At zero endurance, units withdraw to the edge near their HQ. A successful withdrawal refunds 50% of the card cost.",
             )}</p>
             <p>${localized(
               "雨天随机出现。雨线逐渐淡入或淡出，地面颜色同步渐变。雨天抗性 3、6、9 分别对应步兵、轮式和履带单位的 30%、60%、90% 移速。飞机和导弹保持全速。",
@@ -272,9 +274,9 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement): v
             )}</p>
           </div>
           <div>
-            <h3>${localized("导弹特种卡", "Special Missile Cards")}</h3>
+            <h3>${localized("导弹支援卡", "Missile Support Cards")}</h3>
             <p>${localized(
-              `主基地达到 ${EFFECT_CARDS.ally.stars} 级后可在该星级选择导弹特种卡。花费 ${EFFECT_CARDS.ally.cost} 行动点选定瞄准点，导弹从己方主基地横线飞出。内圈标示爆炸半径，外圈标示考虑落点偏移后可能波及的最大范围。`,
+              `主基地达到 ${EFFECT_CARDS.ally.stars} 级后可在该星级选择导弹支援卡。花费 ${EFFECT_CARDS.ally.cost} 行动点选定瞄准点，导弹从己方主基地横线飞出。内圈标示爆炸半径，外圈标示考虑落点偏移后可能波及的最大范围。`,
               `Missile cards unlock at HQ level ${EFFECT_CARDS.ally.stars}. Choose one from that tier and spend ${EFFECT_CARDS.ally.cost} AP to launch from the row of your HQ. The inner circle shows blast radius. The outer circle includes the maximum spread.`,
             )}</p>
             <p>${localized(
@@ -343,16 +345,16 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement): v
               "On mobile and desktop, select 30°, 45°, 60°, 75° or 90° with the angle control next to the minimap. The default is 60°. At 90° you see the map from directly above.",
             )}</p>
             <p>${localized(
-              "手机上单指拖动可平移地图，双指捏合可缩放。点击升本旁的「框选」后用单指拖框，选中后自动恢复平移。横滑卡牌列表可查看更多卡牌。",
-              "On touchscreens, drag with one finger to pan and pinch to zoom. Tap Box select beside Upgrade, then drag with one finger. Panning resumes after a successful selection. Swipe the card list sideways to see more cards.",
+              "手机上单指拖动可平移地图，双指捏合可缩放。点击升本旁的「框选」后用单指拖框，选中后自动恢复平移。右栏手牌每行三张，可纵向滚动。底部手牌可横滑。",
+              "On touchscreens, drag with one finger to pan and pinch to zoom. Tap Box select beside Upgrade, then drag with one finger. Panning resumes after a successful selection. The right panel shows three cards per row and scrolls vertically. Swipe horizontally when the cards are below the battlefield.",
             )}</p>
             <p>${localized(
-              "鼠标在战场停稳后，镜头朝鼠标方向用 1 秒加速平移，离画面中心越远，目标速度越快。鼠标离开停留点超过 8 像素，或移到小地图和按钮上时，镜头立即停止自动平移。方向键和右键拖动可手动平移。左键拖动框选，按住 Shift 并用左键拖动旋转，滚轮缩放。",
-              "When the mouse settles over the battlefield, the camera accelerates toward it over 1 second. The farther the mouse is from the center, the higher the target speed. Automatic panning stops immediately if the pointer moves more than 8 pixels from its resting position or enters the minimap or a button. Use the arrow keys or right-drag to pan, left-drag to box-select, Shift-left-drag to rotate, and scroll to zoom.",
+              "鼠标在战场边缘区内停留 66 毫秒后开始平移，指针切换为移动图标。边缘区以视图宽度的 10% 计算，越贴边越快，离开边缘区或按下鼠标键时停止。中键拖动地图，右键朝目标方向拖动可快速平移，方向键也可平移。左键拖动框选，按住 Shift 并用左键拖动旋转，滚轮缩放。",
+              "Hold the pointer in the battlefield edge zone for 66 ms to pan. The zone extends inward by 10% of the battlefield view width. The pointer changes to a move icon while edge panning is active. Panning speeds up closer to the edge and stops when you leave that area or press a mouse button. Middle-drag to grab the map, right-drag in the direction you want to pan faster, or use the arrow keys. Left-drag to box-select, Shift-left-drag to rotate, and use the wheel to zoom.",
             )}</p>
-            <p>${localized("框选后，点战场下令，成功后自动取消选中。五角星和箭头标出集体落点，飞机的内圈是盘旋航线，外圈是最大攻击范围。", "After box-selecting, click or tap the battlefield to send the selected units and clear the selection. A star and arrow mark group destinations. An aircraft's inner circle is its patrol path and the outer circle shows its maximum attack reach.")}</p>
+            <p>${localized("框选后，点战场下令，成功后自动取消选中。箭头指向落点。武装定翼机的内圈是盘旋航线，外圈是最大攻击范围。直升机在落点显示射程圈。", "After box-selecting, click or tap the battlefield to send the selected units and clear the selection. The arrow marks the destination. For armed fixed-wing aircraft, the inner circle shows the patrol path and the outer circle shows maximum attack reach. Helicopters show their attack range from the destination.")}</p>
             <p>${localized("点击小地图以点击处为镜头中心，选中的棋子会保持选中。「主基地居中」聚焦己方主基地。", "Click or tap the minimap to center the camera on that point. Selected units stay selected. Center HQ focuses on your headquarters.")}</p>
-            <p>${localized("左上角小地图的下方是己方半场。菱形标记主基地，空心圆标记普通城镇，方框标记大型市镇。虚线框标示镜头范围，随平移、缩放和视角变化。敌方棋子进入当前视野时才显示。", "Your half is at the bottom of the minimap. Diamonds mark HQs, circles mark ordinary towns, and squares mark large towns. The dashed camera outline follows pans, zooms, and angle changes. Enemy units appear only within current vision.")}</p>
+            <p>${localized("小地图的下方是己方半场。菱形标记主基地，空心圆标记普通城镇，方框标记大型市镇。虚线框标示镜头范围，随平移、缩放和视角变化。敌方棋子进入当前视野时才显示。", "Your half is at the bottom of the minimap. Diamonds mark HQs, circles mark ordinary towns, and squares mark large towns. The dashed camera outline follows pans, zooms, and angle changes. Enemy units appear only within current vision.")}</p>
             <p>${localized("鼠标悬停在棋子上可查看单位名称。触屏上未选牌时，轻点棋子查看名称。", "Hover over a unit to see its name. On touchscreens, tap it with no card selected.")}</p>
             <p>${localized(
               "右上角的「全屏」可切换显示模式。移动设备进入全屏后会尝试锁定横屏，浏览器限制方向锁定时可手动横屏。",
@@ -490,7 +492,9 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement): v
         section.setAttribute('aria-labelledby', title.id);
         const grid = document.createElement('div');
         grid.className = 'guide-card-grid';
-        const entries = getCardDefs(team).map((card) => makeCardEntry(card, () => showCardDetails(card, team)));
+        const entries = getCardDefs(team)
+          .sort((first, second) => first.stars - second.stars)
+          .map((card) => makeCardEntry(card, () => showCardDetails(card, team)));
         grid.append(...entries.map((entry) => entry.el));
         section.append(title, grid);
         catalog.append(section);
@@ -531,6 +535,7 @@ function makeCardEntry(card: CardDef, showDetails: () => void): CatalogEntry {
   const effect = isEffectCard(card);
   const entry = document.createElement('article');
   entry.className = 'guide-card';
+  entry.classList.toggle('guide-missile-card', effect);
   entry.dataset.cardType = cardType;
 
   const portrait = catalogPortrait(effect ? card.id : card.model, 'lazy');
@@ -558,7 +563,19 @@ function makeCardEntry(card: CardDef, showDetails: () => void): CatalogEntry {
   };
 }
 
-function unitStats(card: UnitDef, compact: boolean): GuideStat[] {
+function unitCardSummary(card: UnitDef): GuideStat[] {
+  return [
+    ['heart', card.hp],
+    ['battle', card.damage],
+    ['pierce', card.armorPen],
+    ['shield', card.armor],
+    ['range', card.range],
+    ['move', card.speed ?? 2.2, '', { ...statInfo.move, label: ['移速', 'Move speed'] }],
+    ['supply', card.supply],
+  ];
+}
+
+function unitDetailStats(card: UnitDef): GuideStat[] {
   const fields: GuideStat[] = [
     ['heart', card.hp],
     ['battle', card.damage],
@@ -573,11 +590,11 @@ function unitStats(card: UnitDef, compact: boolean): GuideStat[] {
     ['altitude', card.flightAltitude],
     ['center', unitClass(card.attackPriority)],
     ['timer', card.deploymentTime],
+    ['supply', card.supply],
+    ['move', card.moveSupply, '', alternateStatInfo.movementSupply],
+    ['battle', card.attackSupply, '', alternateStatInfo.attackSupply],
+    ['rain', card.rainResistance],
   ];
-  if (!compact) fields.push(
-    ['supply', card.supply], ['move', card.moveSupply, '', alternateStatInfo.movementSupply],
-    ['battle', card.attackSupply, '', alternateStatInfo.attackSupply], ['rain', card.rainResistance],
-  );
   const patrolRadius = aircraftPatrolRadius(card);
   if (patrolRadius > 0) fields.unshift(['range', patrolRadius, '', alternateStatInfo.patrol]);
   const detection = detectionMultiplier(card.model);
@@ -590,20 +607,37 @@ function unitStats(card: UnitDef, compact: boolean): GuideStat[] {
   return fields;
 }
 
-function makeStats(card: CardDef, compact = true): HTMLDListElement {
-  const stats = document.createElement('dl');
-  const specificFields: GuideStat[] = isEffectCard(card) ? [
+function missileStats(card: EffectCardDef, compact: boolean): GuideStat[] {
+  const highArc = card.id === 'df11';
+  const trajectory: Translation = highArc
+    ? ['高抛', compact ? 'High' : 'High arc']
+    : ['低空', compact ? 'Low' : 'Low flight'];
+  return [
     ['fixed-damage', card.damage],
     ['blast-diameter', MISSILE_BLAST_DIAMETER],
-    ['move', card.speed, '', alternateStatInfo.missileSpeed],
-    ['impact-accuracy', card.maxDeviation],
-  ] : unitStats(card, compact);
-  const fields: GuideStat[] = [['star', card.stars, [' 星', '★']], ['bolt', card.cost], ...specificFields];
+    ['move', card.speed, ['/秒', '/s'], alternateStatInfo.missileSpeed],
+    ['impact-accuracy', compact ? card.maxDeviation : `0–${card.maxDeviation}`],
+    ['altitude', trajectory, '', alternateStatInfo.missileTrajectory],
+    ['bow', ['地面', 'Ground'], '', alternateStatInfo.missileTargets],
+  ];
+}
+
+function makeStats(card: CardDef, compact = true): HTMLDListElement {
+  const stats = document.createElement('dl');
   const type = getCardType(card);
-  if (!compact) fields.unshift(['tag', [cardTypeName(type, 'zh'), cardTypeName(type, 'en')], '', alternateStatInfo.cardType]);
+  const effect = isEffectCard(card);
+  const unitSummary = compact && !effect;
+  const specificFields = effect ? missileStats(card, compact) : compact ? unitCardSummary(card) : unitDetailStats(card);
+  const costInfo: StatInfo = unitSummary ? { ...statInfo.bolt, label: ['花费', 'Cost'] } : statInfo.bolt;
+  const fields: GuideStat[] = [['star', card.stars, [' 星', '★']], ['bolt', card.cost, '', costInfo], ...specificFields];
+  if (!compact || effect) {
+    const typeLabel: Translation = [cardTypeName(type, 'zh'), compact ? 'Support' : cardTypeName(type, 'en')];
+    fields.unshift(['tag', typeLabel, '', alternateStatInfo.cardType]);
+  }
   for (const [symbol, value, suffix = '', { label, meaning } = statInfo[symbol]] of fields) {
     const [chinese, english] = asTranslation(value);
-    if ((symbol !== 'bolt' && chinese === '0' && english === '0') || (compact && chinese === '' && english === '')) continue;
+    if ((!compact && !effect && symbol !== 'bolt' && chinese === '0' && english === '0')
+      || (compact && chinese === '' && english === '')) continue;
     const [zhSuffix, enSuffix] = asTranslation(suffix);
     const field = document.createElement('div');
     if (compact) bindTranslation(field, 'title', `${label[0]} ${chinese}${zhSuffix}。${meaning[0]}`, `${label[1]} ${english}${enSuffix}. ${meaning[1]}`);

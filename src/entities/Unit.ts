@@ -39,6 +39,7 @@ export class Unit implements Footprint {
   withdrawn = false;
 
   private readonly setupOnArrival: boolean;
+  private readonly consumesFlightSupply: boolean;
   private readonly movementBounds: { width: number; depth: number };
   private spawnProtection = BATTLE.spawnProtection;
   private attackTimer = 0;
@@ -75,6 +76,7 @@ export class Unit implements Footprint {
     this.supply = stats.supply;
     this.flying = stats.flightAltitude > 0;
     this.patrolAircraft = this.flying && isPatrolAircraft(stats.model);
+    this.consumesFlightSupply = this.flying && pieceFamily(stats.model) === 'helicopter';
     this.patrolRadius = aircraftPatrolRadius(stats);
     this.setupOnArrival = deploysOnArrival(stats.model);
     const margin = this.patrolRadius ? 2 * (this.patrolRadius + radius + 0.05) : 0;
@@ -181,6 +183,7 @@ export class Unit implements Footprint {
 
     const duration = this.stats.deploymentTime;
     const speed = (this.stats.speed ?? 2.2) * (raining && !this.flying ? this.stats.rainResistance / 10 : 1);
+    if (this.consumesFlightSupply && !this.returning) this.consumeSupply(speed * this.stats.moveSupply * dt);
     const before = { x: this.pos.x, z: this.pos.z };
     if (this.deploymentGoal) {
       this.turnTankTurret(0, dt);
@@ -194,7 +197,7 @@ export class Unit implements Footprint {
       }
       const goal = this.deploymentGoal;
       this.move(goal, dt, speed, obstacles);
-      if (!this.returning) this.consumeMovement(before);
+      if (!this.returning && !this.consumesFlightSupply) this.consumeMovement(before);
       const distance = groundDistanceSquared(this.pos, goal);
       if (distance < 1e-8 || (!this.returning && this.settledNearSite(distance, dt))) {
         if (this.returning) this.withdrawn = true;
@@ -210,7 +213,7 @@ export class Unit implements Footprint {
       moveOnArena(this, next, speed * dt, obstacles, this.movementBounds, { waitAtBlockedGoal: false });
       if (groundDistanceSquared(this.pos, next) < 1e-8) {
         this.patrolAngle = angle % (Math.PI * 2);
-        this.mesh.rotation.set(0, -this.patrolAngle, this.patrolAircraft ? -0.22 : -0.10);
+        this.mesh.rotation.set(0, -this.patrolAngle, -0.22);
       } else {
         this.faceMovement(before, dt);
       }

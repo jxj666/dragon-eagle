@@ -65,14 +65,15 @@ export class LandmarkParts {
 
   tiledRoof(w: number, d: number, y: number, height: number, color: number): void {
     const profile = [[1, 0], [0.91, 0.14], [0.77, 0.29], [0.60, 0.52], [0.43, 0.75], [0.29, 1]];
-    const rows = (profile.length - 1) * MODEL_DETAIL;
+    const samplesPerCourse = 4;
+    const rows = (profile.length - 1) * samplesPerCourse;
     const columns = 12 * MODEL_DETAIL;
     const positions: number[] = [];
     const uvs: number[] = [];
     const indices: number[] = [];
     for (let row = 0; row <= rows; row++) {
-      const course = Math.min(Math.floor(row / MODEL_DETAIL), profile.length - 2);
-      const t = row / MODEL_DETAIL - course;
+      const course = Math.min(Math.floor(row / samplesPerCourse), profile.length - 2);
+      const t = row / samplesPerCourse - course;
       const width = THREE.MathUtils.lerp(profile[course][0], profile[course + 1][0], t);
       const rise = THREE.MathUtils.lerp(profile[course][1], profile[course + 1][1], t);
       for (let col = 0; col <= columns; col++) {

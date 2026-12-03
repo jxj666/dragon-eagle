@@ -46,7 +46,8 @@ export interface UnitDef {
   flying?: boolean;
 }
 
-const STORAGE_KEY = 'long-eagle-editor-v38';
+const STORAGE_KEY = 'long-eagle-editor-v39';
+const V38_STORAGE_KEY = 'long-eagle-editor-v38';
 const V37_STORAGE_KEY = 'long-eagle-editor-v37';
 const V36_STORAGE_KEY = 'long-eagle-editor-v36';
 const V35_STORAGE_KEY = 'long-eagle-editor-v35';
@@ -85,6 +86,15 @@ const V3_STORAGE_KEY = 'long-eagle-editor-v3';
 const V2_STORAGE_KEY = 'long-eagle-editor-v2';
 const STRYKER_NAME = '“斯特赖克”装甲车';
 const PGZ_09_NAME = 'PGZ-09式双管35mm自行高炮';
+const V38_PREVIOUS_WHEELED_AIR_DEFENSE_HP = {
+  'AN/TWQ-1 复仇者': 25,
+  '625型弹炮结合近程防空系统': 27,
+  'M-SHORAD 近程防空系统': 32,
+  '红旗-16F（HQ-16F）中远程防空反导导弹': 26,
+  'MIM-104“爱国者”（Patriot）防空导弹': 26,
+  '红旗-9（HQ-9）': 36,
+  '“台风”中程打击系统-标准6': 36,
+};
 const V15_AIR_DEFENSE_INFANTRY = ['前卫-12（QW-12）便携式防空导弹', 'FIM-92“毒刺”（Stinger）便携式防空导弹'];
 const SNIPER_INFANTRY = ['QBU-203型7.62毫米高精度狙击步枪', 'MK22先进狙击步枪（ASR）'];
 const V15_NEW_PIECES = [...SNIPER_INFANTRY, ...V15_AIR_DEFENSE_INFANTRY];
@@ -364,14 +374,15 @@ export function normalizeTable(t: EditorTable): EditorTable {
 
 /** 读取本地保存的单表；损坏时回退默认值 */
 export function loadEditorTable(): EditorTable {
-  for (const key of [STORAGE_KEY, V37_STORAGE_KEY, V36_STORAGE_KEY, V35_STORAGE_KEY, V34_STORAGE_KEY, V33_STORAGE_KEY, V32_STORAGE_KEY, V31_STORAGE_KEY, V30_STORAGE_KEY, V29_STORAGE_KEY, V28_STORAGE_KEY, V27_STORAGE_KEY, V26_STORAGE_KEY, V25_STORAGE_KEY, V24_STORAGE_KEY, V23_STORAGE_KEY, V22_STORAGE_KEY, V21_STORAGE_KEY, V20_STORAGE_KEY, V19_STORAGE_KEY, V18_STORAGE_KEY, V17_STORAGE_KEY, V16_STORAGE_KEY, V15_STORAGE_KEY, V14_STORAGE_KEY, V13_STORAGE_KEY, V12_STORAGE_KEY, V11_STORAGE_KEY, V10_STORAGE_KEY, V9_STORAGE_KEY, V8_STORAGE_KEY, V7_STORAGE_KEY, V6_STORAGE_KEY, V5_STORAGE_KEY, V4_STORAGE_KEY, V3_STORAGE_KEY, V2_STORAGE_KEY]) {
+  for (const key of [STORAGE_KEY, V38_STORAGE_KEY, V37_STORAGE_KEY, V36_STORAGE_KEY, V35_STORAGE_KEY, V34_STORAGE_KEY, V33_STORAGE_KEY, V32_STORAGE_KEY, V31_STORAGE_KEY, V30_STORAGE_KEY, V29_STORAGE_KEY, V28_STORAGE_KEY, V27_STORAGE_KEY, V26_STORAGE_KEY, V25_STORAGE_KEY, V24_STORAGE_KEY, V23_STORAGE_KEY, V22_STORAGE_KEY, V21_STORAGE_KEY, V20_STORAGE_KEY, V19_STORAGE_KEY, V18_STORAGE_KEY, V17_STORAGE_KEY, V16_STORAGE_KEY, V15_STORAGE_KEY, V14_STORAGE_KEY, V13_STORAGE_KEY, V12_STORAGE_KEY, V11_STORAGE_KEY, V10_STORAGE_KEY, V9_STORAGE_KEY, V8_STORAGE_KEY, V7_STORAGE_KEY, V6_STORAGE_KEY, V5_STORAGE_KEY, V4_STORAGE_KEY, V3_STORAGE_KEY, V2_STORAGE_KEY]) {
     try {
       const raw = localStorage.getItem(key);
       if (!raw) continue;
       const parsed = JSON.parse(raw) as unknown;
       if (isValidTable(parsed)) {
         const table = normalizeTable(parsed);
-        const beforeFighterTierSwap = key !== STORAGE_KEY;
+        const beforeWheeledAirDefenseBalance = key !== STORAGE_KEY;
+        const beforeFighterTierSwap = beforeWheeledAirDefenseBalance && key !== V38_STORAGE_KEY;
         const beforeAirDefenseCeilings = beforeFighterTierSwap && key !== V37_STORAGE_KEY;
         const beforeStarDistribution = beforeAirDefenseCeilings && key !== V36_STORAGE_KEY;
         const beforeAttackRoster = beforeStarDistribution && key !== V35_STORAGE_KEY;
@@ -479,6 +490,11 @@ export function loadEditorTable(): EditorTable {
         if (beforeFighterTierSwap) {
           if (!beforeStarDistribution) applyDefaultBalance(table, '歼-10-对地', { stars: 2 });
           applyDefaultBalance(table, '歼-8', { stars: 3 });
+        }
+        if (beforeWheeledAirDefenseBalance) {
+          for (const [name, hp] of Object.entries(V38_PREVIOUS_WHEELED_AIR_DEFENSE_HP)) {
+            applyDefaultBalance(table, name, { hp });
+          }
         }
         for (const [index, row] of table.rows.entries()) {
           if (isCostRow(row)) table.cells[index] = table.cells[index].map((value) => clampUnitCost(Number(value)));

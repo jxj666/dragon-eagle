@@ -20,10 +20,14 @@ function empireStateBuilding(parts: LandmarkParts): void {
       parts.box(0.014, 0.64, 0.039, sign * 0.322, 0.614, offset, windows);
       parts.box(0.014, 0.38, 0.039, sign * 0.249, 1.136, offset, windows);
     }
-    for (let row = 0; row < 3 * MODEL_DETAIL; row++) {
+    for (let row = 0; row < 12; row++) {
       const y = 0.385 + 0.094 * row;
       parts.box(0.59, 0.014, 0.027, 0, y, sign * 0.283, stone);
       parts.box(0.027, 0.014, 0.51, sign * 0.324, y, 0, stone);
+      if (row < 7) {
+        parts.box(0.56, 0.008, 0.019, 0, y + 0.027, sign * 0.282, limestone);
+        parts.box(0.019, 0.008, 0.48, sign * 0.322, y + 0.027, 0, limestone);
+      }
     }
   }
   parts.box(0.53, 0.037, 0.49, 0, 1.346, 0, limestone);

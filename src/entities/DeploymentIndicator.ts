@@ -9,7 +9,6 @@ interface Placement {
   maxDeviation?: number;
   patrolRadius?: number;
   attackRadius?: number;
-  grouped?: boolean;
 }
 
 const confirmationTime = 0.85;
@@ -29,7 +28,6 @@ export class DeploymentIndicator {
     depthWrite: false,
     toneMapped: false,
   });
-  private readonly starMaterial = this.ringMaterial.clone();
   private readonly arrowMaterial = new THREE.MeshStandardMaterial({
     transparent: true,
     depthTest: false,
@@ -52,14 +50,6 @@ export class DeploymentIndicator {
     new THREE.Vector2(0.20, arrowHeight),
     new THREE.Vector2(0, arrowHeight),
   ], 6), this.arrowMaterial);
-  private readonly star = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(
-    Array.from({ length: 10 }, (_, index) => {
-      const angle = Math.PI / 2 + index * Math.PI / 5;
-      const radius = index % 2 === 0 ? 0.72 : 0.31;
-      return new THREE.Vector2(Math.cos(angle) * radius, Math.sin(angle) * radius);
-    }),
-  )), this.starMaterial);
-  private readonly screenUp = new THREE.Vector3();
   private confirmation: Placement | null = null;
   private remaining = 0;
   private phase = 0;
@@ -72,8 +62,7 @@ export class DeploymentIndicator {
     this.spreadRing.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.arrow.renderOrder = 111;
     this.arrow.scale.setScalar(arrowScale);
-    this.star.renderOrder = 112;
-    this.group.add(this.spreadRing, this.ring, this.arrow, this.star);
+    this.group.add(this.spreadRing, this.ring, this.arrow);
     this.group.visible = false;
     scene.add(this.group);
   }
@@ -89,25 +78,19 @@ export class DeploymentIndicator {
     this.group.visible = false;
   }
 
-  update(dt: number, preview: Placement | null, heightAt: (x: number, z: number) => number, viewRotation: THREE.Quaternion): void {
+  update(dt: number, preview: Placement | null, heightAt: (x: number, z: number) => number): void {
     this.remaining = Math.max(0, this.remaining - dt);
     if (this.remaining === 0) this.confirmation = null;
     const placement = preview ?? this.confirmation;
     this.group.visible = !!placement;
     if (!placement) return;
 
-    const { team, destination, blastDiameter, patrolRadius, attackRadius = 0, maxDeviation = 0, grouped } = placement;
+    const { team, destination, blastDiameter, patrolRadius, attackRadius = 0, maxDeviation = 0 } = placement;
     const drop = Math.min(1, (confirmationTime - this.remaining) / 0.23);
     this.phase += dt;
     this.group.position.set(destination.x, heightAt(destination.x, destination.z) + 0.10, destination.z);
     this.arrow.rotation.y = this.phase * 1.4;
-    this.star.visible = !!grouped;
-    this.star.quaternion.copy(viewRotation);
     this.arrow.position.y = preview ? 0.40 + 0.16 * Math.sin(this.phase * 6.5) : 0.86 * (1 - drop) ** 3;
-    this.star.position.set(0, this.arrow.position.y + arrowHeight * arrowScale + 0.9, 0);
-    this.screenUp.set(0, 1, 0).applyQuaternion(viewRotation);
-    // 俯视时在屏幕上移开群选星标，避免覆盖垂直箭头。
-    this.star.position.addScaledVector(this.screenUp, 0.95 * (1 - THREE.MathUtils.smoothstep(this.screenUp.y, 0, 0.4)));
     const radius = patrolRadius ?? (blastDiameter !== undefined ? blastDiameter / 2 : attackRadius);
     this.ring.visible = radius > 0;
     if (this.ring.visible) this.drapeRing(this.ring, radius, heightAt);
@@ -121,10 +104,6 @@ export class DeploymentIndicator {
     const fade = preview ? 1 : Math.min(1, this.remaining / 0.28);
     this.arrowMaterial.opacity = markerOpacity * fade;
     this.ringMaterial.opacity = markerOpacity * fade;
-    if (grouped) {
-      this.starMaterial.color.setHex(color);
-      this.starMaterial.opacity = (preview ? 0.92 : fade) * (patrolRadius === undefined ? 1 : 0.64);
-    }
   }
 
   private drapeRing(ring: THREE.InstancedMesh, radius: number, heightAt: (x: number, z: number) => number): void {

@@ -296,6 +296,20 @@ dialog.game-guide .guide-catalog h3 {
   pointer-events: auto;
 }
 
+.game-guide .guide-missile-card dl {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 480px) {
+  .game-guide .guide-missile-card {
+    grid-column: span 2;
+  }
+
+  .game-guide:lang(en) .guide-missile-card dl > div:first-child dd {
+    font-size: 10px;
+  }
+}
+
 .guide-unit-details {
   --model-accent: var(--tactical-red, #da846e);
   width: min(820px, calc(100vw - 28px));

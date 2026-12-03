@@ -72,6 +72,7 @@ export class HUD {
   private cardTier = BASE_PROGRESSION.startLevel;
   private cards: CardUI[] = [];
   private selected: CardUI | null = null;
+  private readonly battlefieldOverlay = document.createElement('div');
   private readonly selectionBox = document.createElement('div');
   private readonly boxSelectButton: HTMLButtonElement;
   private toastEl: HTMLElement;
@@ -114,8 +115,12 @@ export class HUD {
     updateDocumentLanguage();
     this.root.classList.add('tactical-hud', 'choosing-team');
     this.landmarkName.className = 'world-landmark-name';
+    this.battlefieldOverlay.className = 'battlefield-overlay';
+    const controls = document.createElement('div');
+    controls.className = 'battle-controls';
+    this.root.append(this.battlefieldOverlay, controls);
 
-    // 顶部栏
+    // 据点比分
     const top = document.createElement('div');
     top.className = 'hud-panel';
     top.id = 'top-bar';
@@ -124,7 +129,7 @@ export class HUD {
       <div class="score-title icon-label">${icon('flag')} <span>${localized("据点", "Sites")}</span></div>
       <div class="team-label enemy"><span class="tower-score" id="score-enemy" ${translationAttrs("title", "据点总数（主基地与城镇）", "Total sites (HQ and towns)")}></span><span>${localized("鹰", "Eagle")}</span> ${icon('eagle')}</div>
     `;
-    this.root.appendChild(top);
+    controls.appendChild(top);
     this.scoreEls = {
       ally: top.querySelector('#score-ally')!,
       enemy: top.querySelector('#score-enemy')!,
@@ -162,7 +167,7 @@ export class HUD {
     this.boxSelectButton.addEventListener('click', () => this.events.emit('toggle-touch-box-selection', undefined));
     handActions.append(this.upgradeBtn, this.boxSelectButton, this.testBtn);
 
-    // 右上角控制栏
+    // 对局和显示控制
     const ctrl = document.createElement('div');
     ctrl.className = 'hud-panel';
     ctrl.id = 'ctrl-bar';
@@ -176,7 +181,7 @@ export class HUD {
     `;
     this.pauseBtn = ctrl.querySelector<HTMLButtonElement>('#btn-pause')!;
     this.updatePauseButton(false);
-    this.root.appendChild(ctrl);
+    controls.appendChild(ctrl);
     const mapPanel = document.createElement('section');
     mapPanel.className = 'tactical-map';
     bindTranslation(mapPanel, 'aria-label', '战场地图', 'Battlefield map');
@@ -214,10 +219,9 @@ export class HUD {
       </label>
       <button class="icon-label" id="btn-view-main-base" type="button" ${translationAttrs("title", "聚焦己方主基地", "Center on your HQ")}>${icon('flag')} <span>${localized("主基地居中", "Center HQ")}</span></button>
     `;
-    mapPanel.appendChild(viewControls);
     this.selectionBox.className = 'unit-selection-box hidden';
     this.selectionBox.setAttribute('aria-hidden', 'true');
-    this.root.appendChild(this.selectionBox);
+    this.battlefieldOverlay.appendChild(this.selectionBox);
     const viewAngle = viewControls.querySelector<HTMLSelectElement>('#view-angle')!;
     const customAngle = new Option('', '');
     customAngle.hidden = true;
@@ -237,7 +241,7 @@ export class HUD {
       if (preset === undefined) customAngle.text = `${Math.round(angle)}°`;
       if (viewAngle.value !== value) viewAngle.value = value;
     });
-    this.root.appendChild(mapPanel);
+    controls.append(mapPanel, viewControls);
     viewControls.querySelector('#btn-view-main-base')!.addEventListener('click', () => this.events.emit('view-main-base', undefined));
 
     // 暂停遮罩
@@ -343,14 +347,14 @@ export class HUD {
     this.cardList.id = 'card-hand';
     this.cardList.setAttribute('role', 'group');
     bindTranslation(this.cardList, 'aria-label', '可部署卡牌', 'Available cards');
-    const consoleTools = document.createElement('div');
-    consoleTools.className = 'tactical-console-tools';
-    consoleTools.append(elixirWrap, stars, handActions);
+    const economyBar = document.createElement('div');
+    economyBar.className = 'tactical-economy';
+    economyBar.append(elixirWrap, handActions);
     const commandConsole = document.createElement('section');
     commandConsole.className = 'tactical-console';
     bindTranslation(commandConsole, 'aria-label', '作战控制台', 'Battle controls');
-    commandConsole.append(consoleTools, this.cardList);
-    this.root.appendChild(commandConsole);
+    commandConsole.append(stars, this.cardList);
+    controls.append(economyBar, commandConsole);
 
     // Toast
     this.toastEl = document.createElement('div');
@@ -481,6 +485,7 @@ export class HUD {
       this.cardList.appendChild(message);
     }
     this.cardList.scrollLeft = 0;
+    this.cardList.scrollTop = 0;
     this.refreshCardTiers();
     this.refreshCardStates();
   }
@@ -513,8 +518,9 @@ export class HUD {
       `盘旋半径 ${patrolRadius} · 仅对地`, `Patrol radius ${patrolRadius} · Ground targets only`,
     ] : family === 'fighter' ? [
       `盘旋半径 ${patrolRadius} · 仅对空`, `Patrol radius ${patrolRadius} · Air targets only`,
-    ] : patrolRadius ? [`盘旋半径 ${patrolRadius}`, `Patrol radius ${patrolRadius}`]
-      : def.deploymentTime > 0 ? [`部署 ${def.deploymentTime} 秒`, `Setup ${def.deploymentTime}s`] : ['', ''];
+    ] : family === 'helicopter' && def.flightAltitude > 0 ? [
+      '到达后悬停 · 滞空消耗自持力', 'Hovers on arrival · Endurance drains while airborne',
+    ] : def.deploymentTime > 0 ? [`部署 ${def.deploymentTime} 秒`, `Setup ${def.deploymentTime}s`] : ['', ''];
     const [designationZh, weaponTypeZh] = getCardIdentity(def, 'zh');
     const [designationEn, weaponTypeEn] = getCardIdentity(def, 'en');
     const detection = effect ? 1 : detectionMultiplier(def.model);
@@ -628,11 +634,15 @@ export class HUD {
   updateSelectionBox(start: PointerPosition | null, end: PointerPosition, complete: boolean): Unit[] {
     this.selectionBox.classList.toggle('hidden', !start || complete);
     if (!start) return [];
-    const rect = this.root.getBoundingClientRect();
-    const left = Math.min(start.x, end.x) - rect.left;
-    const top = Math.min(start.y, end.y) - rect.top;
-    const width = Math.abs(end.x - start.x);
-    const height = Math.abs(end.y - start.y);
+    const rect = this.battlefieldOverlay.getBoundingClientRect();
+    const startX = THREE.MathUtils.clamp(start.x - rect.left, 0, rect.width);
+    const endX = THREE.MathUtils.clamp(end.x - rect.left, 0, rect.width);
+    const startY = THREE.MathUtils.clamp(start.y - rect.top, 0, rect.height);
+    const endY = THREE.MathUtils.clamp(end.y - rect.top, 0, rect.height);
+    const left = Math.min(startX, endX);
+    const top = Math.min(startY, endY);
+    const width = Math.abs(endX - startX);
+    const height = Math.abs(endY - startY);
     if (!complete) {
       Object.assign(this.selectionBox.style, {
         left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px`,
@@ -676,7 +686,7 @@ export class HUD {
   }
 
   pickTargetAt(clientX: number, clientY: number, towns: readonly Tower[], press?: 'mouse' | 'touch'): Unit | Tower | null {
-    const rect = this.root.getBoundingClientRect();
+    const rect = this.battlefieldOverlay.getBoundingClientRect();
     const x = (clientX - rect.left) / rect.width;
     const y = (clientY - rect.top) / rect.height;
     if (!rect.width || !rect.height || x < 0 || x > 1 || y < 0 || y > 1) return null;
@@ -751,7 +761,7 @@ export class HUD {
     this.namedLandmark = landmark;
     if (landmark) {
       bindTranslation(this.landmarkName, 'text', landmark.name, landmark.englishName);
-      this.root.appendChild(this.landmarkName);
+      this.battlefieldOverlay.appendChild(this.landmarkName);
     } else {
       this.landmarkName.remove();
     }
@@ -828,7 +838,7 @@ export class HUD {
       el.setAttribute('aria-valuemax', String(maxHp));
       el.setAttribute('aria-valuenow', String(hp));
     }
-    this.root.appendChild(el);
+    this.battlefieldOverlay.appendChild(el);
     this.labels.set(id, {
       el, fill: el.querySelector('.hp-fill'), isMainBase, getPos, getHp, maxHp, getVisible,
       screenX: NaN, screenY: NaN, displayedHp: hp, inspection,
@@ -838,8 +848,8 @@ export class HUD {
 
   /** 每帧更新血条与地标名称的投影。 */
   updateProjected(): void {
-    const width = this.root.clientWidth;
-    const height = this.root.clientHeight;
+    const width = this.battlefieldOverlay.clientWidth;
+    const height = this.battlefieldOverlay.clientHeight;
     const v = this.labelPosition;
     for (const label of this.labels.values()) {
       const unit = label.inspection?.unit;
@@ -1001,6 +1011,7 @@ export class HUD {
     for (const label of this.labels.values()) label.el.remove();
     this.labels.clear();
     this.cardList.replaceChildren();
+    this.toastEl.classList.remove('show');
     this.cards = [];
     this.cardTier = BASE_PROGRESSION.startLevel;
     this.selected = null;

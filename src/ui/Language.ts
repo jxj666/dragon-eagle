@@ -86,7 +86,7 @@ export function localizedOption(value: string, chinese: string, english: string,
 
 export const teamNames: Record<Team, Translation> = { ally: ['龙', 'Dragon'], enemy: ['鹰', 'Eagle'] };
 export const mapNames: Record<ArenaSize, Translation> = { small: ['小型', 'Small'], medium: ['中型', 'Medium'], large: ['大型', 'Large'] };
-const cardTypesEn: Record<CardType, string> = { normal: 'Standard', special: 'Special' };
+const cardTypesEn: Record<CardType, string> = { normal: 'Standard', special: 'Support card' };
 
 export function cardTypeName(type: CardType, language = currentLanguage): string {
   return language === 'zh' ? CARD_TYPE_LABELS[type] : cardTypesEn[type];

@@ -125,7 +125,7 @@ function orientalPearl(parts: LandmarkParts): void {
   ] as const;
   for (const [radius, y] of [[0.248, 0.63], [0.182, 1.16], [0.082, 1.50]]) {
     for (const [start, end, segments, color] of bands) {
-      const surface = new THREE.SphereGeometry(radius, 12 * MODEL_DETAIL, segments * MODEL_DETAIL / 2, 0, 2 * Math.PI,
+      const surface = new THREE.SphereGeometry(radius, 12 * MODEL_DETAIL, segments * 2, 0, 2 * Math.PI,
         start * Math.PI, (end - start) * Math.PI);
       parts.add(surface.scale(1, 0.88, 1).translate(0, y, 0), color);
     }

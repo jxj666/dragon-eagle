@@ -121,6 +121,11 @@ function buildTent(team: Team, add: (geometry: THREE.BufferGeometry, color: numb
     }
     add(new THREE.BoxGeometry(halfLength * 2 + 0.008, 0.028, 0.024)
       .translate(0, eaveHeight, side * halfDepth), seam);
+    for (let stitch = 0; stitch < 6 * MODEL_DETAIL; stitch++) {
+      const x = ((stitch + 0.5) / (6 * MODEL_DETAIL) * 2 - 1) * halfLength;
+      add(new THREE.BoxGeometry(0.011, 0.007, 0.006)
+        .translate(x, eaveHeight + 0.003, side * (halfDepth + 0.012)), flap);
+    }
     for (const x of [-0.29, -0.10, 0.10, 0.29]) {
       add(new THREE.PlaneGeometry(0.008, slopeLength - 0.04).rotateX(tilt)
         .translate(x, (ridgeHeight + eaveHeight) / 2 + 0.010, side * halfDepth / 2), flap);

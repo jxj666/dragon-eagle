@@ -63,7 +63,6 @@ interface DeploymentPlan {
   order: DeploymentOrder;
   patrolRadius?: number;
   attackRadius: number;
-  grouped?: boolean;
 }
 
 type Destination = { destination: GroundPoint; arrivalArea?: Footprint };
@@ -255,22 +254,22 @@ export class BattleSystem {
       this.sameCollisionLayer(unit.pos.y, other.pos.y) && overlaps(point, unit.radius, other))) ?? candidates[0];
   }
 
-  planMovement(units: readonly Unit[], team: Team, point: GroundPoint, grouped = false) {
+  planMovement(units: readonly Unit[], team: Team, point: GroundPoint) {
     if (this.finished || !units.length || !inArena(point, this.arena)) return null;
     const lead = units.find((unit) => !unit.flying) ?? units[0];
     const placement = this.resolveDestination(point, team, lead.stats, lead.radius);
     if (!placement) return null;
     const ranges = units.map((unit) => this.attackRadii(unit.stats));
     return {
-      team, ...placement, grouped,
+      team, ...placement,
       patrolRadius: Math.max(...ranges.map((range) => range.patrolRadius ?? 0)) || undefined,
       attackRadius: Math.max(...ranges.map((range) => range.attackRadius)),
     };
   }
 
-  orderMovement(units: readonly Unit[], team: Team, point: GroundPoint, grouped = false) {
+  orderMovement(units: readonly Unit[], team: Team, point: GroundPoint) {
     const eligible = units.filter((unit) => unit.team === team && unit.canReceiveOrders);
-    const plan = this.planMovement(eligible, team, point, grouped);
+    const plan = this.planMovement(eligible, team, point);
     if (!plan) return null;
     if (eligible.length === 1) {
       eligible[0].orderMovement(plan.destination, plan.arrivalArea);

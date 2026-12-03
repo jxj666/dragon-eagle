@@ -61,8 +61,16 @@ export function buildMissileModel(variant: MissileVariant): THREE.Group {
     new THREE.Mesh(finGeometry(tail, radius, length, [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5]), dark),
   );
 
-  const seams = [join - 0.013, join - 0.032, -0.380, -0.399].map((y) =>
+  const seams: THREE.BufferGeometry[] = [join - 0.013, join - 0.032, -0.380, -0.399].map((y) =>
     new THREE.CylinderGeometry(radius * 1.008, radius * 1.008, length * 0.008, 24 * MODEL_DETAIL).translate(0, y * length, 0));
+  for (const angle of [Math.PI / 4, Math.PI * 5 / 4]) {
+    const plate = new THREE.BoxGeometry(radius * 0.51, length * 0.105, radius * 0.048);
+    seams.push(plate.translate(0, -0.14 * length, radius * 0.984).rotateY(angle));
+    for (const corner of [-1, 1]) {
+      const fastener = new THREE.BoxGeometry(radius * 0.084, length * 0.014, radius * 0.034);
+      seams.push(fastener.translate(corner * radius * 0.16, (-0.14 + corner * 0.033) * length, radius * 1.01).rotateY(angle));
+    }
+  }
   model.add(new THREE.Mesh(mergeGeometries(seams), stripe));
   for (const seam of seams) seam.dispose();
   if (variant === 'tomahawk') {

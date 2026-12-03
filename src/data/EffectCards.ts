@@ -19,7 +19,7 @@ export type CardDef = UnitDef | EffectCardDef;
 
 export const CARD_TYPE_LABELS = {
   normal: '普通卡',
-  special: '特种卡',
+  special: '支援卡',
 } as const;
 
 export type CardType = keyof typeof CARD_TYPE_LABELS;

@@ -19,7 +19,7 @@ function buildBroadleaf(): THREE.BufferGeometry {
     [0x5b7449, 0.16, 0.88, -0.24, 0.21, 0.19, 0.20],
     [0x70854f, -0.25, 0.96, -0.15, 0.20, 0.18, 0.19],
   ]) {
-    const crown = new THREE.IcosahedronGeometry(1, MODEL_DETAIL / 2);
+    const crown = new THREE.IcosahedronGeometry(1, Math.min(3, MODEL_DETAIL / 2));
     const position = crown.getAttribute('position');
     for (let i = 0; i < position.count; i++) {
       const px = position.getX(i);
@@ -91,8 +91,8 @@ function buildFarmhouse(): THREE.BufferGeometry {
 
 function buildSheep(): THREE.BufferGeometry {
   const parts = new LandmarkParts();
-  parts.add(new THREE.IcosahedronGeometry(0.24, MODEL_DETAIL).scale(0.77, 0.69, 1.18).translate(0, 0.25, 0), 0xdcd5bc);
-  parts.add(new THREE.IcosahedronGeometry(0.091, MODEL_DETAIL).scale(0.90, 1, 1.24).translate(0, 0.23, 0.24), 0x6b665b);
+  parts.add(new THREE.IcosahedronGeometry(0.24, Math.min(6, MODEL_DETAIL)).scale(0.77, 0.69, 1.18).translate(0, 0.25, 0), 0xdcd5bc);
+  parts.add(new THREE.IcosahedronGeometry(0.091, Math.min(6, MODEL_DETAIL)).scale(0.90, 1, 1.24).translate(0, 0.23, 0.24), 0x6b665b);
   parts.add(new THREE.IcosahedronGeometry(0.065, 1).scale(1.10, 0.67, 1).translate(0, 0.293, 0.228), 0xe7dfca);
   for (const side of [-1, 1]) {
     parts.box(0.06, 0.03, 0.043, side * 0.08, 0.263, 0.23, 0x796e60);

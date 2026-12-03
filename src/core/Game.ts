@@ -265,7 +265,7 @@ export class Game {
       if (this.hud.tryDeploy(hit.x, hit.z) && placement) this.deploymentIndicator.confirm(placement);
       return;
     }
-    const placement = this.battle.orderMovement([...this.selectedUnits], this.playerTeam, hit, this.selectionFromBox);
+    const placement = this.battle.orderMovement([...this.selectedUnits], this.playerTeam, hit);
     if (placement) {
       this.deploymentIndicator.confirm(placement);
       this.selectUnits([]);
@@ -306,10 +306,10 @@ export class Game {
         const hit = this.camera.raycastToGround(pointer.x, pointer.y, this.canvas, this.battle.terrain);
         if (hit) {
           preview = card ? this.planCardPlacement(card, hit)
-            : this.battle.planMovement([...this.selectedUnits], this.playerTeam, hit, this.selectionFromBox);
+            : this.battle.planMovement([...this.selectedUnits], this.playerTeam, hit);
         }
       }
-      this.deploymentIndicator.update(dt, preview, this.battle.terrain.heightAt, this.camera.camera.quaternion);
+      this.deploymentIndicator.update(dt, preview, this.battle.terrain.heightAt);
     } else {
       this.deploymentIndicator.clear();
     }
@@ -409,6 +409,7 @@ export class Game {
     const w = this.canvas.clientWidth;
     const h = this.canvas.clientHeight;
     if (w === 0 || h === 0) return;
+    this.deploymentPointer = null;
     const compact = w <= 820 || window.matchMedia('(pointer: coarse)').matches;
     const ratio = Math.min(window.devicePixelRatio, compact ? 1.25 : 1.5);
     if (ratio !== this.renderer.getPixelRatio()) this.renderer.setPixelRatio(ratio);
