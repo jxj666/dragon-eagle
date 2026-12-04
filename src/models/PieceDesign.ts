@@ -1,5 +1,8 @@
 const families = {
+  pcl191: 'artillery', zbd03: 'ifv', j16Ground: 'fighter', gj11: 'fighter', y20: 'recon',
+  m249: 'infantry', m252: 'infantry', airborneJavelin: 'infantry', f15e: 'fighter', mq9a: 'fighter', c17: 'recon',
   rifleman: 'infantry',
+  qbz191: 'infantry',
   infantry: 'infantry',
   hj12: 'infantry',
   javelin: 'infantry',
@@ -10,6 +13,7 @@ const families = {
   mengshi3: 'lightVehicle',
   humvee: 'lightVehicle',
   matv: 'lightVehicle',
+  m1117: 'lightVehicle',
   type59: 'tank',
   type63a: 'tank',
   type15: 'tank',
@@ -23,9 +27,13 @@ const families = {
   hj10: 'ifv',
   type100Support: 'ifv',
   bradley: 'ifv',
+  zbd86: 'ifv',
+  zsl92: 'ifv',
   zbl08: 'ifv',
   lav3: 'ifv',
   stryker: 'ifv',
+  m1129: 'artillery',
+  m1128: 'artillery',
   acv30: 'ifv',
   pcl171: 'artillery',
   pcl181: 'artillery',
@@ -70,6 +78,8 @@ const families = {
   hq16f: 'airDefense',
   patriot: 'airDefense',
   hq9: 'airDefense',
+  hq22: 'airDefense',
+  thaad: 'airDefense',
   typhon: 'airDefense',
   artillery: 'artillery',
   tank: 'tank',
@@ -77,11 +87,12 @@ const families = {
 } as const;
 
 export type PieceDesign = keyof typeof families;
-export type StationaryAirDefenseDesign = 'hq16f' | 'patriot' | 'hq9' | 'typhon';
+export type StationaryAirDefenseDesign = 'hq16f' | 'patriot' | 'hq9' | 'hq22' | 'thaad' | 'typhon';
 
 export const BATTLE_MODEL_SCALE = 0.7;
 export const INFANTRY_MODEL_SCALE = 0.8;
 export const FIGHTER_ALTITUDE = 16;
+export const TRANSPORT_FLIGHT_SPEED = 8;
 export const GROUND_ATTACK_ALTITUDE_OFFSET = 1;
 export const RECON_ALTITUDES = { jz8f: 18, u2: 22, rq4: 24 } as const;
 export const STATIONARY_AIR_DEFENSE_CEILINGS = { medium: 25, long: 30 } as const;
@@ -90,8 +101,17 @@ export function pieceFamily(design: PieceDesign) {
   return families[design];
 }
 
+export function airliftCarrier(design: PieceDesign): 'y20' | 'c17' | undefined {
+  if (design === 'zbd03') return 'y20';
+  if (design === 'airborneJavelin') return 'c17';
+}
+
+export function isTransport(design: PieceDesign): boolean {
+  return design === 'y20' || design === 'c17';
+}
+
 export function isAntiTankInfantry(design: PieceDesign): boolean {
-  return design === 'hj12' || design === 'javelin';
+  return design === 'hj12' || design === 'javelin' || design === 'airborneJavelin';
 }
 
 export function isSniperInfantry(design: PieceDesign): boolean {
@@ -107,7 +127,7 @@ export function isAirDefenseDesign(design: PieceDesign): boolean {
 }
 
 export function isStationaryAirDefenseDesign(design: PieceDesign): design is StationaryAirDefenseDesign {
-  return design === 'hq16f' || design === 'patriot' || design === 'hq9' || design === 'typhon';
+  return design === 'hq16f' || design === 'patriot' || design === 'hq9' || design === 'typhon' || design === 'hq22' || design === 'thaad';
 }
 
 export function isFighterDesign(design: PieceDesign): boolean {
@@ -115,23 +135,24 @@ export function isFighterDesign(design: PieceDesign): boolean {
 }
 
 export function isGroundAttackFighter(design: PieceDesign): boolean {
-  return design === 'j10Ground' || design === 'f16Ground' || design === 'fa18Ground'
+  return design === 'f15e' || design === 'mq9a' || design === 'j16Ground' || design === 'gj11' || design === 'j10Ground' || design === 'f16Ground' || design === 'fa18Ground'
     || design === 'av8b' || design === 'a10' || design === 'jh7' || design === 'f117';
 }
 
 /** Multiplier on the opponent's detection circles, independent of terrain fog. */
 export function detectionMultiplier(design?: PieceDesign): number {
+  if (design === 'gj11') return 0.4;
   if (design === 'j20' || design === 'f22') return 0.5;
   if (design === 'j35' || design === 'f35' || design === 'f117') return 0.6;
   return 1;
 }
 
 export function isReconDesign(design: PieceDesign): design is keyof typeof RECON_ALTITUDES {
-  return pieceFamily(design) === 'recon';
+  return Object.hasOwn(RECON_ALTITUDES, design);
 }
 
 export function isPatrolAircraft(design: PieceDesign): boolean {
-  return isFighterDesign(design) || isReconDesign(design);
+  return isFighterDesign(design) || pieceFamily(design) === 'recon';
 }
 
 export function isAmphibiousDesign(design: PieceDesign): boolean {
@@ -143,12 +164,13 @@ export function aircraftPatrolRadius({ model, flightAltitude, speed = 2.2 }: {
   flightAltitude: number;
   speed?: number;
 }): number {
-  return flightAltitude > 0 && isPatrolAircraft(model) ? Math.round(speed) : 0;
+  return !isTransport(model) && flightAltitude > 0 && isPatrolAircraft(model) ? Math.round(speed) : 0;
 }
 
 export function highAltitudeInterceptCeiling(design: PieceDesign): number | undefined {
   if (design === 'hq16f' || design === 'patriot') return STATIONARY_AIR_DEFENSE_CEILINGS.medium;
-  if (design === 'hq9' || design === 'typhon') return STATIONARY_AIR_DEFENSE_CEILINGS.long;
+  if (design === 'hq22') return 28;
+  if (design === 'hq9' || design === 'typhon' || design === 'thaad') return STATIONARY_AIR_DEFENSE_CEILINGS.long;
   if (design === 'j7') return FIGHTER_ALTITUDE;
   if (design === 'j8') return RECON_ALTITUDES.jz8f;
   if (isFighterDesign(design) && !isGroundAttackFighter(design)) return RECON_ALTITUDES.u2;
@@ -187,7 +209,7 @@ export function canEngageTarget(
 }
 
 export function deploysOnArrival(model: PieceDesign): boolean {
-  return pieceFamily(model) === 'artillery' || isStationaryAirDefenseDesign(model);
+  return model === 'm252' || (pieceFamily(model) === 'artillery' && model !== 'm1128') || isStationaryAirDefenseDesign(model);
 }
 
 export function defaultRainResistance(model: PieceDesign): number {
@@ -195,7 +217,7 @@ export function defaultRainResistance(model: PieceDesign): number {
   if (family === 'infantry') return 3;
   if (family === 'helicopter' || isPatrolAircraft(model)) return 10;
   if (family === 'lightVehicle' ||
-      ['zbl08', 'lav3', 'stryker', 'acv30', 'pcl171', 'pcl181', 'm777', 'm142', 'type625', 'mshorad', 'avenger', 'hq16f', 'patriot', 'hq9', 'typhon'].includes(model)) return 6;
+      ['zsl92', 'zbl08', 'lav3', 'stryker', 'm1128', 'm1129', 'acv30', 'pcl171', 'pcl181', 'pcl191', 'm777', 'm142', 'type625', 'mshorad', 'avenger', 'hq16f', 'patriot', 'hq9', 'typhon', 'hq22', 'thaad'].includes(model)) return 6;
   return 9;
 }
 
@@ -206,9 +228,10 @@ export function pieceWeapon(design: PieceDesign): WeaponKind {
   if (isGroundAttackFighter(design)) return 'rocket';
   if (family === 'fighter') return 'airMissile';
   if (family === 'helicopter' || isAntiTankInfantry(design) || isAirDefenseInfantry(design)
-      || design === 'hj10' || design === 'hq17' || design === 'avenger' || design === 'phz89' || design === 'm142' || isStationaryAirDefenseDesign(design)) return 'rocket';
-  if (family === 'tank' || design === 'ptz89') return 'cannon';
-  if (family === 'artillery') return 'artillery';
+      || design === 'hj10' || design === 'hq17' || design === 'avenger' || design === 'phz89' || design === 'pcl191' || design === 'm142' || isStationaryAirDefenseDesign(design)) return 'rocket';
+  if (family === 'tank' || design === 'zbd86' || design === 'ptz89' || design === 'm1128') return 'cannon';
+  if (family === 'artillery' || design === 'm252') return 'artillery';
+  if (design === 'm249') return 'machineGun';
   if (family === 'infantry') return 'rifle';
   if (family === 'lightVehicle' || design === 'zbl08' || design === 'stryker') return 'machineGun';
   return 'autocannon';
@@ -216,13 +239,26 @@ export function pieceWeapon(design: PieceDesign): WeaponKind {
 
 export function resolvePieceDesign(name: string): PieceDesign {
   const key = name.normalize('NFKC').toLowerCase().replace(/[\s_-]+/g, '');
+  if (key.startsWith('fgm148空降')) return 'airborneJavelin';
+  if (/^m249(?!\d)/.test(key)) return 'm249';
+  if (/^m252(?!\d)/.test(key)) return 'm252';
+  if (/^f15e(?![a-z0-9])/.test(key)) return 'f15e';
+  if (/^mq9a(?![a-z0-9])/.test(key)) return 'mq9a';
+  if (/^(?:pcl|pch)191/.test(key)) return 'pcl191';
+  if (/^(?:歼|j)16(?!\d)/.test(key)) return 'j16Ground';
+  if (/^(?:攻击|gj)11(?!\d)/.test(key)) return 'gj11';
+  if (/^zbd86(?!\d)|^86式步兵战车/.test(key)) return 'zbd86';
+  if (/^zbd03/.test(key)) return 'zbd03';
   if (/(?:hj|红箭)12(?!\d)/.test(key)) return 'hj12';
   if (/(?:hj|aft|红箭)10(?!\d)/.test(key)) return 'hj10';
   if (/fgm148(?!\d)|标枪|javelin/.test(key)) return 'javelin';
+  if (/^(?:qbz)?191(?!\d)/.test(key)) return 'qbz191';
   if (/qbu203(?!\d)/.test(key)) return 'qbu203';
   if (/mk22(?!\d)/.test(key)) return 'mk22';
   if (/(?:qw|前卫)12(?!\d)/.test(key)) return 'qw12';
   if (/^(?:hq|红旗)16f(?![a-z0-9])/.test(key)) return 'hq16f';
+  if (/^(?:hq|红旗)22(?!\d)/.test(key)) return 'hq22';
+  if (/^thaad|萨德/.test(key)) return 'thaad';
   if (/^(?:hq|红旗)9(?!\d)/.test(key)) return 'hq9';
   if (/^mim104(?!\d)|爱国者|patriot/.test(key)) return 'patriot';
   if (/台风|typhon/.test(key)) return 'typhon';
@@ -234,6 +270,7 @@ export function resolvePieceDesign(name: string): PieceDesign {
   if (/fim92(?!\d)|毒刺|stinger/.test(key)) return 'stinger';
   if (/猛士(?:三代|3代)|mengshi3/.test(key)) return 'mengshi3';
   if (/悍马|humvee|hmmwv/.test(key)) return 'humvee';
+  if (/^m1117(?!\d)/.test(key)) return 'm1117';
   if (/^m?atv(?:$|防地雷|美军|mrap)|^m1240(?!\d)/.test(key)) return 'matv';
   if (/^m163(?!\d)/.test(key)) return 'm163';
   if (/^(?:j|歼)10(?!\d)/.test(key)) return /对地|ground|strike/.test(key) ? 'j10Ground' : 'j10';
@@ -272,8 +309,11 @@ export function resolvePieceDesign(name: string): PieceDesign {
   if (/^m1(?:a\d)?(?:sep|主战坦克|tank|$)|abrams|艾布拉姆斯/.test(key)) return 'abrams';
   if (/04a式|zbd04a|^04a$/.test(key)) return 'zbd04a';
   if (/^m2(?:a\d|步兵战车|步战车|ifv|$)|bradley|布拉德利/.test(key)) return 'bradley';
+  if (/^zsl92(?!\d)|^92式轮式步兵战车/.test(key)) return 'zsl92';
   if (/zbl0?8|08式轮式/.test(key)) return 'zbl08';
-  if (/stryker|斯特赖克|^m1126(?!\d)/.test(key)) return 'stryker';
+  if (/m1129(?!\d)/.test(key)) return 'm1129';
+  if (/m1128(?!\d)/.test(key)) return 'm1128';
+  if (/stryker|斯特赖克|斯崔克|^m1126(?!\d)/.test(key)) return 'stryker';
   if (/^acv30(?!\d)/.test(key)) return 'acv30';
   if (/lav(?:3|iii)/.test(key)) return 'lav3';
   if (/pcl171|171型车载/.test(key)) return 'pcl171';

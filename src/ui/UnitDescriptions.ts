@@ -4,6 +4,20 @@ import { pieceFamily } from '../models/PieceDesign';
 import { getLanguage, type Language, type Translation } from './Language';
 
 const descriptions = new Map<string, Translation>([
+  ['M1129斯崔克自行迫击炮车', ['M1129 是斯崔克八轮装甲车的迫击炮型，炮位位于车体后部的敞口炮舱。', 'The M1129 is the mortar carrier in the eight-wheeled Stryker family. Its mortar sits in an open rear compartment.']],
+  ['M1128斯崔克机动火炮', ['M1128 是斯崔克机动火炮系统，八轮车体上装有低矮炮塔和长身管主炮。', 'The M1128 Stryker Mobile Gun System carries a low-profile turret and a long-barreled gun on an eight-wheeled hull.']],
+  ['红旗-22防空导弹', ['红旗-22 是车载地空导弹系统。', 'The HQ-22 is a vehicle-mounted surface-to-air missile system.']],
+  ['THAAD萨德反导系统', ['萨德是美国的末段高空区域防御系统。', 'THAAD stands for Terminal High Altitude Area Defense.']],
+  ['M249班用机枪手', ['M249 是美军步兵班使用的班用自动武器。', 'The M249 is a squad automatic weapon carried by US infantry.']],
+  ['M252迫击炮组', ['M252 是由步兵炮组携行的中型迫击炮。', 'The M252 is a medium mortar crewed by infantry.']],
+  ['F-15E-对地', ['F-15E「攻击鹰」是 F-15 系列的双座战斗攻击机。', 'The F-15E Strike Eagle is a two-seat strike variant of the F-15.']],
+  ['MQ-9A察打一体无人机', ['MQ-9A「死神」是用于侦察与对地攻击的长航时无人机。', 'The MQ-9A Reaper is a long-endurance remotely piloted aircraft used for reconnaissance and strike missions.']],
+  ['FGM-148空降标枪步兵', ['携带 FGM-148「标枪」的空降步兵。C-17A「环球霸王 III」可运送伞兵及其装备。', 'Airborne infantry carrying the FGM-148 Javelin. The C-17A Globemaster III can deliver paratroopers and their equipment.']],
+  ['PCL-191远程火箭炮', ['轮式底盘搭载成组的箱式发射器。', 'A wheeled rocket artillery vehicle with boxed launcher pods.']],
+  ['歼-16-对地', ['歼-16 是双发、双垂尾的多用途战机。', 'The J-16 is a twin-engine, twin-tail multirole aircraft.']],
+  ['攻击-11隐身无人机', ['攻击-11 是采用无尾飞翼布局的无人攻击机。', 'The GJ-11 is an uncrewed strike aircraft with a tailless flying-wing design.']],
+  ['ZBD-03空降战车', ['ZBD-03 是供空降部队使用的轻型履带式战车。', 'The ZBD-03 is a light tracked fighting vehicle for airborne troops.']],
+  ['191式步枪兵', ['191式自动步枪（QBZ-191）是中国研制的步兵制式步枪，采用弹匣位于握把前方的常规布局。', 'The QBZ-191 is a Chinese service rifle. Its magazine sits ahead of the grip in a conventional layout.']],
   // 装备资料见 https://odin.t2com.army.mil/WEG/Asset/7e6a65b6792ebaa849f8b0f737365fa9
   ['63A式水陆两用坦克', ['63A 式是中国在 63 式基础上改进的水陆两用轻型坦克，采用舟形车体和喷水推进装置，配备 105 毫米线膛炮。', 'The Type 63A is a Chinese amphibious light tank developed from the Type 63. It has a boat-shaped hull, waterjets, and a 105 mm rifled gun.']],
   // 装备资料见 https://www.pae.marines.mil/Media/Article/Article/4592814/usmc-takes-receipt-of-first-production-acv-30/
@@ -11,6 +25,7 @@ const descriptions = new Map<string, Translation>([
   // 装备资料见 https://odin.t2com.army.mil/WEG/Asset/1f041f16eb681274d158e2ae1395216b
   ['红箭-10履带式反坦克导弹车', ['红箭-10 履带式发射车采用 04A 式步战车底盘，车顶装有两组箱式发射器。红箭-10 用于对付装甲车辆和低空低速目标。', 'The tracked HJ-10 carrier uses a ZBD-04A chassis and two box launcher banks. The HJ-10 was developed to engage armored vehicles and low, slow aircraft.']],
   // 装备资料见 https://oshkoshdefense.com/vehicles/mine-resistant-ambush-protected-mrap/
+  ['M-1117安全装甲车', ['M-1117 是美国的四轮安全装甲车，采用倾斜装甲车体和封闭式小炮塔。', 'The American M1117 Armored Security Vehicle has four wheels, a sloped hull and a compact enclosed turret.']],
   ['M-ATV防地雷反伏击车', ['M-ATV 是奥什科什研制的防地雷反伏击全地形车，用于防护巡逻和人员运输。部分车型配备带防护盾的车顶枪位。', 'The Oshkosh M-ATV is a mine-resistant, ambush-protected all-terrain vehicle for protected patrols and transport. Some variants carry a shielded roof gun station.']],
   // 装备资料见 https://eng.mod.gov.cn/xb/Home/Focus/4828656.html
   ['89式122毫米自行火箭炮', ['PHZ-89 是中国研制的履带式自行火箭炮，配备 122 毫米多管火箭发射装置，用于炮兵火力支援。', 'The PHZ-89 is a Chinese tracked rocket artillery vehicle equipped with a 122 mm multiple rocket launcher for artillery support.']],
@@ -49,6 +64,8 @@ const descriptions = new Map<string, Translation>([
   ['PLZ-05自行榴弹炮', ['PLZ-05 是中国研制的自行加榴炮，曾在 2015 年胜利日阅兵中亮相，用于机动炮兵的间接火力支援。', "The Chinese PLZ-05 self-propelled howitzer appeared in the 2015 Victory Day parade. It provides indirect fire support for mobile artillery units."]],
   ['M777榴弹炮', ['M777 是英国 BAE 系统公司为美国陆军和海军陆战队研制的轻型榴弹炮，用于为地面部队提供间接火力支援。', "BAE Systems developed the lightweight M777 howitzer for the U.S. Army and Marine Corps. It provides indirect fire support to ground forces."]],
   ['M109自行榴弹炮', ['M109 系列于 1960 年代开始交付美国陆军，用于随地面部队机动并提供炮兵支援。后续改型包括 M109A6「帕拉丁」。', "The U.S. Army began receiving the M109 in the 1960s. It provides artillery support for mobile ground forces. Later models include the M109A6 Paladin."]],
+  ['ZBD-86步兵战车', ['ZBD-86 是履带式步兵战车，车体前部倾斜，低矮炮塔装有短身管主炮。', 'The ZBD-86 is a tracked infantry fighting vehicle with a sloping bow and a short-barreled gun in a low turret.']],
+  ['ZSL-92式轮式步兵战车', ['ZSL-92 式轮式步兵战车采用六轮底盘，车顶装有小型机炮塔。', 'The ZSL-92 wheeled infantry fighting vehicle has a six-wheel chassis and a compact autocannon turret.']],
   ['ZBL-08式轮式步兵战车', ['ZBL-08 是中国 08 式装甲车族中的步兵战车型号。该型号曾参加 2017 年建军九十周年阅兵，用于运送步兵并提供伴随火力。', "The ZBL-08 is the infantry fighting vehicle of China's Type 08 family. It appeared in the army's 90th anniversary parade in 2017 and carries and supports infantry."]],
   ['“斯特赖克”装甲车', ['「斯特赖克」是美国陆军在 21 世纪初引入的装甲车辆系列，衍生型号涵盖步兵运输、侦察和指挥等任务。', "The U.S. Army introduced the Stryker family in the early 2000s. Variants serve in infantry transport, reconnaissance and command roles."]],
   ['直-9W', ['直-9W 由中国直-9 通用直升机发展而来，曾于 1999 年国庆阅兵亮相，用于对地火力支援。', "The Z-9W is an armed derivative of China's Z-9 utility helicopter. It appeared in the 1999 National Day parade and provides air-to-ground support."]],
@@ -105,6 +122,8 @@ const customDescriptions: Record<ReturnType<typeof pieceFamily>, Translation> = 
 };
 
 const missileDescriptions: Record<MissileVariant, Translation> = {
+  mgm140: ['MGM-140 属于陆军战术导弹系统（ATACMS）系列。', 'The MGM-140 belongs to the Army Tactical Missile System (ATACMS) family.'],
+  cj1000: ['长剑-1000 是长剑系列巡航导弹。', 'The CJ-1000 belongs to the Chang Jian cruise missile family.'],
   df11: ['东风-11 是中国东风系列中的短程弹道导弹，用于对地打击。中国军网曾在火箭军装备图集中公开介绍这一型号。', "The Chinese DF-11 is a short-range ballistic missile in the Dongfeng series, intended for strikes against ground targets. It has appeared in China Military Online's Rocket Force equipment coverage."],
   tomahawk: ['「战斧」源于美国海军在冷战时期发展的巡航导弹项目。其对陆型号用于从水面舰艇和潜艇对地面目标实施远程打击。', "The Tomahawk grew out of a U.S. Navy cruise missile program during the Cold War. The land-attack version is used for long-range strikes from surface ships and submarines."],
 };

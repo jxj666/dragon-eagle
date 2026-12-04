@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { ArenaMap, BATTLE, Team, UnitStats, rollPenetrationMultiplier } from '../config';
 import { approachPoint, canTravelDirectly, clampToArena, findArenaRoute, Footprint, GroundPoint, groundDistanceSquared, moveOnArena, overlaps } from '../core/Arena';
-import { aircraftPatrolRadius, canEngageTarget, deploysOnArrival, isPatrolAircraft, isSniperInfantry, pieceFamily, type PieceDesign } from '../models/PieceDesign';
+import { aircraftPatrolRadius, isTransport, canEngageTarget, deploysOnArrival, isPatrolAircraft, isSniperInfantry, pieceFamily, type PieceDesign } from '../models/PieceDesign';
 import {
   AIR_DEFENSE_COMBAT_ANGLE, AIR_DEFENSE_INFANTRY_COMBAT_ANGLE, AIR_DEFENSE_TURRET_NAME, ARTILLERY_BARREL_NAME,
   ARTILLERY_COMBAT_ANGLE, DEPLOYMENT_WEAPON_NAME, INFANTRY_WEAPON_COMBAT_ANGLE, TANK_TURRET_NAME,
@@ -9,7 +9,9 @@ import {
 
 export type AttackTarget = Footprint & {
   id: string;
-  kind: 'unit' | 'base';
+  kind: 'unit' | 'base' | 'missile';
+  onShot?: () => void;
+  timeToGroundImpact?: () => number;
   pos: THREE.Vector3;
   team: Team;
   armor: number;
@@ -35,6 +37,7 @@ export class Unit implements Footprint {
   readonly flying: boolean;
   readonly patrolAircraft: boolean;
   readonly pos: THREE.Vector3;
+  flightOffset = 0; // 临时避让高度，以卡牌飞行高度为基准。
   returning = false;
   withdrawn = false;
 
@@ -81,10 +84,11 @@ export class Unit implements Footprint {
     this.consumesFlightSupply = this.flying && (pieceFamily(stats.model) === 'helicopter' ||
       (this.patrolAircraft && this.patrolRadius === 0));
     this.setupOnArrival = deploysOnArrival(stats.model);
-    const margin = this.patrolRadius ? 2 * (this.patrolRadius + radius + 0.05) : 0;
+    const margin = isTransport(stats.model) ? 2 * radius : this.patrolRadius ? 2 * (this.patrolRadius + radius + 0.05) : 0;
     this.movementBounds = { width: arena.width + margin, depth: arena.depth + margin };
     this.pos = new THREE.Vector3(entry.x, stats.flightAltitude, entry.z);
-    this.orderMovement(destination, arrivalArea);
+    if (isTransport(stats.model)) this.setTravelGoal(destination, destination);
+    else this.orderMovement(destination, arrivalArea);
     if (this.deploymentGoal) this.mesh.rotation.y = Math.atan2(this.deploymentGoal.x - entry.x, this.deploymentGoal.z - entry.z);
     const artilleryBarrel = mesh.getObjectByName(ARTILLERY_BARREL_NAME);
     this.deploymentWeapon = artilleryBarrel ?? mesh.getObjectByName(DEPLOYMENT_WEAPON_NAME);
@@ -122,7 +126,7 @@ export class Unit implements Footprint {
   }
 
   get canReceiveOrders(): boolean {
-    return this.alive() && !this.returning && this.supply > 0;
+    return !isTransport(this.stats.model) && this.alive() && !this.returning && this.supply > 0;
   }
 
   orderMovement(destination: GroundPoint, arrivalArea?: Footprint): void {

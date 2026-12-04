@@ -1,9 +1,8 @@
 import * as THREE from 'three';
 import type { WaterPuddle } from '../core/ArenaTerrain';
 
-function puddleGeometry({ pos, radius, capsule: { halfLength } }: WaterPuddle): THREE.BufferGeometry {
-  const segments = 96;
-  const phase = pos.x * 1.71 + pos.z * 0.83;
+function puddleGeometry({ lobes }: WaterPuddle): THREE.BufferGeometry {
+  const segments = 128;
   const vertices = [0, 0, 0];
   const shore = [0];
   const indices: number[] = [];
@@ -11,15 +10,21 @@ function puddleGeometry({ pos, radius, capsule: { halfLength } }: WaterPuddle): 
     const angle = step * 2 * Math.PI / segments;
     const x = Math.cos(angle);
     const z = Math.sin(angle);
-    const bank = radius / Math.abs(z);
-    const boundary = bank * Math.abs(x) <= halfLength
-      ? bank
-      : halfLength * Math.abs(x) + Math.sqrt(Math.max(0, radius ** 2 - (halfLength * z) ** 2));
-    // Preserve the full length and width at the axes. Vary both banks independently between them.
-    const contour = 0.17 + 0.085 * Math.sin(angle * 3 + phase) +
-      0.055 * Math.sin(angle * 5 - phase) + 0.025 * Math.sin(angle * 9 + phase * 0.7);
-    const outer = boundary * (1 - (1 - Math.cos(2 * angle) ** 6) * contour);
-    const inner = outer - Math.min(outer * 0.3, 0.13 + 0.04 * Math.sin(angle * 5 + phase));
+    let outer = 0;
+    for (const { capsule, radius } of lobes) {
+      const forward = x * capsule.x + z * capsule.z;
+      const across = Math.abs(x * capsule.z - z * capsule.x);
+      const length = 2 * capsule.halfLength;
+      // From the common origin, the ray exits at the near cap, a bank, or the far cap.
+      let extent = radius;
+      if (forward > 0) {
+        extent = radius * forward < length * across
+          ? radius / across
+          : length * forward + Math.sqrt(Math.max(0, radius ** 2 - (length * across) ** 2));
+      }
+      outer = Math.max(outer, extent);
+    }
+    const inner = outer - Math.min(outer * 0.30, 0.15);
     vertices.push(inner * x, 0, inner * z, outer * x, 0, outer * z);
     shore.push(0.54, 1);
     const start = step * 2 + 1;
@@ -38,9 +43,9 @@ export class ArenaWater {
     uniforms: {
       wetness: { value: 0 },
       time: { value: 0 },
-      dryColor: { value: new THREE.Color(0x8abacc) },
+      dryColor: { value: new THREE.Color(0x63898c) },
       wetColor: { value: new THREE.Color(0x234b71) },
-      shallows: { value: new THREE.Color(0xa8c9ba) },
+      shallows: { value: new THREE.Color(0xa1ad92) },
       skyColor: { value: new THREE.Color(0xb9d5df) },
     },
     transparent: true,
@@ -71,16 +76,34 @@ export class ArenaWater {
         return fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5453);
       }
 
+      float waterNoise(vec2 p) {
+        vec2 cell = floor(p);
+        vec2 t = fract(p);
+        vec2 weight = t * t * (3.0 - 2.0 * t);
+        float lower = mix(hash(cell), hash(cell + vec2(1.0, 0.0)), weight.x);
+        float upper = mix(hash(cell + vec2(0.0, 1.0)), hash(cell + vec2(1.0)), weight.x);
+        return mix(lower, upper, weight.y);
+      }
+
       void main() {
         vec2 surface = waterPosition.xz;
-        float angle = 1.0 - clamp(normalize(cameraPosition - waterPosition).y, 0.0, 1.0);
-        float fresnel = angle * angle * angle;
-        float waves = sin(surface.x * 11.0 + surface.y * 6.0 - time * 0.9 + sin(surface.y * 9.0) * 1.4);
-        float sheen = 0.06 * waves + 0.12 * sin(surface.x * 2.3 + surface.y * 3.7 + time * 0.36);
-        float shallow = smoothstep(0.18, 0.88, bank);
-        vec3 color = mix(dryColor, wetColor, wetness) * (1.0 + sheen);
-        color = mix(color, shallows * mix(1.0, 0.42, wetness), shallow * 0.62);
-        color = mix(color, skyColor * mix(1.0, 0.45, wetness), fresnel * 0.4);
+        vec3 view = normalize(cameraPosition - waterPosition);
+        float shallow = smoothstep(0.16, 0.88, bank);
+        float fresnel = pow(1.0 - clamp(view.y, 0.0, 1.0), 3.0);
+        vec3 color = mix(dryColor, wetColor, wetness);
+        color = mix(color, shallows * mix(1.0, 0.42, wetness), shallow * 0.63);
+        color = mix(color, skyColor * mix(1.0, 0.45, wetness), 0.08 + fresnel * 0.55);
+
+        // Different drift speeds let the pale patches form and dissolve in place.
+        vec2 drift = surface * 3.2 - time * vec2(0.16, 0.09);
+        float patches = waterNoise(drift);
+        mat2 turn = mat2(0.8, 0.6, -0.6, 0.8);
+        vec2 grainPos = turn * surface * 10.3 + vec2(patches, -patches) + time * vec2(0.07, -0.13);
+        vec2 footprint = fwidth(grainPos);
+        float detail = 1.0 - smoothstep(0.3, 1.0, max(footprint.x, footprint.y));
+        float grain = mix(0.5, waterNoise(grainPos), detail);
+        float foam = smoothstep(0.62, 0.81, 0.62 * patches + 0.38 * grain);
+        color = mix(color, vec3(0.86, 0.91, 0.88), foam * 0.35 * (1.0 - wetness));
         if (wetness > 0.0) {
           vec2 grid = surface * 2.6 + 0.14 * sin(surface.yx * vec2(6.1, 4.9));
           vec2 cell = floor(grid);
@@ -93,7 +116,7 @@ export class ArenaWater {
           float rippleFade = smoothstep(0.06, 0.2, phase) * (1.0 - smoothstep(0.22, 0.92, phase));
           color = mix(color, vec3(0.95, 0.98, 1.0), max(speck, ripple * rippleFade * 0.38) * wetness * step(0.18, seed));
         }
-        float opacity = mix(0.70, 0.82, wetness) + fresnel * 0.13 - shallow * 0.22;
+        float opacity = mix(0.58, 0.82, wetness) + fresnel * 0.18 - shallow * mix(0.31, 0.22, wetness);
         gl_FragColor = vec4(color, opacity * (1.0 - smoothstep(0.56, 1.0, bank)));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -109,10 +132,9 @@ export class ArenaWater {
     this.material.uniforms.wetness.value = 0;
     this.material.uniforms.time.value = 0;
     for (const puddle of puddles) {
-      const { pos, capsule } = puddle;
+      const { pos } = puddle;
       const pool = new THREE.Mesh(puddleGeometry(puddle), this.material);
       pool.position.set(pos.x, 0.035, pos.z);
-      pool.rotation.y = -Math.atan2(capsule.z, capsule.x);
       this.mesh.add(pool);
     }
   }

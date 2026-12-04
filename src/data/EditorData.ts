@@ -50,7 +50,17 @@ export interface UnitDef {
   flying?: boolean;
 }
 
-const STORAGE_KEY = 'long-eagle-editor-v51';
+const STORAGE_KEY = 'long-eagle-editor-v61';
+const V60_STORAGE_KEY = 'long-eagle-editor-v60';
+const V59_STORAGE_KEY = 'long-eagle-editor-v59';
+const V58_STORAGE_KEY = 'long-eagle-editor-v58';
+const V57_STORAGE_KEY = 'long-eagle-editor-v57';
+const V56_STORAGE_KEY = 'long-eagle-editor-v56';
+const V55_STORAGE_KEY = 'long-eagle-editor-v55';
+const V54_STORAGE_KEY = 'long-eagle-editor-v54';
+const V53_STORAGE_KEY = 'long-eagle-editor-v53';
+const V52_STORAGE_KEY = 'long-eagle-editor-v52';
+const V51_STORAGE_KEY = 'long-eagle-editor-v51';
 const V50_STORAGE_KEY = 'long-eagle-editor-v50';
 const V49_STORAGE_KEY = 'long-eagle-editor-v49';
 const V48_STORAGE_KEY = 'long-eagle-editor-v48';
@@ -403,14 +413,24 @@ export function normalizeTable(t: EditorTable): EditorTable {
 
 /** 读取本地保存的单表；损坏时回退默认值 */
 export function loadEditorTable(): EditorTable {
-  for (const key of [STORAGE_KEY, V50_STORAGE_KEY, V49_STORAGE_KEY, V48_STORAGE_KEY, V47_STORAGE_KEY, V46_STORAGE_KEY, V45_STORAGE_KEY, V44_STORAGE_KEY, V43_STORAGE_KEY, V42_STORAGE_KEY, V41_STORAGE_KEY, V40_STORAGE_KEY, V39_STORAGE_KEY, V38_STORAGE_KEY, V37_STORAGE_KEY, V36_STORAGE_KEY, V35_STORAGE_KEY, V34_STORAGE_KEY, V33_STORAGE_KEY, V32_STORAGE_KEY, V31_STORAGE_KEY, V30_STORAGE_KEY, V29_STORAGE_KEY, V28_STORAGE_KEY, V27_STORAGE_KEY, V26_STORAGE_KEY, V25_STORAGE_KEY, V24_STORAGE_KEY, V23_STORAGE_KEY, V22_STORAGE_KEY, V21_STORAGE_KEY, V20_STORAGE_KEY, V19_STORAGE_KEY, V18_STORAGE_KEY, V17_STORAGE_KEY, V16_STORAGE_KEY, V15_STORAGE_KEY, V14_STORAGE_KEY, V13_STORAGE_KEY, V12_STORAGE_KEY, V11_STORAGE_KEY, V10_STORAGE_KEY, V9_STORAGE_KEY, V8_STORAGE_KEY, V7_STORAGE_KEY, V6_STORAGE_KEY, V5_STORAGE_KEY, V4_STORAGE_KEY, V3_STORAGE_KEY, V2_STORAGE_KEY]) {
+  for (const key of [STORAGE_KEY, V60_STORAGE_KEY, V59_STORAGE_KEY, V58_STORAGE_KEY, V57_STORAGE_KEY, V56_STORAGE_KEY, V55_STORAGE_KEY, V54_STORAGE_KEY, V53_STORAGE_KEY, V52_STORAGE_KEY, V51_STORAGE_KEY, V50_STORAGE_KEY, V49_STORAGE_KEY, V48_STORAGE_KEY, V47_STORAGE_KEY, V46_STORAGE_KEY, V45_STORAGE_KEY, V44_STORAGE_KEY, V43_STORAGE_KEY, V42_STORAGE_KEY, V41_STORAGE_KEY, V40_STORAGE_KEY, V39_STORAGE_KEY, V38_STORAGE_KEY, V37_STORAGE_KEY, V36_STORAGE_KEY, V35_STORAGE_KEY, V34_STORAGE_KEY, V33_STORAGE_KEY, V32_STORAGE_KEY, V31_STORAGE_KEY, V30_STORAGE_KEY, V29_STORAGE_KEY, V28_STORAGE_KEY, V27_STORAGE_KEY, V26_STORAGE_KEY, V25_STORAGE_KEY, V24_STORAGE_KEY, V23_STORAGE_KEY, V22_STORAGE_KEY, V21_STORAGE_KEY, V20_STORAGE_KEY, V19_STORAGE_KEY, V18_STORAGE_KEY, V17_STORAGE_KEY, V16_STORAGE_KEY, V15_STORAGE_KEY, V14_STORAGE_KEY, V13_STORAGE_KEY, V12_STORAGE_KEY, V11_STORAGE_KEY, V10_STORAGE_KEY, V9_STORAGE_KEY, V8_STORAGE_KEY, V7_STORAGE_KEY, V6_STORAGE_KEY, V5_STORAGE_KEY, V4_STORAGE_KEY, V3_STORAGE_KEY, V2_STORAGE_KEY]) {
     try {
       const raw = localStorage.getItem(key);
       if (!raw) continue;
       const parsed = JSON.parse(raw) as unknown;
       if (isValidTable(parsed)) {
         const table = normalizeTable(parsed);
-        const beforeFlyingLeopardBalance = key !== STORAGE_KEY;
+        const beforeMortarTier = key !== STORAGE_KEY;
+        const beforeM1117 = beforeMortarTier && key !== V60_STORAGE_KEY;
+        const beforeZbd86 = beforeM1117 && key !== V59_STORAGE_KEY;
+        const beforeZsl92 = beforeZbd86 && key !== V58_STORAGE_KEY;
+        const beforeStrykerVariants = beforeZsl92 && key !== V57_STORAGE_KEY;
+        const beforeMissileDefense = beforeStrykerVariants && key !== V56_STORAGE_KEY;
+        const beforeNewEagleCards = beforeMissileDefense && key !== V55_STORAGE_KEY;
+        const beforeNewDragonCards = beforeNewEagleCards && key !== V54_STORAGE_KEY;
+        const beforeRifleBalance = beforeNewDragonCards && key !== V53_STORAGE_KEY;
+        const beforeType191 = beforeRifleBalance && key !== V52_STORAGE_KEY;
+        const beforeFlyingLeopardBalance = beforeType191 && key !== V51_STORAGE_KEY;
         const beforeNewAircraft = beforeFlyingLeopardBalance && key !== V50_STORAGE_KEY;
         const beforeLightTruckArtillery = beforeNewAircraft && key !== V49_STORAGE_KEY;
         const beforeAmphibiousVehicles = beforeLightTruckArtillery && key !== V48_STORAGE_KEY;
@@ -579,6 +599,55 @@ export function loadEditorTable(): EditorTable {
         }
         if (beforeFlyingLeopardBalance) {
           applyDefaultBalance(table, '歼轰-7A 飞豹', { stars: 5, hp: 34, damage: 40, armorPen: 10, range: 11 });
+        }
+        if (beforeType191 && !table.columns.includes('191式步枪兵')) {
+          restoreMissingStatsForNewPieces(table);
+          insertMissingPieces(table, ['191式步枪兵']);
+        }
+        if (beforeRifleBalance) {
+          applyDefaultBalance(table, '191式步枪兵', { range: 2 });
+          applyDefaultBalance(table, '95式步枪列兵', { speed: 1 });
+        }
+        if (beforeNewDragonCards) {
+          const names = ['PCL-191远程火箭炮', '歼-16-对地', '攻击-11隐身无人机', 'ZBD-03空降战车'];
+          if (names.some(name => !table.columns.includes(name))) {
+            restoreMissingStatsForNewPieces(table);
+            insertMissingPieces(table, names);
+          }
+        }
+        if (beforeMortarTier) applyDefaultBalance(table, 'M252迫击炮组', { stars: 2 });
+        if (beforeM1117 && !table.columns.includes('M-1117安全装甲车')) {
+          restoreMissingStatsForNewPieces(table);
+          insertMissingPieces(table, ['M-1117安全装甲车']);
+        }
+        if (beforeZbd86 && !table.columns.includes('ZBD-86步兵战车')) {
+          restoreMissingStatsForNewPieces(table);
+          insertMissingPieces(table, ['ZBD-86步兵战车']);
+        }
+        if (beforeZsl92 && !table.columns.includes('ZSL-92式轮式步兵战车')) {
+          restoreMissingStatsForNewPieces(table);
+          insertMissingPieces(table, ['ZSL-92式轮式步兵战车']);
+        }
+        if (beforeStrykerVariants) {
+          const names = ['M1129斯崔克自行迫击炮车', 'M1128斯崔克机动火炮'];
+          if (names.some(name => !table.columns.includes(name))) {
+            restoreMissingStatsForNewPieces(table);
+            insertMissingPieces(table, names);
+          }
+        }
+        if (beforeMissileDefense) {
+          const names = ['红旗-22防空导弹', 'THAAD萨德反导系统'];
+          if (names.some(name => !table.columns.includes(name))) {
+            restoreMissingStatsForNewPieces(table);
+            insertMissingPieces(table, names);
+          }
+        }
+        if (beforeNewEagleCards) {
+          const names = ['M249班用机枪手', 'M252迫击炮组', 'F-15E-对地', 'MQ-9A察打一体无人机', 'FGM-148空降标枪步兵'];
+          if (names.some(name => !table.columns.includes(name))) {
+            restoreMissingStatsForNewPieces(table);
+            insertMissingPieces(table, names);
+          }
         }
         for (const [index, row] of table.rows.entries()) {
           if (isCostRow(row)) table.cells[index] = table.cells[index].map((value) => clampUnitCost(Number(value)));

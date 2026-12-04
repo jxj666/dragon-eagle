@@ -7,7 +7,7 @@ import {
   ArenaMap, Team, MatchResult, UnitStats, OCCUPY, BATTLE, ELIXIR, MAIN_BASE_HP, MAP_SCALE, getUnitDef,
   TOWN_COVER_RADIUS, TOWN_MIN_SPACING, TOWN_VISION_RADIUS,
 } from '../config';
-import { EffectCardDef, getEffectCard, MISSILE_BLAST_DIAMETER } from '../data/EffectCards';
+import { EffectCardDef, getEffectCard, missileInterceptRates, MISSILE_BLAST_DIAMETER } from '../data/EffectCards';
 import { pieceDB } from '../data/PieceDatabase';
 import { clampToArena, Footprint, GroundPoint, groundDistanceSquared, inArena, overlaps } from '../core/Arena';
 import { ArenaTerrain } from '../core/ArenaTerrain';
@@ -15,6 +15,7 @@ import { AttackTarget, Unit } from '../entities/Unit';
 import { Tower } from '../entities/Tower';
 import { Projectile } from '../entities/Projectile';
 import { MissileStrike } from '../entities/MissileStrike';
+import { CargoParachute } from '../entities/CargoParachute';
 import { Wreckage } from '../entities/Wreckage';
 import { FogLayer, VisionCircle } from '../entities/FogLayer';
 import { MainCampModel } from '../models/MainCampModel';
@@ -22,7 +23,7 @@ import { TownModel } from '../models/TownModel';
 import { townLandmarks } from '../models/TownLandmarks';
 import { buildUnitModel, MAIN_ROTOR_NAME, MUZZLE_NAME, TAIL_ROTOR_NAME } from '../models/UnitModels';
 import { InfantryMotion } from '../models/InfantryMotion';
-import { aircraftPatrolRadius, BATTLE_MODEL_SCALE, detectionMultiplier, INFANTRY_MODEL_SCALE, isAmphibiousDesign, pieceFamily, pieceWeapon } from '../models/PieceDesign';
+import { airliftCarrier, aircraftPatrolRadius, BATTLE_MODEL_SCALE, detectionMultiplier, INFANTRY_MODEL_SCALE, isAmphibiousDesign, pieceFamily, pieceWeapon, TRANSPORT_FLIGHT_SPEED } from '../models/PieceDesign';
 import { EventBus } from '../core/EventBus';
 import type { MinimapState } from '../ui/Minimap';
 
@@ -67,10 +68,45 @@ interface DeploymentPlan {
   attackRadius: number;
 }
 
+interface Airlift {
+  order: DeploymentOrder;
+  carrier: Unit;
+  parachute?: CargoParachute;
+}
+
 type Destination = { destination: GroundPoint; arrivalArea?: Footprint };
 
 function usesLandRoutes({ flightAltitude, model }: UnitStats): boolean {
   return flightAltitude === 0 && !isAmphibiousDesign(model);
+}
+
+interface FlightTrack extends Footprint {
+  vx: number;
+  vz: number;
+  altitude: number;
+}
+
+// 单位按入场顺序更新。先到的飞机保留航层，后到的根据未来半秒内的最近距离避让。
+function separateFlight(unit: Unit, dt: number, earlier: FlightTrack[]): void {
+  const vx = dt > 0 ? (unit.pos.x - unit.mesh.position.x) / dt : 0;
+  const vz = dt > 0 ? (unit.pos.z - unit.mesh.position.z) / dt : 0;
+  const occupied: number[] = [];
+  for (const track of earlier) {
+    const dx = unit.pos.x - track.pos.x;
+    const dz = unit.pos.z - track.pos.z;
+    const dvx = vx - track.vx;
+    const dvz = vz - track.vz;
+    const speedSq = dvx * dvx + dvz * dvz;
+    const t = speedSq > 0 ? THREE.MathUtils.clamp(-(dx * dvx + dz * dvz) / speedSq, 0, 0.5) : 0;
+    // 分开稍远后再下降，避免贴着碰撞边缘时反复升降。
+    const clearance = unit.radius + track.radius + (unit.flightOffset > 0 ? 0.35 : 0);
+    if ((dx + dvx * t) ** 2 + (dz + dvz * t) ** 2 <= clearance ** 2) occupied.push(track.altitude);
+  }
+  let altitude = unit.pos.y;
+  while (occupied.some(height => Math.abs(height - altitude) < 1 - 1e-6)) altitude += 1;
+  earlier.push({ pos: unit.pos, radius: unit.radius, vx, vz, altitude });
+  const step = 4 * dt;
+  unit.flightOffset += THREE.MathUtils.clamp(altitude - unit.pos.y - unit.flightOffset, -step, step);
 }
 
 interface TownCombat {
@@ -82,6 +118,14 @@ interface MissileStrikeOrder {
   team: Team;
   destination: GroundPoint;
   card: EffectCardDef;
+}
+
+interface ActiveMissileStrike {
+  order: MissileStrikeOrder;
+  missile: MissileStrike;
+  attemptedBy: Set<string>;
+  intercepted: boolean;
+  id: string;
 }
 
 function siteLayout({ width, depth, townRows, townColumns }: ArenaMap, team: Team): GroundPoint[] {
@@ -135,7 +179,8 @@ export class BattleSystem {
   private playerTeam: Team = 'ally';
   private finished = false;
   private readonly pendingDeployments: DeploymentOrder[] = [];
-  private missileStrikes: Array<{ order: MissileStrikeOrder; missile: MissileStrike }> = [];
+  private airlifts: Airlift[] = [];
+  private missileStrikes: ActiveMissileStrike[] = [];
   private wrecks: Array<{ wreck: Wreckage; team: Team }> = [];
 
   constructor(scene: THREE.Scene, events: EventBus, private arena: ArenaMap) {
@@ -238,7 +283,7 @@ export class BattleSystem {
       }
     }
 
-    if (usesLandRoutes(stats) && this.terrain.puddles.some((puddle) => overlaps(destination, radius, puddle))) return null;
+    if (usesLandRoutes(stats) && this.terrain.waterObstacles.some((puddle) => overlaps(destination, radius, puddle))) return null;
     const arrivalSite = blockingSite ?? (stats.flightAltitude === 0
       ? this.towers.find((site) => !site.isMainBase && site.alive() &&
         groundDistanceSquared(destination, site.pos) <= site.occupyRadius ** 2)
@@ -305,7 +350,7 @@ export class BattleSystem {
     return slots.length ? plan : null;
   }
 
-  private formationPlacement(unit: Unit, center: GroundPoint, slots: readonly (Footprint & { altitude: number })[], obstacles: readonly Unit[]): Destination | null {
+  private formationPlacement(unit: Pick<Unit, 'pos' | 'team' | 'stats' | 'radius'>, center: GroundPoint, slots: readonly (Footprint & { altitude: number })[], obstacles: readonly Unit[]): Destination | null {
     // Search outward from the center, preferring the approach side of each ring.
     const approach = Math.atan2(unit.pos.z - center.z, unit.pos.x - center.x);
     for (let ring = 0; ring <= Math.max(4, Math.ceil(Math.sqrt(slots.length + 1)) * 2); ring++) {
@@ -332,6 +377,18 @@ export class BattleSystem {
   deployUnit(unitId: string, team: Team, x: number, z: number): boolean {
     const plan = this.planDeployment(unitId, team, x, z);
     if (!plan) return false;
+    const transport = airliftCarrier(plan.order.stats.model);
+    if (transport) {
+      const stats: UnitStats = {
+        ...plan.order.stats, id: transport, model: transport, name: transport === 'c17' ? 'C-17A' : '运-20', hp: 35, armor: 2, cost: 0,
+        damage: 0, range: 0, armorPen: 0, airDefense: false, pieceType: '空', attackPriority: '',
+        flightAltitude: 12, maxTargetAltitude: 0, speed: TRANSPORT_FLIGHT_SPEED, flying: true, scale: 1,
+        deploymentTime: 0, visionRange: 4, moveSupply: 0, attackSupply: 0, rainResistance: 10,
+      };
+      const carrier = this.spawnUnit({ ...plan.order, stats, radius: this.unitRadius(stats, team), arrivalArea: undefined });
+      this.airlifts.push({ order: plan.order, carrier });
+      return true;
+    }
     this.pendingDeployments.push(plan.order);
     this.enterQueuedUnits();
     return true;
@@ -354,7 +411,10 @@ export class BattleSystem {
     const entry = new THREE.Vector3(x, 0, base.pos.z);
     const missile = new MissileStrike(entry, new THREE.Vector3(impact.x, this.terrain.heightAt(impact.x, impact.z), impact.z), order.card);
     this.scene.add(missile.mesh);
-    this.missileStrikes.push({ order: { ...order, destination: impact }, missile });
+    this.missileStrikes.push({
+      order: { ...order, destination: impact }, missile,
+      id: `missile${this.nextId++}`, attemptedBy: new Set(), intercepted: false,
+    });
     return true;
   }
 
@@ -381,7 +441,7 @@ export class BattleSystem {
     }
   }
 
-  private spawnUnit({ team, stats, radius, entry, destination, arrivalArea }: DeploymentOrder): void {
+  private spawnUnit({ team, stats, radius, entry, destination, arrivalArea }: DeploymentOrder): Unit {
     const infantry = pieceFamily(stats.model) === 'infantry';
     const mesh = buildUnitModel(stats.model, team);
     mesh.scale.setScalar(this.unitModelScale(stats));
@@ -397,11 +457,50 @@ export class BattleSystem {
     this.units.push(unit);
     mesh.visible = team === this.playerTeam || this.inVision(this.playerTeam, entry, detectionMultiplier(stats.model));
     this.events.emit('unit-spawned', unit);
+    return unit;
+  }
+
+  private updateAirlifts(dt: number): void {
+    this.airlifts = this.airlifts.filter(flight => {
+      const { order, carrier, parachute } = flight;
+      const point = order.destination;
+      if (parachute) {
+        parachute.visible = order.team === this.playerTeam || this.inVision(this.playerTeam, point);
+        if (!parachute.advance(dt)) return true;
+        let landing: Destination = order;
+        if (this.units.some(u => u.alive() && !u.flying && overlaps(point, order.radius, u))) {
+          const slots = this.units.filter(u => u.alive() && !u.flying).map(u => ({ pos: u.pos, radius: u.radius, altitude: 0 }));
+          const nearby = this.formationPlacement({ ...order, pos: new THREE.Vector3(point.x, 0, point.z) }, point, slots, []);
+          if (nearby) landing = nearby;
+        }
+        this.scene.remove(parachute);
+        this.spawnUnit({ ...order, ...landing, entry: landing.destination });
+        return false;
+      }
+      if (!carrier.alive()) {
+        this.events.emit('airlift-lost', { team: order.team, model: carrier.stats.model });
+        return false;
+      }
+      if (carrier.orderedDestination) return true;
+      const drop = new CargoParachute(this.terrain.heightAt(point.x, point.z), carrier.mesh.position.y);
+      if (order.stats.model === 'airborneJavelin') {
+        const trooper = buildUnitModel(order.stats.model, order.team);
+        trooper.scale.setScalar(this.unitModelScale(order.stats));
+        drop.attachPayload(trooper);
+      }
+      drop.position.x = point.x;
+      drop.position.z = point.z;
+      drop.visible = order.team === this.playerTeam || this.inVision(this.playerTeam, point);
+      this.scene.add(drop);
+      flight.parachute = drop;
+      carrier.beginReturn(order.entry);
+      return true;
+    });
   }
 
   private placeUnitMesh(unit: Unit): void {
     unit.mesh.position.copy(unit.pos);
-    if (!unit.flying) unit.mesh.position.y += this.terrain.heightAt(unit.pos.x, unit.pos.z);
+    unit.mesh.position.y += unit.flying ? unit.flightOffset : this.terrain.heightAt(unit.pos.x, unit.pos.z);
   }
 
   setPlayerTeam(team: Team): void {
@@ -426,7 +525,7 @@ export class BattleSystem {
       if (!unit.mesh.visible) continue;
       if (main) main.rotation.y -= dt * 23;
       if (tail) tail.rotation.x += dt * 40;
-      unit.mesh.position.y = unit.pos.y + Math.sin(this.environmentTime * 3.4 + unit.pos.x * 0.15) * 0.08;
+      unit.mesh.position.y = unit.pos.y + unit.flightOffset + Math.sin(this.environmentTime * 3.4 + unit.pos.x * 0.15) * 0.08;
     }
     this.wrecks = this.wrecks.filter(({ wreck, team }) => {
       if (!wreck.update(dt)) {
@@ -453,7 +552,10 @@ export class BattleSystem {
     this.updateProjectiles(dt, inFlightCount);
     this.updateMissileStrikes(dt);
     this.resolveBaseDestruction();
-    if (!this.finished) this.updateOccupations(dt, fightingSites);
+    if (!this.finished) {
+      this.updateAirlifts(dt);
+      this.updateOccupations(dt, fightingSites);
+    }
     this.cleanupDead();
     if (!this.finished) this.enterQueuedUnits();
     // Use one visibility snapshot for a combat step, then publish the settled positions to the HUD and AI.
@@ -559,6 +661,7 @@ export class BattleSystem {
   private finishMatch(result: MatchResult): void {
     if (this.finished) return;
     this.finished = true;
+    this.clearAirlifts();
     this.events.emit('game-over', result);
   }
 
@@ -576,8 +679,31 @@ export class BattleSystem {
   private readonly canSeeTarget = (team: Team, target: AttackTarget): boolean =>
     this.inVision(team, target.pos, detectionMultiplier(target.model));
 
+  private incomingMissileTarget(shooter: Unit): AttackTarget | undefined {
+    const rates = missileInterceptRates(shooter.stats.model);
+    if (!rates) return;
+    for (const strike of this.missileStrikes) {
+      const { missile, order, attemptedBy } = strike;
+      if (order.team === shooter.team || strike.intercepted || missile.flightRemaining <= 0 || attemptedBy.has(shooter.id)) continue;
+      const pos = missile.flightPosition;
+      if (!shooter.canEngage(pos.y) || groundDistanceSquared(shooter.pos, pos) > shooter.stats.range ** 2 || !this.inVision(shooter.team, pos)) continue;
+      return {
+        kind: 'missile', id: strike.id, team: order.team, pos, radius: 0, armor: 0,
+        alive: () => !strike.intercepted && missile.flightRemaining > 0,
+        getHitPosition: () => pos.clone(),
+        onShot: () => attemptedBy.add(shooter.id),
+        timeToGroundImpact: () => missile.flightRemaining,
+        takeDamage: () => {
+          if (Math.random() < rates[order.card.missileClass]) strike.intercepted = true;
+        },
+      };
+    }
+  }
+
   private readonly findAttackTarget = (shooter: Unit, counter: AttackTarget | null): AttackTarget | null => {
     if (shooter.stats.damage <= 0) return null;
+    const incoming = this.incomingMissileTarget(shooter);
+    if (incoming) return incoming;
     if (counter?.alive() && shooter.inAttackRange(counter) && this.canSeeTarget(shooter.team, counter)) return counter;
     const priority = shooter.stats.attackPriority;
     const favorsHelicopters = priority === '空' && pieceFamily(shooter.stats.model) === 'helicopter';
@@ -619,20 +745,17 @@ export class BattleSystem {
   private updateUnits(dt: number, raining: boolean): ReadonlyMap<Tower, TownCombat> {
     const sites = this.towers.filter((tower) => tower.alive());
     const active = this.units.filter((unit) => unit.alive());
-    const obstacles = new Map<number, Footprint[]>();
-    for (const { pos } of active) {
-      if (obstacles.has(pos.y)) continue;
-      const blockers: Footprint[] = active.filter((unit) => this.sameCollisionLayer(pos.y, unit.pos.y));
-      if (pos.y === 0) blockers.push(...sites);
-      obstacles.set(pos.y, blockers);
-    }
-    const landObstacles = [...(obstacles.get(0) ?? []), ...this.terrain.puddles];
+    const groundObstacles: Footprint[] = [...active.filter(unit => !unit.flying), ...sites];
+    const landObstacles = [...groundObstacles, ...this.terrain.waterObstacles];
+    const flightTracks: FlightTrack[] = [];
+    const airObstacles: readonly Footprint[] = [];
     const towns = sites.filter((site) => !site.isMainBase);
     const fightingSites = new Map<Tower, TownCombat>();
     for (const u of this.units) {
       if (!u.alive()) continue;
-      const blockers = usesLandRoutes(u.stats) ? landObstacles : obstacles.get(u.pos.y)!;
+      const blockers = u.flying ? airObstacles : usesLandRoutes(u.stats) ? landObstacles : groundObstacles;
       const engagement = u.update(dt, blockers, this.findAttackTarget, raining, this.canSeeTarget);
+      if (u.flying && !u.withdrawn) separateFlight(u, dt, flightTracks);
       if (u.supply === 0 && !u.returning) {
         const base = this.findMainBase(u.team);
         if (base) u.beginReturn(this.returnPoint(base, u));
@@ -694,6 +817,7 @@ export class BattleSystem {
       ...target,
       takeDamage: (amount: number) => this.damageUnit(recipient, amount, this.asTarget(shooter)),
     } : target;
+    target.onShot?.();
     const shot = new Projectile(from, shotTarget, weapon, damage, shooter.mesh.visible, this.isHitVisible(target),
       (position) => this.events.emit('combat-impact', { weapon, position }), shooterHeight - targetHeight, aircraftMissile);
     this.projectiles.push(shot);
@@ -709,7 +833,9 @@ export class BattleSystem {
   private updateProjectiles(dt: number, inFlightCount: number, applyDamage = true): void {
     if (this.projectiles.length === 0) return;
     this.projectiles = this.projectiles.filter((shot, index) => {
-      if (index >= inFlightCount || !shot.update(dt, this.isHitVisible(shot.target), applyDamage && !this.finished)) return true;
+      if (index >= inFlightCount) return true;
+      const arrivesInTime = shot.flightRemaining < (shot.target.timeToGroundImpact?.() ?? Infinity);
+      if (!shot.update(dt, this.isHitVisible(shot.target), applyDamage && !this.finished && arrivesInTime)) return true;
       this.removeProjectile(shot);
       return false;
     });
@@ -741,6 +867,10 @@ export class BattleSystem {
     if (this.missileStrikes.length === 0) return;
     this.missileStrikes = this.missileStrikes.filter((strike) => {
       const { order, missile } = strike;
+      if (strike.intercepted) {
+        this.removeMissile(missile);
+        return false;
+      }
       const { impacted, finished } = missile.update(dt);
       if (impacted && applyDamage) {
         this.applyMissileImpact(order);
@@ -865,8 +995,14 @@ export class BattleSystem {
     return bonus;
   }
 
+  private clearAirlifts(): void {
+    for (const { parachute } of this.airlifts) if (parachute) this.scene.remove(parachute);
+    this.airlifts = [];
+  }
+
   /** 重置对局：清空单位和弹道，重建据点。 */
   reset(arena = this.arena): void {
+    this.clearAirlifts();
     this.finished = false;
     this.battleTime = 0;
     for (const u of this.units) this.scene.remove(u.mesh);

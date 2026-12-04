@@ -128,7 +128,7 @@ export function getUnitDefs(team: Team): UnitDef[] {
 }
 
 export function getCardDefs(team: Team): CardDef[] {
-  return [...getUnitDefs(team), EFFECT_CARDS[team]];
+  return [...getUnitDefs(team), ...EFFECT_CARDS[team]];
 }
 
 /** 取某阵营的指定兵种 */

@@ -1,11 +1,11 @@
-import { BASE_PROGRESSION, getCardDefs, getUnitDefs } from '../config';
+import { BASE_PROGRESSION, getUnitDefs } from '../config';
 import type { Team, UnitDef } from '../config';
 import { MAX_UNIT_STARS } from '../data/EditorData';
-import { CARD_TYPE_LABELS, getCardType, MISSILE_BLAST_DIAMETER, isEffectCard } from '../data/EffectCards';
+import { CARD_TYPE_LABELS, getCardType, MISSILE_BLAST_DIAMETER, missileInterceptRates, isEffectCard } from '../data/EffectCards';
 import type { CardDef, CardModel, CardType, EffectCardDef } from '../data/EffectCards';
 import { aircraftPatrolRadius, detectionMultiplier, isAntiTankInfantry, isGroundAttackFighter, isPatrolAircraft, pieceFamily, targetsOnlyAir, targetsOnlyVehicles, targetsVehiclesAndHelicopters } from '../models/PieceDesign';
 import { icon } from './Icons';
-import { getCardDisplayName } from './CardIdentity';
+import { cardsInDisplayOrder, createCardName, getCardDisplayName, targetLegend } from './CardIdentity';
 import { getWeaponDescription } from './UnitDescriptions';
 import {
   bindTranslation, cardTypeName, localized, localizedOption, teamNames, translationAttrs, type Translation,
@@ -50,7 +50,6 @@ const alternateStatInfo = {
   missileSpeed: { label: ['飞行速度', 'Flight speed'], meaning: ['导弹每秒飞行的距离。', 'Distance the missile travels per second.'] },
   missileTrajectory: { label: ['飞行轨迹', 'Trajectory'], meaning: ['导弹抵达落点前的飞行方式。', 'How the missile flies to its impact point.'] },
   missileTargets: { label: ['攻击目标', 'Targets'], meaning: ['爆炸会伤及范围内双方的地面单位和建筑。', 'The blast can hit ground units and buildings on both sides.'] },
-  cardType: { label: ['卡牌类型', 'Card type'], meaning: ['实线普通卡部署地面棋子和直升机，双线支援卡部署定翼机或发射导弹。', 'Solid-bordered standard cards deploy ground units and helicopters. Double-bordered support cards deploy fixed-wing aircraft or launch missiles.'] },
 } satisfies Record<string, StatInfo>;
 
 const catalogTeams = ['ally', 'enemy'] as const;
@@ -133,6 +132,7 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement): v
             <h3>${localized("卡牌类型", "Card Types")}</h3>
             <ul class="guide-quick-steps">
               <li>${localized("实线普通卡部署地面单位和直升机，双线支援卡部署定翼机或发射导弹。", "Solid borders mark standard ground and helicopter cards. Double borders mark support cards for fixed-wing aircraft and missiles.")}</li>
+              <li>${localized("卡名末尾的图标表示可攻击的目标。", "Icons at the end of the card name show which targets the card can attack.")} <span class="target-legend">${targetLegend()}</span></li>
               <li>${localized("点选或框选己方棋子，再点战场下令。", "Select a friendly unit or box-select several, then click or tap the battlefield to give the order.")}</li>
               <li>${localized("棋子到达后攻击射程内的敌军。蓝色自持力条耗尽时自动撤回基地。", "Units engage enemies in range on arrival. They withdraw toward HQ when the blue endurance bar empties.")}</li>
               <li>${localized("下雨时地面变暗，地面单位减速。", "Rain darkens the ground and slows ground units.")}</li>
@@ -162,25 +162,27 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement): v
           <div>
             <h3>${localized("地面武器", "Ground Weapons")}</h3>
             <ul class="guide-quick-steps">
-              <li>${localized("步枪和机枪射速快，单发伤害低，适合对付步兵和轻装目标。狙击枪射速较慢，优先攻击步兵。", "Rifles and machine guns fire quickly for low damage per shot and are best against infantry and light targets. Snipers fire more slowly and prioritize infantry.")}</li>
+              <li>${localized("步枪和机枪射速快，单发伤害低，适合对付步兵和轻装目标。191 式步枪兵射程稍远，95 式步枪兵移动稍快。狙击枪射速较慢，优先攻击步兵。", "Rifles and machine guns fire quickly for low damage per shot and are best against infantry and light targets. QBZ-191 riflemen have slightly longer range, while Type 95 riflemen move slightly faster. Snipers fire more slowly and prioritize infantry.")}</li>
               <li>${localized("机炮兼顾射速和穿甲，适合压制步兵和轻装甲。坦克炮射速较慢、单发伤害较高，通常优先打击车辆。", "Autocannons balance fire rate and penetration against infantry and light armor. Tank guns fire more slowly, hit harder, and usually prioritize vehicles.")}</li>
               <li>${localized("反坦克导弹主要用于对付地面装甲，反坦克步兵会跳过敌方步兵。部分车载型号还能打击低空直升机。", "Anti-tank missiles are made for ground armor. Anti-tank infantry skip enemy infantry, while some vehicle-mounted systems can also engage low-flying helicopters.")}</li>
-              <li>${localized("榴弹炮射程远、射速慢，适合远距离支援。自行火箭炮可快速连射，架设完成后能集中输出火力。火炮到达落点后架设，调动前收起。", "Howitzers fire slowly at long range. Self-propelled rocket artillery delivers rapid bursts once set up. Artillery sets up on arrival and packs up before moving.")}</li>
+              <li>${localized("榴弹炮射程远、射速慢，适合远距离支援。自行火箭炮可快速连射，架设完成后能集中输出火力。M1129 自行迫击炮车到位后架设，调动前收起。M1128 机动火炮到位后转动炮塔直射，优先攻击车辆。", "Howitzers fire slowly at long range. Self-propelled rocket artillery delivers rapid bursts once set up. The M1129 mortar carrier sets up on arrival and packs up before moving. The M1128 uses its turret for direct fire on arrival and prioritizes vehicles.")}</li>
             </ul>
           </div>
           <div>
             <h3>${localized("航空武器与防空", "Air Weapons and Air Defense")}</h3>
             <ul class="guide-quick-steps">
               <li>${localized("直升机悬停交战，发射火箭弹，优先攻击可交战的敌方直升机。定翼机围绕落点盘旋，速度越快，盘旋范围通常越大。盘旋中心可选在地图边沿。", "Helicopters hover and fire rockets, prioritizing hostile helicopters they can engage. Fixed-wing aircraft orbit their destination. Faster aircraft generally fly wider orbits, which can extend beyond the map edge.")}</li>
+              <li>${localized("航线交会时，后入场的飞机升高一格飞过，错开后回到原高度。多架飞机可逐格错层，射高判定使用卡牌飞行高度。", "When flight paths cross at the same height, the later arrival climbs one level and descends once clear. More aircraft can use successive levels. Attack eligibility uses the altitude on the card.")}</li>
               <li>${localized("制空战机以空对空导弹拦截飞机。对地攻击机飞行高度较低，用火箭打击地面单位和主基地。侦察机提供共享视野，长航时型号可以持续盘旋更久。", "Air-superiority fighters intercept aircraft with air-to-air missiles. Ground-attack aircraft fly lower and use rockets against ground units and HQs. Recon aircraft share vision. Long-endurance models stay on patrol longer.")}</li>
               <li>${localized("便携防空和自行高炮主要拦截低空目标。中程和远程防空射程更远，也能打击更高的飞机。防空装备开火前须架设，部分机动型号会在失去目标后收起。", "Man-portable air defense and anti-aircraft guns mainly engage low-flying targets. Medium- and long-range systems reach farther and can engage higher-flying aircraft. Air defenses set up before firing. Some mobile systems pack up when they lose their target.")}</li>
             </ul>
           </div>
           <div>
             <h3>${localized("导弹支援", "Missile Support")}</h3>
+            <p>${localized("THAAD 和红旗-9 架设后会优先攻击射程及共享视野内的敌方导弹卡来弹。每车对每枚导弹可拦截一次。成功则取消地面爆炸，各弹种成功率见车辆详情。", "Deployed THAAD and HQ-9 units prioritize enemy missile cards within range and shared vision. Each launcher can attempt one intercept per incoming missile. Success prevents the ground blast. See the vehicle details for chances by missile class.")}</p>
             <p>${localized(
-              "弹道导弹高抛飞行，速度快，实际落点偏移较大。巡航导弹贴近地面飞行，速度较慢，落点偏移较小。部署预览的内圈是爆炸范围，外圈包含可能的落点偏移。",
-              "Ballistic missiles follow a high arc, fly faster, and can land farther from the aim point. Cruise missiles fly low and slower, with less deviation. The inner ring shows the blast area and the outer ring includes possible impact deviation.",
+              "东风-11 和 MGM-140 采用高抛航线。巡航导弹贴近地面飞行，落点偏移较小；长剑-1000 属于超音速巡航导弹。部署预览的内圈是爆炸范围，外圈包含可能的落点偏移。",
+              "The DF-11 and MGM-140 follow high arcs. Cruise missiles fly low with less deviation. The CJ-1000 is a supersonic cruise missile. The inner ring shows the blast area and the outer ring includes possible impact deviation.",
             )}</p>
             <p>${localized(
               "爆炸可伤及双方的地面单位、城镇和主基地。入场保护和城镇掩护仍然生效，空中单位免受爆炸伤害。",
@@ -189,6 +191,7 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement): v
           </div>
           <div>
             <h3>${localized("部署与交战", "Deployment and Combat")}</h3>
+            <p>${localized("运-20 投送龙方 ZBD-03，C-17A 投送鹰方空降标枪步兵。运输机到点投伞并返航，1 秒后单位落地。投放前被击落会失去单位和本次费用；投放后，单位独立着陆。", "A Y-20 delivers the Dragon ZBD-03. A C-17A delivers one Eagle airborne Javelin soldier. The transport releases the parachute and returns home. The unit lands one second later. Losing the transport before release costs the unit and the card fee. After release, the unit lands independently.")}</p>
             <p>${localized(
               "选牌后指定落点，单位从己方主基地附近的边缘入场，短时间内受到保护。地面棋子绕开建筑和同高度单位，路径被挡时重新规划。已被占用的落点可改到附近空位。",
               "Select a card and choose a destination. Units enter near their HQ and have brief spawn protection. Ground units route around buildings and units at the same altitude, replanning when blocked. An occupied destination can shift to a nearby opening.",
@@ -205,8 +208,8 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement): v
           <div>
             <h3>${localized("积水、天气与自持力", "Puddles, Weather, and Endurance")}</h3>
             <p>${localized(
-              "水坑大小和走向随机，地图越大，水坑越多。晴天水面浅蓝，下雨时转为深蓝并出现闪烁白点。两栖坦克、两栖战车和飞机可以通过，普通地面单位须绕行。",
-              "Puddles vary in size and direction, and larger maps have more of them. They are pale blue in clear weather and turn deep blue with flickering white specks in rain. Amphibious tanks, amphibious fighting vehicles, and aircraft can cross them. Other ground units route around them.",
+              "池塘大小、轮廓和水湾朝向随机，地图越大，水坑越多。晴天浅岸透出地色，水面有缓慢聚散的淡白水花。下雨时转为深蓝并出现闪烁白点。两栖坦克、两栖战车和飞机可以通过，普通地面单位须绕行。",
+              "Ponds vary in size, outline, and the direction of their coves, and larger maps have more of them. In clear weather, small patches of pale foam drift and fade, and the ground shows through the shallows. Rain turns the water deep blue with flickering white specks. Amphibious tanks, amphibious fighting vehicles, and aircraft can cross them. Other ground units route around them.",
             )}</p>
             <p>${localized(
               "下雨时步兵减速明显，轮式车辆减速居中，履带车辆减速较少。飞机和导弹保持全速。",
@@ -223,6 +226,7 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement): v
               "已部署的地面单位可以占领城镇。敌方城镇先转为中立，再归占领方。敌军地面部队进入占领范围或发生有效交战会重置进度。经过的飞机和独立空战可以与占领同时进行。",
               "Deployed ground units capture towns. Enemy-held towns become neutral before changing hands. Enemy ground presence or relevant combat resets capture progress. Flyovers and separate air battles can take place while capture continues.",
             )}</p>
+            <p>${localized("电脑部队就位 5 秒仍未开始占领时，会随机选择顺时针或逆时针绕城搜索，发现射程内可攻击的敌军就停下交战。", "If capture has not started after five seconds in position, an AI unit searches around the town. It is equally likely to go clockwise or counterclockwise and stops to engage a target it can attack within range.")}</p>
             <p>${localized(
               "己方城镇提供视野和掩护，并提高行动点恢复速度。大型市镇的行动点加成更高。升本解锁更高星级的卡牌，已解锁的卡牌可以反复部署。摧毁敌方主基地获胜，双方同时被摧毁时为平局。",
               "Friendly towns provide vision and cover and increase action point recovery. Large towns give a bigger bonus. Upgrading HQ unlocks higher-tier cards, and unlocked cards can be played repeatedly. Destroy the opposing HQ to win. If both HQs fall together, the match is a draw.",
@@ -239,8 +243,8 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement): v
               "Hold the pointer near the battlefield edge to pan. Panning gets faster closer to the edge. Middle-drag to grab the map, right-drag to pan faster, left-drag to box-select, hold Shift to rotate, and scroll to zoom. On touchscreens, drag to pan and pinch to zoom, or tap Box select to drag a selection.",
             )}</p>
             <p>${localized(
-              "小地图旁可切换斜视或俯视，点小地图可移动镜头。箭头指向落点，圆圈标出射程或盘旋航线。鼠标悬停或触屏轻点可查看名称。横屏手牌在侧栏滚动，竖屏手牌可在底部横滑。",
-              "Use the minimap controls to change the viewing angle or tap the minimap to move the camera. The arrow marks the destination, and the rings show attack range or patrol paths. Hover or tap to see names. Scroll the side hand in landscape or swipe the bottom hand in portrait.",
+              "小地图旁可切换斜视或俯视，点小地图可移动镜头。箭头指向落点，圆圈标出射程或盘旋航线。鼠标悬停或触屏轻点可查看单位型号或地标名称，选中的单位也显示型号。横屏手牌在侧栏滚动，竖屏手牌可在底部横滑。",
+              "Use the minimap controls to change the viewing angle or tap the minimap to move the camera. The arrow marks the destination, and the rings show attack range or patrol paths. Hover or tap to see a unit’s model or a landmark’s name. Selected units also show their model. Scroll the side hand in landscape or swipe the bottom hand in portrait.",
             )}</p>
           </div>
         </div>
@@ -373,9 +377,8 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement): v
         section.setAttribute('aria-labelledby', title.id);
         const grid = document.createElement('div');
         grid.className = 'guide-card-grid';
-        const entries = getCardDefs(team)
-          .sort((first, second) => first.stars - second.stars)
-          .map((card) => makeCardEntry(card, () => showCardDetails(card, team)));
+        const entries = cardsInDisplayOrder(team)
+          .map((card) => makeCardEntry(card, team, () => showCardDetails(card, team)));
         grid.append(...entries.map((entry) => entry.el));
         section.append(title, grid);
         catalog.append(section);
@@ -411,7 +414,7 @@ function catalogPortrait(model: CardModel, loading: 'lazy' | 'eager'): HTMLImage
   return portrait;
 }
 
-function makeCardEntry(card: CardDef, showDetails: () => void): CatalogEntry {
+function makeCardEntry(card: CardDef, team: Team, showDetails: () => void): CatalogEntry {
   const cardType = getCardType(card);
   const effect = isEffectCard(card);
   const entry = document.createElement('article');
@@ -423,14 +426,15 @@ function makeCardEntry(card: CardDef, showDetails: () => void): CatalogEntry {
   const title = document.createElement('h4');
   const chineseName = getCardDisplayName(card, 'zh');
   const englishName = getCardDisplayName(card, 'en');
-  bindTranslation(title, 'text', chineseName, englishName);
+  const { designation, equipment, labels } = createCardName(card, team);
+  title.append(designation, equipment);
   const header = document.createElement('header');
   header.append(portrait, title);
 
   const openDetails = document.createElement('button');
   openDetails.className = 'guide-card-hit';
   openDetails.type = 'button';
-  bindTranslation(openDetails, 'aria-label', `查看${chineseName}详情`, `View ${englishName} details`);
+  bindTranslation(openDetails, 'aria-label', `查看${chineseName}详情。${labels[0]}`, `View ${englishName} details. ${labels[1]}`);
   openDetails.setAttribute('aria-haspopup', 'dialog');
   entry.addEventListener('click', showDetails);
 
@@ -458,7 +462,6 @@ function unitCardSummary(card: UnitDef): GuideStat[] {
 
 function unitDetailStats(card: UnitDef): GuideStat[] {
   const fields: GuideStat[] = [
-    ['heart', card.hp],
     ['battle', card.damage],
     ['shield', card.armor],
     ['pierce', card.armorPen],
@@ -479,19 +482,29 @@ function unitDetailStats(card: UnitDef): GuideStat[] {
   if (card.flightAltitude > 0 && isPatrolAircraft(card.model)) {
     fields.unshift(['range', aircraftPatrolRadius(card), '', alternateStatInfo.patrol]);
   }
+  const rates = missileInterceptRates(card.model);
+  if (rates) {
+    const meaning: Translation = ['每车对每枚来弹的一次拦截成功率，0.6 表示 60%。', 'Chance of success per launcher per incoming missile. A value of 0.6 means 60%.'];
+    for (const [key, label] of [
+      ['cruise', ['拦截巡航', 'Cruise intercept']],
+      ['supersonicCruise', ['拦截超音速', 'Supersonic intercept']],
+      ['ballistic', ['拦截弹道', 'Ballistic intercept']],
+    ] as const) fields.push(['shield', rates[key], '', { label, meaning }]);
+  }
   const detection = detectionMultiplier(card.model);
   if (detection < 1) fields.unshift(['stealth', detection]);
   if (card.damage === 0) fields.unshift(['bow', ['无攻击', 'Unarmed']]);
   else if (targetsOnlyVehicles(card.model)) fields.unshift(['bow', ['仅车辆', 'Vehicles only']]);
   else if (targetsVehiclesAndHelicopters(card.model)) fields.unshift(['bow', ['车辆和直升机', 'Vehicles and helicopters']]);
   else if (isGroundAttackFighter(card.model)) fields.unshift(['bow', ['仅对地', 'Ground only']]);
+  else if (rates) fields.unshift(['bow', ['飞机和导弹卡来弹', 'Aircraft and missile cards']]);
   else if (targetsOnlyAir(card)) fields.unshift(['bow', ['仅对空', 'Air only']]);
   else if (isAntiTankInfantry(card.model)) fields.unshift(['bow', ['步兵除外', 'Excludes infantry']]);
-  return fields;
+  return [['heart', card.hp], ...fields];
 }
 
 function missileStats(card: EffectCardDef, compact: boolean): GuideStat[] {
-  const highArc = card.id === 'df11';
+  const highArc = card.missileClass === 'ballistic';
   const trajectory: Translation = highArc
     ? ['高抛', compact ? 'High' : 'High arc']
     : ['低空', compact ? 'Low' : 'Low flight'];
@@ -507,16 +520,11 @@ function missileStats(card: EffectCardDef, compact: boolean): GuideStat[] {
 
 function makeStats(card: CardDef, compact = true): HTMLDListElement {
   const stats = document.createElement('dl');
-  const type = getCardType(card);
   const effect = isEffectCard(card);
   const unitSummary = compact && !effect;
   const specificFields = effect ? missileStats(card, compact) : compact ? unitCardSummary(card) : unitDetailStats(card);
   const costInfo: StatInfo = unitSummary ? { ...statInfo.bolt, label: ['花费', 'Cost'] } : statInfo.bolt;
   const fields: GuideStat[] = [['star', card.stars, [' 星', '★']], ['bolt', card.cost, '', costInfo], ...specificFields];
-  if (!compact || effect) {
-    const typeLabel: Translation = [cardTypeName(type, 'zh'), compact ? 'Support' : cardTypeName(type, 'en')];
-    fields.unshift(['tag', typeLabel, '', alternateStatInfo.cardType]);
-  }
   for (const [symbol, value, suffix = '', { label, meaning } = statInfo[symbol]] of fields) {
     const [chinese, english] = asTranslation(value);
     if ((!compact && !effect && symbol !== 'bolt' && chinese === '0' && english === '0')
@@ -577,9 +585,8 @@ function mountCardDetails(root: HTMLElement): (card: CardDef, team: Team) => voi
 
   return (card, team) => {
     const model = isEffectCard(card) ? card.id : card.model;
-    const chineseName = getCardDisplayName(card, 'zh');
-    const englishName = getCardDisplayName(card, 'en');
-    bindTranslation(title, 'text', chineseName, englishName);
+    const { designation, equipment } = createCardName(card, team);
+    title.replaceChildren(designation, equipment);
     dialog.dataset.team = team;
     stats.querySelector('dl')?.remove();
     stats.append(makeStats(card, false));

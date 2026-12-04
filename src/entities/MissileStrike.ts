@@ -5,7 +5,9 @@ import { BATTLE_MODEL_SCALE } from '../models/PieceDesign';
 import { createEffectSprite, WeaponImpact } from './WeaponEffects';
 
 const styles = {
+  mgm140: { lift: 14, color: 0xffc783, smoke: 0xa8a59b },
   df11: { lift: 13.5, color: 0xffa052, smoke: 0xa69b8b },
+  cj1000: { lift: 2.7, color: 0xffdc9b, smoke: 0xa8a69a },
   tomahawk: { lift: 2.35, color: 0x9addff, smoke: 0xa0afb1 },
 } as const;
 const minFlightTime = 0.12;
@@ -118,7 +120,7 @@ export class MissileStrike {
   }
 
   private pointAt(progress: number, point: THREE.Vector3): void {
-    const highArc = this.card.id === 'df11';
+    const highArc = this.card.missileClass === 'ballistic';
     const height = highArc
       ? 4 * progress * (1 - progress)
       : THREE.MathUtils.smoothstep(progress, 0, 0.20) * (1 - THREE.MathUtils.smoothstep(progress, 0.76, 1));

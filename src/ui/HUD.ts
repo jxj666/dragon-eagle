@@ -3,7 +3,7 @@
 
 import * as THREE from 'three';
 import { version as appVersion } from '../../package.json';
-import { ARENA_MAPS, ArenaMap, BASE_PROGRESSION, DEFAULT_AI_DIFFICULTY, ELIXIR, getBaseUpgradeCost, getCardDefs, MatchResult, Team } from '../config';
+import { ARENA_MAPS, ArenaMap, BASE_PROGRESSION, DEFAULT_AI_DIFFICULTY, ELIXIR, getBaseUpgradeCost, MatchResult, Team } from '../config';
 import type { AIDifficulty, ArenaSize } from '../config';
 import { EventBus } from '../core/EventBus';
 import { DEFAULT_VIEW_ANGLE, VIEW_ANGLES, type PointerPosition } from '../core/OrbitCamera';
@@ -13,7 +13,7 @@ import { Tower } from '../entities/Tower';
 import { Unit } from '../entities/Unit';
 import { EditorPage } from './EditorPage';
 import { CardArtwork } from './CardArtwork';
-import { getCardDisplayName, getCardIdentity, getCardVariantSuffix } from './CardIdentity';
+import { cardsInDisplayOrder, createCardName, getCardDisplayName, getCardIdentity } from './CardIdentity';
 import { mountFullscreenButton } from './Fullscreen';
 import { mountGameGuide } from './GameGuide';
 import { icon } from './Icons';
@@ -23,7 +23,7 @@ import {
 } from './Language';
 import { Minimap } from './Minimap';
 import type { MinimapState } from './Minimap';
-import { aircraftPatrolRadius, detectionMultiplier, isGroundAttackFighter, pieceFamily, targetsOnlyVehicles, targetsVehiclesAndHelicopters } from '../models/PieceDesign';
+import { aircraftPatrolRadius, detectionMultiplier, isGroundAttackFighter, pieceFamily } from '../models/PieceDesign';
 import { TownModel } from '../models/TownModel';
 import type { ElixirState } from '../systems/EconomySystem';
 import type { GameAudio } from '../audio/GameAudio';
@@ -462,6 +462,11 @@ export class HUD {
       this.showToast(`${side}占领了一座城镇`, t.team === this.playerTeam ? 'You captured a town' : 'The enemy captured a town');
     });
     this.events.on('unit-spawned', (u: Unit) => this.registerUnitLabel(u));
+    this.events.on('airlift-lost', ({ team, model }: { team: Team; model: 'c17' | 'y20' }) => {
+      if (team !== this.playerTeam) return;
+      if (model === 'c17') this.showToast('C-17A 被击落，标枪步兵空降失败', 'C-17A shot down. Airborne Javelin lost.');
+      else this.showToast('运-20 被击落，ZBD-03 空投失败', 'Y-20 shot down. ZBD-03 airdrop lost.');
+    });
     this.events.on('unit-dead', (u: Unit) => {
       const label = this.labels.get(u.id);
       if (label) {
@@ -477,7 +482,7 @@ export class HUD {
     this.cardList.replaceChildren();
     this.cards = [];
     this.selected = null;
-    for (const card of getCardDefs(this.playerTeam)) {
+    for (const card of cardsInDisplayOrder(this.playerTeam)) {
       if (card.stars === this.cardTier) this.drawCard(card);
     }
     if (!this.cards.length) {
@@ -513,6 +518,12 @@ export class HUD {
     const detail: Translation = effect ? [
       `速度 ${def.speed}/s · 圆锥精度 ${def.maxDeviation} · 爆炸直径 ${MISSILE_BLAST_DIAMETER} · 地面友伤`,
       `Speed ${def.speed}/s · Accuracy cone ${def.maxDeviation} · Blast diameter ${MISSILE_BLAST_DIAMETER} · Ground friendly fire`,
+    ] : def.model === 'airborneJavelin' ? [
+      'C-17A 到点投伞，1 秒后标枪步兵落地。投放前被击落则空降失败，不退费。',
+      'C-17A airdrop. The Javelin soldier lands one second after release. Losing the aircraft before release forfeits the cost.',
+    ] : def.model === 'zbd03' ? [
+      '运-20 到点投伞，1 秒后战车落地。投放前运输机被击落则部署失败，不退费。',
+      'A Y-20 drops the IFV by parachute. It lands one second later. Losing the transport before release forfeits the card cost.',
     ] : family === 'recon' ? [
       `盘旋半径 ${patrolRadius} · 视野 ${def.visionRange} · 无攻击`,
       `Patrol radius ${patrolRadius} · Vision ${def.visionRange} · Unarmed`,
@@ -523,18 +534,12 @@ export class HUD {
     ] : family === 'helicopter' && def.flightAltitude > 0 ? [
       '到达后悬停 · 滞空消耗自持力', 'Hovers on arrival · Endurance drains while airborne',
     ] : def.deploymentTime > 0 ? [`部署 ${def.deploymentTime} 秒`, `Setup ${def.deploymentTime}s`] : ['', ''];
-    const [designationZh, weaponTypeZh] = getCardIdentity(def, 'zh');
-    const [designationEn, weaponTypeEn] = getCardIdentity(def, 'en');
+    const { designation, equipment, labels } = createCardName(def, this.playerTeam);
     const detection = effect ? 1 : detectionMultiplier(def.model);
     const zhStats = [getCardDisplayName(def, 'zh'), cardTypeName(type, 'zh'), `${def.stars} 星`, `${def.cost} 行动点`, infantry ? '部署 1 名步兵' : '', detail[0]];
     const enStats = [getCardDisplayName(def, 'en'), cardTypeName(type, 'en'), `${def.stars}★`, `${def.cost} AP`, infantry ? 'Deploy 1 soldier' : '', detail[1]];
-    if (!effect && targetsOnlyVehicles(def.model)) {
-      zhStats.push('仅攻击车辆');
-      enStats.push('Vehicles only');
-    } else if (!effect && targetsVehiclesAndHelicopters(def.model)) {
-      zhStats.push('仅攻击车辆和直升机');
-      enStats.push('Vehicles and helicopters only');
-    }
+    zhStats.push(labels[0]);
+    enStats.push(labels[1]);
     if (detection < 1) {
       zhStats.push(`隐身系数 ${detection}`);
       enStats.push(`Detection ×${detection}`);
@@ -553,22 +558,6 @@ export class HUD {
     const name = document.createElement('span');
     name.className = 'card-name';
     name.setAttribute('aria-hidden', 'true');
-    const designation = document.createElement('span');
-    designation.className = 'card-designation';
-    const model = document.createElement('span');
-    model.className = 'card-model';
-    bindTranslation(model, 'text', designationZh, designationEn);
-    designation.append(model);
-    const variantZh = getCardVariantSuffix(def, 'zh');
-    if (variantZh) {
-      const variant = document.createElement('span');
-      variant.className = 'card-variant';
-      bindTranslation(variant, 'text', variantZh, getCardVariantSuffix(def, 'en'));
-      designation.append(variant);
-    }
-    const equipment = document.createElement('span');
-    equipment.className = 'card-weapon-type';
-    bindTranslation(equipment, 'text', `· ${weaponTypeZh}`, `· ${weaponTypeEn}`);
     name.append(designation, equipment);
     card.append(this.artwork.create(effect ? def.id : def.model, this.playerTeam), stars, cost, name);
     const entry = { def, el: card };
@@ -802,7 +791,7 @@ export class HUD {
     if (!inspection.name && shown) {
       const name = document.createElement('span');
       name.className = 'world-unit-name';
-      bindTranslation(name, 'text', getCardDisplayName(unit.stats, 'zh'), getCardDisplayName(unit.stats, 'en'));
+      bindTranslation(name, 'text', getCardIdentity(unit.stats, 'zh')[0], getCardIdentity(unit.stats, 'en')[0]);
       label.el.appendChild(name);
       inspection.name = name;
     }

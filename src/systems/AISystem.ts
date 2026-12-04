@@ -7,7 +7,7 @@ import type { AIDifficulty, UnitStats } from '../config';
 import { isEffectCard, MISSILE_BLAST_DIAMETER, type CardDef, type EffectCardDef } from '../data/EffectCards';
 import { clampToArena, groundDistanceSquared, type GroundPoint } from '../core/Arena';
 import { EventBus } from '../core/EventBus';
-import { aircraftPatrolRadius, canEngageTarget, isReconDesign, isSniperInfantry, targetsOnlyAir } from '../models/PieceDesign';
+import { airliftCarrier, aircraftPatrolRadius, canEngageTarget, isReconDesign, isSniperInfantry, targetsOnlyAir, TRANSPORT_FLIGHT_SPEED } from '../models/PieceDesign';
 import type { BattleMapState } from './BattleSystem';
 
 const profiles = {
@@ -52,7 +52,8 @@ function hasEnemyInRange(unit: ObservedUnit, opponents: readonly ObservedUnit[])
 
 function townPatrolWaypoints(site: Site, unit: ObservedUnit, arena: ArenaMap): GroundPoint[] {
   const start = Math.atan2(unit.pos.z - site.pos.z, unit.pos.x - site.pos.x);
-  const step = 2 * Math.PI / townPatrolStops;
+  const direction = Math.random() < 0.5 ? 1 : -1;
+  const step = direction * 2 * Math.PI / townPatrolStops;
   // The chord between consecutive waypoints should also clear the town footprint.
   const radius = Math.max((site.radius + site.occupyRadius) / 2, (site.radius + unit.radius + 0.1) / Math.cos(step / 2));
   return Array.from({ length: townPatrolStops }, (_, index) => {
@@ -216,8 +217,9 @@ function unitPlacement(
       if (blocked) continue;
 
       const path = closestPass(destination, entry, patrol);
-      const travel = path / speed;
-      const supplyOnArrival = availableSupply - path * 1.08 * card.moveSupply;
+      const airlift = !current && airliftCarrier(card.model);
+      const travel = airlift ? path / TRANSPORT_FLIGHT_SPEED + 1 : path / speed;
+      const supplyOnArrival = airlift ? availableSupply : availableSupply - path * 1.08 * card.moveSupply;
       if (supplyOnArrival <= 0) continue;
       const travelCost = Math.min(100, travel + card.deploymentTime) * (defending ? 0.24 : 0.11);
       const distanceCost = capturing ? 0 : Math.abs(distanceToAnchor - ideal) * (patrol ? 0.07 : 0.16);

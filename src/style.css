@@ -331,7 +331,7 @@ body {
   text-shadow: 0 1px 3px #05080a;
 }
 
-.card-designation {
+.card .card-designation {
   display: flex;
   min-width: 0;
 }
@@ -341,21 +341,39 @@ body {
   white-space: pre;
 }
 
-.card-model,
-.card-weapon-type {
+.card .card-model,
+.card .card-equipment-text {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.card-weapon-type {
+.card .card-equipment {
+  display: flex;
+  min-width: 0;
+  align-items: center;
   color: #dcd3b9;
   font-size: 0.9em;
   font-weight: 650;
 }
 
+.card-targets {
+  display: inline-flex;
+  gap: 1px;
+  margin-inline-start: .25em;
+  vertical-align: -.12em;
+  color: #eac68b;
+}
+
+.card .card-targets {
+  flex: none;
+}
+
 /* 提示 toast */
+.target-legend > span { display: inline-block; margin-inline-end: .4em; }
+.target-legend .ui-icon { vertical-align: -.12em; }
+
 #toast {
   position: absolute;
   top: 90px;

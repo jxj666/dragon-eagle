@@ -117,7 +117,7 @@ export function buildArenaDecor({ width, depth }: ArenaMap, sites: readonly Foot
   const clearings: Footprint[] = [];
   const random = seededRandom(Math.floor(Math.random() * 0x100000000));
   const transform = new THREE.Object3D();
-  const occupied = [...sites, ...terrain.puddles];
+  const occupied = [...sites, ...terrain.waterObstacles];
   const place = (kind: DecorKind, x: number, z: number) => {
     if (Math.abs(x) > width / 2 - 0.75 || Math.abs(z) > depth / 2 - 0.75) return;
     if (occupied.some((site) => overlaps({ x, z }, 2.2, site))) return;

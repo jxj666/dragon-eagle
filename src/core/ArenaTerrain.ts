@@ -25,27 +25,41 @@ function noiseAt(x: number, z: number, seed: number): number {
   return north * (1 - v) + south * v;
 }
 
-export interface WaterPuddle extends Footprint {
+interface WaterLobe extends Footprint {
   readonly capsule: NonNullable<Footprint['capsule']>;
+}
+
+export interface WaterPuddle {
+  readonly pos: Footprint['pos'];
+  readonly lobes: readonly WaterLobe[];
 }
 
 function makePuddles({ width, depth, puddleCount }: ArenaMap, sites: readonly Footprint[], seed: number): WaterPuddle[] {
   const puddles: WaterPuddle[] = [];
   let sample = 0;
   const random = () => (noiseAt(sample++, 0, seed ^ 0x729a4ce1) + 1) / 2;
+  const spacing = Math.sqrt(width * depth / puddleCount);
   for (let attempt = 0; puddles.length < puddleCount && attempt < 512; attempt++) {
-    const radius = 0.5 + random();
-    const halfLength = (3 + 3 * random()) / 2 - radius;
-    const angle = Math.PI * random();
-    const inset = 6 + radius + halfLength;
-    const puddle: WaterPuddle = {
-      pos: { x: (random() - 0.5) * (width - 2 * inset), z: (random() - 0.5) * (depth - 2 * inset) },
-      radius,
-      capsule: { x: Math.cos(angle), z: Math.sin(angle), halfLength },
-    };
-    if (sites.some((site) => overlaps(site.pos, site.radius + 1, puddle))) continue;
-    if (puddles.some((other) => overlaps(other.pos, other.capsule.halfLength + other.radius + 3, puddle))) continue;
-    puddles.push(puddle);
+    const pos = { x: (random() - 0.5) * width, z: (random() - 0.5) * depth };
+    const scale = spacing * (0.012 + 0.078 * random() ** 1.5);
+    const heading = random() * Math.PI * 2;
+    const count = 2 + Math.floor(random() * 4);
+    const lobes: WaterLobe[] = [];
+    for (let i = 0; i < count; i++) {
+      const angle = heading + (i + 0.7 * random()) * Math.PI * 2 / count;
+      const x = Math.cos(angle);
+      const z = Math.sin(angle);
+      const radius = scale * (0.34 + 0.57 * random());
+      const halfLength = scale * (0.08 + 0.70 * random());
+      // Every lobe begins at the same point, giving the union a continuous radial outline.
+      lobes.push({ pos: { x: pos.x + halfLength * x, z: pos.z + halfLength * z },
+        radius, capsule: { x, z, halfLength } });
+    }
+    const reach = Math.max(...lobes.map(lobe => lobe.radius + 2 * lobe.capsule.halfLength));
+    if (Math.abs(pos.x) + reach + 6 > width / 2 || Math.abs(pos.z) + reach + 6 > depth / 2) continue;
+    if (sites.some(site => lobes.some(lobe => overlaps(site.pos, site.radius + 1, lobe)))) continue;
+    if (puddles.some(other => other.lobes.some(lobe => overlaps(pos, reach + 3, lobe)))) continue;
+    puddles.push({ pos, lobes });
   }
   return puddles;
 }
@@ -57,6 +71,7 @@ export class ArenaTerrain {
   readonly width: number;
   readonly depth: number;
   readonly puddles: readonly WaterPuddle[];
+  readonly waterObstacles: readonly Footprint[];
   private readonly heights: Float32Array;
 
   constructor(arena: ArenaMap, sites: readonly Footprint[], seed = Math.floor(Math.random() * 0x100000000)) {
@@ -67,7 +82,8 @@ export class ArenaTerrain {
     this.rows = Math.ceil(depth / targetSpacing);
     this.heights = new Float32Array((this.columns + 1) * (this.rows + 1));
     this.puddles = makePuddles(arena, sites, seed);
-    const flattened = [...sites, ...this.puddles];
+    this.waterObstacles = this.puddles.flatMap(puddle => puddle.lobes);
+    const flattened = [...sites, ...this.waterObstacles];
     const stepX = width / this.columns;
     const stepZ = depth / this.rows;
     // Include a cell diagonal so any triangle beneath a building stays flat.

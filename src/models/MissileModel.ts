@@ -6,12 +6,26 @@ import { MODEL_DETAIL } from './ModelDetail';
 type Outline = readonly (readonly [number, number])[];
 
 const profiles = {
+  mgm140: {
+    body: 0x676d55, nose: 0x7a806b, trim: 0x494e40, band: 0xa9a491,
+    radius: 0.163, length: 1.09, join: 0.12,
+    shell: [[0, -0.5], [0.83, -0.5], [1, -0.44], [1, 0.12]],
+    cap: [[1, 0.12], [0.91, 0.22], [0.63, 0.35], [0.26, 0.46], [0, 0.50]],
+    tail: [[0.91, -0.47], [1.68, -0.48], [1.38, -0.35], [0.95, -0.28]],
+  },
   df11: {
     body: 0x78846b, nose: 0xc4c5ba, trim: 0x535f51, band: 0x9a9d83,
     radius: 0.157, length: 1.23, join: 0.13,
     shell: [[0, -0.5], [0.77, -0.5], [0.94, -0.48], [1, -0.437], [1, 0.13]],
     cap: [[1, 0.13], [0.95, 0.19], [0.81, 0.26], [0.62, 0.34], [0.42, 0.416], [0.21, 0.478], [0.08, 0.496], [0, 0.50]],
     tail: [[0.87, -0.474], [1.64, -0.474], [1.63, -0.415], [1.23, -0.328], [0.93, -0.297]],
+  },
+  cj1000: {
+    body: 0x747d68, nose: 0x929b86, trim: 0x52594f, band: 0xa5ae94,
+    radius: 0.095, length: 1.40, join: 0.18,
+    shell: [[0, -0.5], [0.8, -0.5], [1, -0.43], [1, 0.18]],
+    cap: [[1, 0.18], [0.8, 0.31], [0.4, 0.43], [0, 0.5]],
+    tail: [[0.9, -0.48], [2.1, -0.46], [1.7, -0.37], [0.95, -0.31]],
   },
   tomahawk: {
     body: 0xb8c1c5, nose: 0xa1adb2, trim: 0x54616a, band: 0x859b9f,
@@ -73,7 +87,7 @@ export function buildMissileModel(variant: MissileVariant): THREE.Group {
   }
   model.add(new THREE.Mesh(mergeGeometries(seams), stripe));
   for (const seam of seams) seam.dispose();
-  if (variant === 'tomahawk') {
+  if (variant === 'tomahawk' || variant === 'cj1000') {
     const sweptWing = [[0.89, -0.09], [3.16, -0.132], [3.21, -0.068], [2.14, 0.077], [0.92, 0.143]] as const;
     const intake = new THREE.Mesh(new THREE.BoxGeometry(radius * 0.89, length * 0.183, radius * 0.45), fairing);
     intake.position.set(0, length * -0.284, radius * 0.92);
