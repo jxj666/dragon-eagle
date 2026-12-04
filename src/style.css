@@ -332,9 +332,27 @@ body {
 }
 
 .card-designation {
+  display: flex;
+  min-width: 0;
+}
+
+.card-variant {
+  flex: none;
+  white-space: pre;
+}
+
+.card-model,
+.card-weapon-type {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.card-weapon-type {
+  color: #dcd3b9;
+  font-size: 0.9em;
+  font-weight: 650;
 }
 
 /* 提示 toast */
@@ -448,23 +466,6 @@ body {
 
 .guide-rule-panels > div + div {
   margin-top: 14px;
-}
-
-.guide-map-table {
-  width: 100%;
-  max-width: 475px;
-  margin-top: 8px;
-  border-collapse: collapse;
-  text-align: left;
-}
-
-.guide-map-table :is(th, td) {
-  border-bottom: 1px solid #465976;
-  padding: 5px 10px;
-}
-
-.guide-map-table thead {
-  background: #293953;
 }
 
 .guide-catalog h3 {
@@ -962,7 +963,7 @@ body {
 }
 
 .world-label--unit {
-  align-items: flex-start;
+  align-items: stretch;
 }
 
 .world-label--changing-deployment::before {
@@ -993,7 +994,6 @@ body {
 
 .world-label--unit .supply-bar {
   height: 2px;
-  width: 26px;
   overflow: hidden;
 }
 
@@ -1397,12 +1397,6 @@ body {
   .guide-content {
     min-height: 0;
     padding-top: 12px;
-  }
-
-  .guide-map-table :is(th, td) {
-    padding-inline: 4px;
-    font-size: 12px;
-    overflow-wrap: anywhere;
   }
 
   .guide-card-grid {

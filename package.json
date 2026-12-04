@@ -1,9 +1,10 @@
 {
   "name": "long-eagle",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "description": "龙与鹰 - 可爱3D兵棋策略游戏（类皇室战争 / 部落冲突）",
+  "author": "靳小健 <228322991@qq.com>",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

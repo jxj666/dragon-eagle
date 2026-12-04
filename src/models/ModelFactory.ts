@@ -117,9 +117,10 @@ export function buildArenaDecor({ width, depth }: ArenaMap, sites: readonly Foot
   const clearings: Footprint[] = [];
   const random = seededRandom(Math.floor(Math.random() * 0x100000000));
   const transform = new THREE.Object3D();
+  const occupied = [...sites, ...terrain.puddles];
   const place = (kind: DecorKind, x: number, z: number) => {
     if (Math.abs(x) > width / 2 - 0.75 || Math.abs(z) > depth / 2 - 0.75) return;
-    if (sites.some((site) => overlaps({ x, z }, 2.2, site))) return;
+    if (occupied.some((site) => overlaps({ x, z }, 2.2, site))) return;
     const size = THREE.MathUtils.lerp(0.8, 1.24, random()) * 0.25;
     transform.position.set(x, terrain.heightAt(x, z), z);
     transform.rotation.y = random() * Math.PI * 2;
@@ -135,7 +136,7 @@ export function buildArenaDecor({ width, depth }: ArenaMap, sites: readonly Foot
         x: (random() - 0.5) * (width - 2 * sideInset),
         z: side * THREE.MathUtils.lerp(radius + 0.75, depth / 2 - sideInset, random()),
       };
-      if (sites.some((site) => overlaps(pos, radius + 2.2, site))) continue;
+      if (occupied.some((site) => overlaps(pos, radius + 2.2, site))) continue;
       if (clearings.some((clearing) => overlaps(pos, radius + 1.4, clearing))) continue;
       clearings.push({ pos, radius });
       return pos;

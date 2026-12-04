@@ -1,4 +1,5 @@
 // ============ 游戏主类：编排渲染、系统与输入 ============
+// 作者 靳小健 228322991@qq.com
 
 import * as THREE from 'three';
 import { ARENA_MAPS, BASE_PROGRESSION, MAP_SCALE, type AIDifficulty, ArenaMap, MatchResult, Team, getArenaViewScale, reloadUnitDefs } from '../config';
@@ -14,6 +15,7 @@ import { AISystem } from '../systems/AISystem';
 import { HUD } from '../ui/HUD';
 import { CardArtwork } from '../ui/CardArtwork';
 import { buildArenaDecor, buildArenaOutline, buildGround, buildGroundGeometry } from '../models/ModelFactory';
+import { ArenaWater } from '../models/ArenaWater';
 import type { WeaponKind } from '../models/PieceDesign';
 import { DeploymentIndicator } from '../entities/DeploymentIndicator';
 import type { Tower } from '../entities/Tower';
@@ -31,6 +33,7 @@ export class Game {
   private readonly sun = new THREE.DirectionalLight(0xfff2df, 1.4);
   private readonly arenaOutline = buildArenaOutline(ARENA_MAPS.small.width, ARENA_MAPS.small.depth);
   private readonly ground: ReturnType<typeof buildGround>;
+  private readonly water = new ArenaWater();
   private readonly rain: Rain;
   private readonly selectedUnits = new Set<Unit>();
   private selectionFromBox = false;
@@ -89,7 +92,8 @@ export class Game {
     // 系统
     this.battle = new BattleSystem(this.scene, this.events, this.arena);
     this.ground = buildGround(groundSize, this.battle.terrain);
-    this.scene.add(this.ground.mesh, this.arenaOutline);
+    this.water.reset(this.battle.terrain.puddles);
+    this.scene.add(this.ground.mesh, this.arenaOutline, this.water.mesh);
     this.rain = new Rain(this.scene);
     this.refreshArenaDecor();
     this.deploymentIndicator = new DeploymentIndicator(this.scene);
@@ -352,6 +356,7 @@ export class Game {
   private refreshTerrain(): void {
     this.ground.mesh.geometry.dispose();
     this.ground.mesh.geometry = buildGroundGeometry(groundSize, this.battle.terrain);
+    this.water.reset(this.battle.terrain.puddles);
     this.refreshArenaDecor();
   }
 
@@ -436,6 +441,7 @@ export class Game {
       const opponent = this.opponentTeam;
       const rainIntensity = this.rain.update(dt, this.camera.focus, view.position.distanceTo(this.camera.focus));
       this.ground.setWetness(rainIntensity);
+      this.water.update(dt, rainIntensity);
       this.economy.update(dt, this.battle.getElixirBonus(this.playerTeam));
       this.ai.update(
         dt, opponent, this.battle.getElixirBonus(opponent), this.arena,

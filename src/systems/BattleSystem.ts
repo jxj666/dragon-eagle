@@ -1,4 +1,5 @@
 // ============ 战斗系统 ============
+// 作者 靳小健 228322991@qq.com
 // 管理单位、据点、弹道、共享视野和胜负判定。
 
 import * as THREE from 'three';
@@ -21,7 +22,7 @@ import { TownModel } from '../models/TownModel';
 import { townLandmarks } from '../models/TownLandmarks';
 import { buildUnitModel, MAIN_ROTOR_NAME, MUZZLE_NAME, TAIL_ROTOR_NAME } from '../models/UnitModels';
 import { InfantryMotion } from '../models/InfantryMotion';
-import { aircraftPatrolRadius, BATTLE_MODEL_SCALE, detectionMultiplier, INFANTRY_MODEL_SCALE, pieceFamily, pieceWeapon } from '../models/PieceDesign';
+import { aircraftPatrolRadius, BATTLE_MODEL_SCALE, detectionMultiplier, INFANTRY_MODEL_SCALE, isAmphibiousDesign, pieceFamily, pieceWeapon } from '../models/PieceDesign';
 import { EventBus } from '../core/EventBus';
 import type { MinimapState } from '../ui/Minimap';
 
@@ -35,6 +36,7 @@ export interface BattleMapState extends MinimapState {
   readonly units: ReadonlyArray<MinimapState['units'][number] & {
     id: string;
     returning: boolean;
+    counterattacking: boolean;
     deployed: boolean;
     flying: boolean;
     altitude: number;
@@ -66,6 +68,10 @@ interface DeploymentPlan {
 }
 
 type Destination = { destination: GroundPoint; arrivalArea?: Footprint };
+
+function usesLandRoutes({ flightAltitude, model }: UnitStats): boolean {
+  return flightAltitude === 0 && !isAmphibiousDesign(model);
+}
 
 interface TownCombat {
   groundFight: boolean;
@@ -232,6 +238,7 @@ export class BattleSystem {
       }
     }
 
+    if (usesLandRoutes(stats) && this.terrain.puddles.some((puddle) => overlaps(destination, radius, puddle))) return null;
     const arrivalSite = blockingSite ?? (stats.flightAltitude === 0
       ? this.towers.find((site) => !site.isMainBase && site.alive() &&
         groundDistanceSquared(destination, site.pos) <= site.occupyRadius ** 2)
@@ -257,8 +264,17 @@ export class BattleSystem {
   planMovement(units: readonly Unit[], team: Team, point: GroundPoint) {
     if (this.finished || !units.length || !inArena(point, this.arena)) return null;
     const lead = units.find((unit) => !unit.flying) ?? units[0];
-    const placement = this.resolveDestination(point, team, lead.stats, lead.radius);
+    let placement = this.resolveDestination(point, team, lead.stats, lead.radius);
+    if (!placement && units.length > 1) placement = this.formationPlacement(lead, point, [], []);
     if (!placement) return null;
+    if (units.length === 1) {
+      const destination = placement.destination;
+      const blockers = this.units.filter((other) => other !== lead && other.alive() &&
+        this.sameCollisionLayer(lead.pos.y, other.pos.y) && (other.team === team || this.visibleEnemies[team].has(other)));
+      if (blockers.some((other) => overlaps(destination, lead.radius, { pos: other.orderedDestination ?? other.pos, radius: other.radius }))) {
+        placement = this.formationPlacement(lead, destination, [], blockers) ?? placement;
+      }
+    }
     const ranges = units.map((unit) => this.attackRadii(unit.stats));
     return {
       team, ...placement,
@@ -528,7 +544,8 @@ export class BattleSystem {
   }
 
   private damageUnit(unit: Unit, damage: number, attacker?: AttackTarget): void {
-    unit.takeDamage(Math.max(0, damage - this.unitDamageReduction(unit)), attacker);
+    const visible = attacker?.alive() && this.canSeeTarget(unit.team, attacker) ? attacker : undefined;
+    unit.takeDamage(Math.max(0, damage - this.unitDamageReduction(unit)), visible, unit.team !== this.playerTeam);
   }
 
   private resolveBaseDestruction(): void {
@@ -556,9 +573,12 @@ export class BattleSystem {
     };
   }
 
+  private readonly canSeeTarget = (team: Team, target: AttackTarget): boolean =>
+    this.inVision(team, target.pos, detectionMultiplier(target.model));
+
   private readonly findAttackTarget = (shooter: Unit, counter: AttackTarget | null): AttackTarget | null => {
     if (shooter.stats.damage <= 0) return null;
-    if (counter?.alive() && shooter.inAttackRange(counter) && this.inVision(shooter.team, counter.pos, detectionMultiplier(counter.model))) return counter;
+    if (counter?.alive() && shooter.inAttackRange(counter) && this.canSeeTarget(shooter.team, counter)) return counter;
     const priority = shooter.stats.attackPriority;
     const favorsHelicopters = priority === '空' && pieceFamily(shooter.stats.model) === 'helicopter';
     const visible = this.visibleEnemies[shooter.team];
@@ -606,11 +626,13 @@ export class BattleSystem {
       if (pos.y === 0) blockers.push(...sites);
       obstacles.set(pos.y, blockers);
     }
+    const landObstacles = [...(obstacles.get(0) ?? []), ...this.terrain.puddles];
     const towns = sites.filter((site) => !site.isMainBase);
     const fightingSites = new Map<Tower, TownCombat>();
     for (const u of this.units) {
       if (!u.alive()) continue;
-      const engagement = u.update(dt, obstacles.get(u.pos.y)!, this.findAttackTarget, raining);
+      const blockers = usesLandRoutes(u.stats) ? landObstacles : obstacles.get(u.pos.y)!;
+      const engagement = u.update(dt, blockers, this.findAttackTarget, raining, this.canSeeTarget);
       if (u.supply === 0 && !u.returning) {
         const base = this.findMainBase(u.team);
         if (base) u.beginReturn(this.returnPoint(base, u));
@@ -670,10 +692,7 @@ export class BattleSystem {
     const recipient = target.kind === 'unit' ? this.units.find((unit) => unit.id === target.id) : undefined;
     const shotTarget = recipient ? {
       ...target,
-      takeDamage: (amount: number) => {
-        const canSee = shooter.alive() && this.inVision(recipient.team, shooter.pos, detectionMultiplier(shooter.stats.model));
-        this.damageUnit(recipient, amount, canSee ? this.asTarget(shooter) : undefined);
-      },
+      takeDamage: (amount: number) => this.damageUnit(recipient, amount, this.asTarget(shooter)),
     } : target;
     const shot = new Projectile(from, shotTarget, weapon, damage, shooter.mesh.visible, this.isHitVisible(target),
       (position) => this.events.emit('combat-impact', { weapon, position }), shooterHeight - targetHeight, aircraftMissile);
@@ -806,6 +825,7 @@ export class BattleSystem {
       team: unit.team,
       id: unit.id,
       returning: unit.returning,
+      counterattacking: unit.team === team && unit.isCounterattacking,
       deployed: unit.team === team && !unit.isDeploying,
       kind: unit.flying ? 'aircraft' : pieceFamily(unit.stats.model) === 'infantry' ? 'infantry' : 'vehicle',
       changingDeployment: unit.isChangingDeployment,

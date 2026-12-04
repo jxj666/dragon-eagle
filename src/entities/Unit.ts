@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { ArenaMap, BATTLE, Team, UnitStats } from '../config';
-import { findLocalDetour, Footprint, GroundPoint, groundDistanceSquared, moveOnArena, overlaps } from '../core/Arena';
+import { ArenaMap, BATTLE, Team, UnitStats, rollPenetrationMultiplier } from '../config';
+import { approachPoint, canTravelDirectly, clampToArena, findArenaRoute, Footprint, GroundPoint, groundDistanceSquared, moveOnArena, overlaps } from '../core/Arena';
 import { aircraftPatrolRadius, canEngageTarget, deploysOnArrival, isPatrolAircraft, isSniperInfantry, pieceFamily, type PieceDesign } from '../models/PieceDesign';
 import {
   AIR_DEFENSE_COMBAT_ANGLE, AIR_DEFENSE_INFANTRY_COMBAT_ANGLE, AIR_DEFENSE_TURRET_NAME, ARTILLERY_BARREL_NAME,
@@ -25,8 +25,8 @@ type Engagement = { target: AttackTarget } & ({ fired: false } | { fired: true; 
 
 interface NavigationProgress {
   route: GroundPoint[];
-  bestDistance: number;
-  stalled: number;
+  goal: GroundPoint | null;
+  replanWait: number;
 }
 
 export class Unit implements Footprint {
@@ -47,6 +47,7 @@ export class Unit implements Footprint {
   private arrivalArea?: Footprint;
   private deploymentGoal: GroundPoint | null = null;
   private counterTarget: AttackTarget | null = null;
+  private pursuitTarget: AttackTarget | null = null;
   private bestArrivalDistance = Infinity;
   private arrivalWait = 0;
   private patrolCenter: GroundPoint | null = null;
@@ -76,8 +77,9 @@ export class Unit implements Footprint {
     this.supply = stats.supply;
     this.flying = stats.flightAltitude > 0;
     this.patrolAircraft = this.flying && isPatrolAircraft(stats.model);
-    this.consumesFlightSupply = this.flying && pieceFamily(stats.model) === 'helicopter';
     this.patrolRadius = aircraftPatrolRadius(stats);
+    this.consumesFlightSupply = this.flying && (pieceFamily(stats.model) === 'helicopter' ||
+      (this.patrolAircraft && this.patrolRadius === 0));
     this.setupOnArrival = deploysOnArrival(stats.model);
     const margin = this.patrolRadius ? 2 * (this.patrolRadius + radius + 0.05) : 0;
     this.movementBounds = { width: arena.width + margin, depth: arena.depth + margin };
@@ -99,8 +101,12 @@ export class Unit implements Footprint {
   }
 
   get isDeploying(): boolean {
-    return this.returning || this.deploymentGoal !== null ||
+    return this.returning || this.deploymentGoal !== null || this.needsToCloseRange() ||
       (this.setupOnArrival && this.combatProgress < this.stats.deploymentTime);
+  }
+
+  get isCounterattacking(): boolean {
+    return this.pursuitTarget !== null;
   }
 
   get orderedDestination(): Readonly<GroundPoint> | null {
@@ -132,6 +138,7 @@ export class Unit implements Footprint {
     this.setTravelGoal(goal, destination);
     this.arrivalArea = arrivalArea;
     this.counterTarget = null;
+    this.pursuitTarget = null;
     this.mesh.rotation.z = 0;
   }
 
@@ -145,6 +152,7 @@ export class Unit implements Footprint {
   private orderMovementCleanup(): void {
     this.patrolCenter = null;
     this.counterTarget = null;
+    this.pursuitTarget = null;
     this.arrivalArea = undefined;
     this.mesh.rotation.z = 0;
   }
@@ -162,13 +170,17 @@ export class Unit implements Footprint {
     this.spawnProtection = remaining > 1e-9 ? remaining : 0;
   }
 
-  takeDamage(damage: number, attacker?: AttackTarget): void {
+  takeDamage(damage: number, attacker?: AttackTarget, canPursue = false): void {
     if (!this.alive()) return;
     if (this.spawnProtection === 0) this.hp -= damage;
-    if (!this.canReceiveOrders || !this.deploymentGoal || !attacker?.alive() || !this.inAttackRange(attacker)) return;
+    if (!this.canReceiveOrders || this.pursuitTarget || !attacker?.alive() || attacker.team === this.team) return;
+    const inRange = this.inAttackRange(attacker);
+    const pursue = canPursue && !inRange && this.stats.range > 0 && (this.stats.speed ?? 2.2) > 0 && this.canEngage(attacker.pos.y, attacker);
+    if (!pursue && (!this.deploymentGoal || !inRange)) return;
     this.orderMovementCleanup();
     this.setTravelGoal(null, null);
     this.counterTarget = attacker;
+    if (pursue) this.pursuitTarget = attacker;
   }
 
   update(
@@ -176,6 +188,7 @@ export class Unit implements Footprint {
     obstacles: readonly Footprint[],
     findAttackTarget: (unit: Unit, counterTarget: AttackTarget | null) => AttackTarget | null,
     raining: boolean,
+    canSeeTarget: (team: Team, target: AttackTarget) => boolean,
   ): Engagement | undefined {
     const remainingCooldown = this.attackTimer - dt;
     const cooldownOverrun = this.attackTimer > 0 ? Math.max(0, -remainingCooldown) : 0;
@@ -185,7 +198,19 @@ export class Unit implements Footprint {
     const speed = (this.stats.speed ?? 2.2) * (raining && !this.flying ? this.stats.rainResistance / 10 : 1);
     if (this.consumesFlightSupply && !this.returning) this.consumeSupply(speed * this.stats.moveSupply * dt);
     const before = { x: this.pos.x, z: this.pos.z };
-    if (this.deploymentGoal) {
+    const pursuit = this.pursuitTarget;
+    if (pursuit && (!this.canReceiveOrders || !pursuit.alive() || !this.canEngage(pursuit.pos.y, pursuit) || !canSeeTarget(this.team, pursuit))) {
+      this.pursuitTarget = null;
+      this.counterTarget = null;
+      this.navigation = null;
+      if (this.patrolRadius && !this.patrolCenter && this.canReceiveOrders) {
+        const yaw = this.mesh.rotation.y;
+        this.startPatrol({ x: this.pos.x + Math.sin(yaw), z: this.pos.z + Math.cos(yaw) });
+      }
+    }
+    const chase = this.needsToCloseRange() ? this.pursuitTarget : null;
+    const goal = chase?.pos ?? this.deploymentGoal;
+    if (goal) {
       this.turnTankTurret(0, dt);
       if (this.combatProgress > 0) {
         this.setCombatProgress(Math.max(0, this.combatProgress - dt), duration);
@@ -195,17 +220,21 @@ export class Unit implements Footprint {
         }
         return;
       }
-      const goal = this.deploymentGoal;
-      this.move(goal, dt, speed, obstacles);
+      const range = chase ? this.stats.range - Math.min(0.25, this.stats.range / 10) : 0;
+      this.move(goal, dt, speed, obstacles, range);
       if (!this.returning && !this.consumesFlightSupply) this.consumeMovement(before);
       const distance = groundDistanceSquared(this.pos, goal);
-      if (distance < 1e-8 || (!this.returning && this.settledNearSite(distance, dt))) {
+      if (!chase && (distance < 1e-8 || (!this.returning && this.settledNearSite(goal, dt, obstacles)))) {
         if (this.returning) this.withdrawn = true;
         this.setTravelGoal(null, null);
       }
       return;
     }
     if (this.returning || this.supply <= 0) return;
+    if (this.pursuitTarget) {
+      if (this.patrolRadius && (this.navigation || !this.patrolCenter)) this.startPatrol(this.pursuitTarget.pos);
+      this.navigation = null;
+    }
 
     if (this.patrolCenter) {
       const angle = this.patrolAngle + speed * dt / this.patrolRadius;
@@ -218,10 +247,10 @@ export class Unit implements Footprint {
         this.faceMovement(before, dt);
       }
       this.consumeMovement(before);
-      return this.attack(findAttackTarget(this, null), cooldownOverrun);
+      return this.attack(findAttackTarget(this, this.pursuitTarget), cooldownOverrun);
     }
 
-    const aim = findAttackTarget(this, this.counterTarget);
+    const aim = findAttackTarget(this, this.pursuitTarget ?? this.counterTarget);
     if (aim !== this.counterTarget) this.counterTarget = null;
     const aimed = !aim || this.faceTarget(aim.pos, dt);
     if (duration > 0) {
@@ -244,15 +273,25 @@ export class Unit implements Footprint {
     this.supply = Math.max(0, this.supply - cost);
   }
 
+  private needsToCloseRange(): boolean {
+    const target = this.pursuitTarget;
+    if (!target || this.inAttackRange(target)) return false;
+    if (!this.patrolCenter) return true;
+    const closestPass = Math.abs(Math.sqrt(groundDistanceSquared(this.patrolCenter, target.pos)) - this.patrolRadius);
+    return closestPass > this.stats.range;
+  }
+
   /** 棋子已进到据点外侧时，可在落点受阻后就近完成部署。 */
-  private settledNearSite(distance: number, dt: number): boolean {
+  private settledNearSite(goal: GroundPoint, dt: number, obstacles: readonly Footprint[]): boolean {
     const area = this.arrivalArea;
     if (!area) return false;
-    if (groundDistanceSquared(this.pos, area.pos) > area.radius ** 2) {
+    if (groundDistanceSquared(this.pos, area.pos) > area.radius ** 2 ||
+        !obstacles.some((obstacle) => obstacle !== this && overlaps(goal, this.radius, obstacle))) {
       this.bestArrivalDistance = Infinity;
       this.arrivalWait = 0;
       return false;
     }
+    const distance = groundDistanceSquared(this.pos, goal);
     if (distance < this.bestArrivalDistance - 0.0025) {
       this.bestArrivalDistance = distance;
       this.arrivalWait = 0;
@@ -282,7 +321,7 @@ export class Unit implements Footprint {
     if (!aim || this.supply <= 0 || !this.inAttackRange(aim)) return;
     if (this.attackTimer > 0) return { target: aim, fired: false };
 
-    const multiplier = THREE.MathUtils.lerp(BATTLE.minPenetrationMultiplier, BATTLE.maxPenetrationMultiplier, Math.random());
+    const multiplier = rollPenetrationMultiplier();
     const sniperHit = isSniperInfantry(this.stats.model) && aim.pieceType === '兵';
     const damage = sniperHit || this.stats.armorPen * multiplier >= aim.armor ? this.stats.damage : 1;
     this.attackTimer = Math.max(0, 1 / Math.max(0.1, this.stats.attackSpeed) - cooldownOverrun);
@@ -319,26 +358,33 @@ export class Unit implements Footprint {
     };
   }
 
-  private move(goal: GroundPoint, dt: number, speed: number, obstacles: readonly Footprint[]): void {
+  private startPatrol(toward: GroundPoint): void {
+    const angle = Math.atan2(toward.z - this.pos.z, toward.x - this.pos.x);
+    this.patrolCenter = clampToArena(this.patrolPosition(this.pos, angle + Math.PI), this.patrolRadius + this.radius, this.movementBounds);
+    this.patrolAngle = Math.atan2(this.pos.z - this.patrolCenter.z, this.pos.x - this.patrolCenter.x);
+  }
+
+  private move(goal: GroundPoint, dt: number, speed: number, obstacles: readonly Footprint[], stopDistance: number): void {
+    const amount = speed * dt;
+    if (amount <= 0) return;
     const before = { x: this.pos.x, z: this.pos.z };
-    const navigation = this.navigation ??= { route: [], bestDistance: Infinity, stalled: 0 };
-    const waypoint = navigation.route[0];
-    const destination = waypoint ?? goal;
-    moveOnArena(this, destination, speed * dt, obstacles, this.movementBounds);
-    const distance = Math.sqrt(groundDistanceSquared(this.pos, destination));
-    if (waypoint && distance < 1e-4) {
-      navigation.route.shift();
-      navigation.bestDistance = Infinity;
-      navigation.stalled = 0;
-    } else if (distance < navigation.bestDistance - 0.04) {
-      navigation.bestDistance = distance;
-      navigation.stalled = 0;
-    } else if ((navigation.stalled += dt) >= 0.8) {
-      const blockedGoal = obstacles.some((o) => o !== this && overlaps(goal, this.radius, o));
-      navigation.route = blockedGoal ? [] : findLocalDetour(this, goal, obstacles, this.movementBounds);
-      navigation.bestDistance = Infinity;
-      navigation.stalled = 0;
+    const navigation = this.navigation ??= { route: [], goal: null, replanWait: 0 };
+    navigation.replanWait -= dt;
+    const direct = approachPoint(this.pos, goal, stopDistance);
+    if (navigation.replanWait <= 0) {
+      navigation.replanWait = 0.12;
+      if (navigation.goal && groundDistanceSquared(navigation.goal, goal) > 1) navigation.route = [];
+      const waypoint = navigation.route[0];
+      const lookahead = waypoint ? 1.5 + this.radius : 2 + this.radius;
+      if (!canTravelDirectly(this, waypoint ?? direct, obstacles, this.movementBounds, lookahead)) {
+        navigation.route = findArenaRoute(this, goal, obstacles, this.movementBounds, stopDistance);
+        navigation.goal = { x: goal.x, z: goal.z };
+        navigation.replanWait = navigation.route.length ? 0.35 : 0.9;
+      }
     }
+    const waypoint = navigation.route[0];
+    moveOnArena(this, waypoint ?? direct, amount, obstacles, this.movementBounds, { steer: !waypoint });
+    if (waypoint && groundDistanceSquared(this.pos, waypoint) < 1e-8) navigation.route.shift();
     this.faceMovement(before, dt);
   }
 

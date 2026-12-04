@@ -29,11 +29,17 @@ export function getCardType(card: CardDef): CardType {
   return card.flightAltitude > 0 && pieceFamily(card.model) !== 'helicopter' ? 'special' : 'normal';
 }
 
+function speedFromReferenceKmh(referenceKmh: number): number {
+  const speed = Math.cbrt(referenceKmh) / 2;
+  return Math.round(speed * 10) / 10;
+}
+
 export const MISSILE_BLAST_DIAMETER = 3;
 
+// 参考时速和取值依据见 rules/unit-speeds.md。
 export const EFFECT_CARDS: Record<Team, EffectCardDef> = {
-  ally: { kind: 'missile', id: 'df11', name: '东风-11短程弹道导弹', cost: 3, stars: 3, damage: 30, speed: 60, maxDeviation: 2 },
-  enemy: { kind: 'missile', id: 'tomahawk', name: '战斧导弹', cost: 3, stars: 3, damage: 30, speed: 24, maxDeviation: 1 },
+  ally: { kind: 'missile', id: 'df11', name: '东风-11短程弹道导弹', cost: 3, stars: 3, damage: 30, speed: speedFromReferenceKmh(5310), maxDeviation: 2 },
+  enemy: { kind: 'missile', id: 'tomahawk', name: '战斧导弹', cost: 3, stars: 3, damage: 30, speed: speedFromReferenceKmh(885), maxDeviation: 1 },
 };
 
 export function getEffectCard(team: Team, id: string): EffectCardDef | undefined {

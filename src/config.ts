@@ -42,9 +42,9 @@ const BASE_ARENA_WIDTH = 32;
 const BASE_ARENA_DEPTH = 36;
 
 export const ARENA_MAPS = {
-  small: { name: '小型', width: BASE_ARENA_WIDTH * MAP_SCALE, depth: BASE_ARENA_DEPTH * MAP_SCALE, townRows: 1, townColumns: 3, largeTownsPerSide: 1, baseVision: 10, firstUpgradeCost: 10 },
-  medium: { name: '中型', width: 48 * MAP_SCALE, depth: 54 * MAP_SCALE, townRows: 2, townColumns: 3, largeTownsPerSide: 2, baseVision: 15, firstUpgradeCost: 20 },
-  large: { name: '大型', width: 72 * MAP_SCALE, depth: 80 * MAP_SCALE, townRows: 3, townColumns: 4, largeTownsPerSide: 3, baseVision: 20, firstUpgradeCost: 30 },
+  small: { name: '小型', width: BASE_ARENA_WIDTH * MAP_SCALE, depth: BASE_ARENA_DEPTH * MAP_SCALE, townRows: 1, townColumns: 3, largeTownsPerSide: 1, baseVision: 10, firstUpgradeCost: 10, puddleCount: 3 },
+  medium: { name: '中型', width: 48 * MAP_SCALE, depth: 54 * MAP_SCALE, townRows: 2, townColumns: 3, largeTownsPerSide: 2, baseVision: 15, firstUpgradeCost: 20, puddleCount: 6 },
+  large: { name: '大型', width: 72 * MAP_SCALE, depth: 80 * MAP_SCALE, townRows: 3, townColumns: 4, largeTownsPerSide: 3, baseVision: 20, firstUpgradeCost: 30, puddleCount: 9 },
 } as const;
 
 export type ArenaSize = keyof typeof ARENA_MAPS;
@@ -81,9 +81,27 @@ export const OCCUPY = {
 /** 战场规则 */
 export const BATTLE = {
   spawnProtection: 1, // 部署保护（秒）
-  minPenetrationMultiplier: 0.5,
-  maxPenetrationMultiplier: 2,
+  penetrationOutcomes: [
+    { multiplier: 1, chancePercent: 60 },
+    { multiplier: 2, chancePercent: 30 },
+    { multiplier: 3, chancePercent: 10 },
+  ] as const,
 };
+
+export function rollPenetrationMultiplier(): number {
+  const [single, double, triple] = BATTLE.penetrationOutcomes;
+  const roll = Math.random() * 100;
+  if (roll < single.chancePercent) return single.multiplier;
+  if (roll < single.chancePercent + double.chancePercent) return double.multiplier;
+  return triple.multiplier;
+}
+
+export function penetrationChance(basePenetration: number, armor: number): number {
+  const chancePercent = BATTLE.penetrationOutcomes.reduce((total, outcome) => {
+    return basePenetration * outcome.multiplier >= armor ? total + outcome.chancePercent : total;
+  }, 0);
+  return chancePercent / 100;
+}
 
 
 // ---------- 兵种数据库缓存（来自编辑器的单表，按阵营行拆分） ----------

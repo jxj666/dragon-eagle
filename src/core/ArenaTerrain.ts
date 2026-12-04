@@ -1,5 +1,5 @@
 import type { ArenaMap } from '../config';
-import type { Footprint } from './Arena';
+import { distanceToFootprintAxisSquared, overlaps, type Footprint } from './Arena';
 
 export const MAX_TERRAIN_RELIEF = 0.9;
 // The ground mesh and placement sampling share the same grid.
@@ -25,20 +25,49 @@ function noiseAt(x: number, z: number, seed: number): number {
   return north * (1 - v) + south * v;
 }
 
+export interface WaterPuddle extends Footprint {
+  readonly capsule: NonNullable<Footprint['capsule']>;
+}
+
+function makePuddles({ width, depth, puddleCount }: ArenaMap, sites: readonly Footprint[], seed: number): WaterPuddle[] {
+  const puddles: WaterPuddle[] = [];
+  let sample = 0;
+  const random = () => (noiseAt(sample++, 0, seed ^ 0x729a4ce1) + 1) / 2;
+  for (let attempt = 0; puddles.length < puddleCount && attempt < 512; attempt++) {
+    const radius = 0.5 + random();
+    const halfLength = (3 + 3 * random()) / 2 - radius;
+    const angle = Math.PI * random();
+    const inset = 6 + radius + halfLength;
+    const puddle: WaterPuddle = {
+      pos: { x: (random() - 0.5) * (width - 2 * inset), z: (random() - 0.5) * (depth - 2 * inset) },
+      radius,
+      capsule: { x: Math.cos(angle), z: Math.sin(angle), halfLength },
+    };
+    if (sites.some((site) => overlaps(site.pos, site.radius + 1, puddle))) continue;
+    if (puddles.some((other) => overlaps(other.pos, other.capsule.halfLength + other.radius + 3, puddle))) continue;
+    puddles.push(puddle);
+  }
+  return puddles;
+}
+
 /** Baked presentation height. Logical positions and their altitude layers stay unchanged. */
 export class ArenaTerrain {
   readonly columns: number;
   readonly rows: number;
   readonly width: number;
   readonly depth: number;
+  readonly puddles: readonly WaterPuddle[];
   private readonly heights: Float32Array;
 
-  constructor({ width, depth }: ArenaMap, sites: readonly Footprint[], seed = Math.floor(Math.random() * 0x100000000)) {
+  constructor(arena: ArenaMap, sites: readonly Footprint[], seed = Math.floor(Math.random() * 0x100000000)) {
+    const { width, depth } = arena;
     this.width = width;
     this.depth = depth;
     this.columns = Math.ceil(width / targetSpacing);
     this.rows = Math.ceil(depth / targetSpacing);
     this.heights = new Float32Array((this.columns + 1) * (this.rows + 1));
+    this.puddles = makePuddles(arena, sites, seed);
+    const flattened = [...sites, ...this.puddles];
     const stepX = width / this.columns;
     const stepZ = depth / this.rows;
     // Include a cell diagonal so any triangle beneath a building stays flat.
@@ -50,8 +79,9 @@ export class ArenaTerrain {
         const x = col * stepX - width / 2;
         const edgeDistance = Math.min(width / 2 - Math.abs(x), depth / 2 - Math.abs(z));
         let blend = ease(edgeDistance / 6);
-        for (const site of sites) {
-          const clearance = Math.hypot(x - site.pos.x, z - site.pos.z) - site.radius - flatMargin;
+        const point = { x, z };
+        for (const site of flattened) {
+          const clearance = Math.sqrt(distanceToFootprintAxisSquared(point, site)) - site.radius - flatMargin;
           blend = Math.min(blend, ease(clearance / 4));
           if (blend === 0) break;
         }

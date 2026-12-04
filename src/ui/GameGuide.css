@@ -111,18 +111,6 @@ dialog.game-guide .guide-content h3 {
   margin-top: 6px;
 }
 
-.game-guide .guide-map-table :is(th, td) {
-  border-bottom-color: var(--tactical-line, #565847);
-}
-
-.game-guide .guide-map-table :is(thead, tbody tr:nth-child(even)) {
-  background: #34382d;
-}
-
-.game-guide .guide-map-table th {
-  color: #e1ceb0;
-}
-
 .guide-filters {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr)) auto;

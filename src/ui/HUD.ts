@@ -13,7 +13,7 @@ import { Tower } from '../entities/Tower';
 import { Unit } from '../entities/Unit';
 import { EditorPage } from './EditorPage';
 import { CardArtwork } from './CardArtwork';
-import { getCardDisplayName, getCardIdentity } from './CardIdentity';
+import { getCardDisplayName, getCardIdentity, getCardVariantSuffix } from './CardIdentity';
 import { mountFullscreenButton } from './Fullscreen';
 import { mountGameGuide } from './GameGuide';
 import { icon } from './Icons';
@@ -23,7 +23,7 @@ import {
 } from './Language';
 import { Minimap } from './Minimap';
 import type { MinimapState } from './Minimap';
-import { aircraftPatrolRadius, detectionMultiplier, isGroundAttackFighter, pieceFamily, targetsOnlyVehicles } from '../models/PieceDesign';
+import { aircraftPatrolRadius, detectionMultiplier, isGroundAttackFighter, pieceFamily, targetsOnlyVehicles, targetsVehiclesAndHelicopters } from '../models/PieceDesign';
 import { TownModel } from '../models/TownModel';
 import type { ElixirState } from '../systems/EconomySystem';
 import type { GameAudio } from '../audio/GameAudio';
@@ -48,11 +48,6 @@ interface WorldLabel {
   screenY: number;
   displayedHp: number;
   inspection?: { unit: Unit; centerHeight: number; radius: number; selected: boolean; name?: HTMLSpanElement };
-}
-
-function unitHealthWidth(hp: number, maxHp: number): string {
-  const ratio = hp / maxHp;
-  return ratio > 2 / 3 ? '26px' : ratio > 1 / 3 ? '18px' : '10px';
 }
 
 const difficultyOptions: Record<AIDifficulty, Translation> = {
@@ -415,10 +410,17 @@ export class HUD {
         </fieldset>
       </div>
     `;
-    const version = document.createElement('span');
-    version.className = 'intro-version';
-    version.textContent = `v${appVersion}`;
-    this.root.append(intro, version);
+    const footer = document.createElement('footer');
+    footer.className = 'intro-footer';
+    footer.innerHTML = `
+      <ul class="intro-disclaimers" role="list">
+        <li>${localized('对局情境均为虚构', 'Fictional battle scenarios')}</li>
+        <li>${localized('数值按游戏机制设定', 'Stats tuned for gameplay')}</li>
+        <li>${localized('本游戏仅供娱乐', 'For entertainment only')}</li>
+      </ul>
+      <span class="intro-version">v${appVersion}</span>
+    `;
+    this.root.append(intro, footer);
     for (const [id, map] of maps) {
       intro.querySelector(`input[name="arena-size"][value="${id}"]`)!.addEventListener('change', () => {
         this.events.emit<ArenaMap>('map-selected', map);
@@ -524,11 +526,14 @@ export class HUD {
     const [designationZh, weaponTypeZh] = getCardIdentity(def, 'zh');
     const [designationEn, weaponTypeEn] = getCardIdentity(def, 'en');
     const detection = effect ? 1 : detectionMultiplier(def.model);
-    const zhStats = [designationZh, weaponTypeZh, cardTypeName(type, 'zh'), `${def.stars} 星`, `${def.cost} 行动点`, infantry ? '部署 1 名步兵' : '', detail[0]];
-    const enStats = [designationEn, weaponTypeEn, cardTypeName(type, 'en'), `${def.stars}★`, `${def.cost} AP`, infantry ? 'Deploy 1 soldier' : '', detail[1]];
+    const zhStats = [getCardDisplayName(def, 'zh'), cardTypeName(type, 'zh'), `${def.stars} 星`, `${def.cost} 行动点`, infantry ? '部署 1 名步兵' : '', detail[0]];
+    const enStats = [getCardDisplayName(def, 'en'), cardTypeName(type, 'en'), `${def.stars}★`, `${def.cost} AP`, infantry ? 'Deploy 1 soldier' : '', detail[1]];
     if (!effect && targetsOnlyVehicles(def.model)) {
       zhStats.push('仅攻击车辆');
       enStats.push('Vehicles only');
+    } else if (!effect && targetsVehiclesAndHelicopters(def.model)) {
+      zhStats.push('仅攻击车辆和直升机');
+      enStats.push('Vehicles and helicopters only');
     }
     if (detection < 1) {
       zhStats.push(`隐身系数 ${detection}`);
@@ -548,10 +553,23 @@ export class HUD {
     const name = document.createElement('span');
     name.className = 'card-name';
     name.setAttribute('aria-hidden', 'true');
+    const designation = document.createElement('span');
+    designation.className = 'card-designation';
     const model = document.createElement('span');
-    model.className = 'card-designation';
+    model.className = 'card-model';
     bindTranslation(model, 'text', designationZh, designationEn);
-    name.append(model);
+    designation.append(model);
+    const variantZh = getCardVariantSuffix(def, 'zh');
+    if (variantZh) {
+      const variant = document.createElement('span');
+      variant.className = 'card-variant';
+      bindTranslation(variant, 'text', variantZh, getCardVariantSuffix(def, 'en'));
+      designation.append(variant);
+    }
+    const equipment = document.createElement('span');
+    equipment.className = 'card-weapon-type';
+    bindTranslation(equipment, 'text', `· ${weaponTypeZh}`, `· ${weaponTypeEn}`);
+    name.append(designation, equipment);
     card.append(this.artwork.create(effect ? def.id : def.model, this.playerTeam), stars, cost, name);
     const entry = { def, el: card };
     card.addEventListener('click', () => this.selectCard(entry));
@@ -825,7 +843,8 @@ export class HUD {
         el.innerHTML = `<div class="hp-bar" style="width:${maxHp / 10}px"><div class="hp-fill" style="width:${hp / 10}px"></div></div>`;
       } else {
         el.classList.add('world-label--unit');
-        el.innerHTML = `<div class="hp-bar" style="width:${unitHealthWidth(hp, maxHp)}"><div class="hp-fill"></div></div>
+        el.style.width = `${maxHp}px`;
+        el.innerHTML = `<div class="hp-bar"><div class="hp-fill" style="width:${hp / maxHp * 100}%"></div></div>
           <div class="supply-bar"><div class="supply-fill"></div></div>`;
       }
     }
@@ -880,7 +899,7 @@ export class HUD {
           label.fill.style.width = `${hp / 10}px`;
           label.el.setAttribute('aria-valuenow', String(hp));
         } else {
-          label.fill.parentElement!.style.width = unitHealthWidth(hp, label.maxHp);
+          label.fill.style.width = `${hp / label.maxHp * 100}%`;
         }
       }
       if (label.supplyFill && unit) {
@@ -934,7 +953,7 @@ export class HUD {
       if (effect) this.showToast('请选择战场内的导弹落点', 'Choose a missile target on the battlefield');
       else if (aircraftPatrolRadius(def)) this.showToast('请选择战场内的盘旋点', 'Choose a patrol center on the battlefield');
       else if (def.flightAltitude > 0) this.showToast('请选择战场内的飞行落点', 'Choose a flight destination on the battlefield');
-      else this.showToast('请选择战场内、避开主基地的落点', 'Choose a destination on the battlefield clear of the HQ');
+      else this.showToast('请选择地面单位可到达的战场落点', 'Choose a reachable battlefield destination for the ground unit');
     }
     return ok;
   }

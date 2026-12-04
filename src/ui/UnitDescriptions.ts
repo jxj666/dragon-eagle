@@ -4,10 +4,22 @@ import { pieceFamily } from '../models/PieceDesign';
 import { getLanguage, type Language, type Translation } from './Language';
 
 const descriptions = new Map<string, Translation>([
-  ['89式122毫米自行火箭炮', ['履带式火箭炮。在本作中到达落点后架设，为地面部队提供火力支援。', 'Tracked rocket artillery. In the game it sets up at its destination and supports ground forces.']],
-  ['PTZ-89自行反坦克炮', ['履带式自行火炮，抵达落点后架设 3 秒。炮塔可独立转向，只攻击地面车辆。', 'Tracked self-propelled artillery with an independently rotating turret. It sets up for 3 seconds after arriving and targets ground vehicles only.']],
-  ['A-10 对地攻击机', ['鹰方 3 星对地攻击机。围绕落点盘旋，可攻击地面单位和主基地。', 'A 3-star Eagle ground attack aircraft. It circles the selected point and can attack ground units and HQs.']],
-  ['M142自行火箭炮', ['轮式自行火箭炮。在本作中到达落点后架设，攻击地面目标。', 'Wheeled self-propelled rocket artillery. In the game it sets up at its destination and engages ground targets.']],
+  // 装备资料见 https://odin.t2com.army.mil/WEG/Asset/7e6a65b6792ebaa849f8b0f737365fa9
+  ['63A式水陆两用坦克', ['63A 式是中国在 63 式基础上改进的水陆两用轻型坦克，采用舟形车体和喷水推进装置，配备 105 毫米线膛炮。', 'The Type 63A is a Chinese amphibious light tank developed from the Type 63. It has a boat-shaped hull, waterjets, and a 105 mm rifled gun.']],
+  // 装备资料见 https://www.pae.marines.mil/Media/Article/Article/4592814/usmc-takes-receipt-of-first-production-acv-30/
+  ['ACV-30火力支援型', ['ACV-30 是美国海军陆战队 ACV 八轮两栖战车的火力支援型，配备 30 毫米机炮炮塔，用于为登陆步兵提供火力支援。', 'The ACV-30 is the fire-support variant of the U.S. Marine Corps’ eight-wheeled Amphibious Combat Vehicle. Its turret mounts a 30 mm cannon to support infantry ashore.']],
+  // 装备资料见 https://odin.t2com.army.mil/WEG/Asset/1f041f16eb681274d158e2ae1395216b
+  ['红箭-10履带式反坦克导弹车', ['红箭-10 履带式发射车采用 04A 式步战车底盘，车顶装有两组箱式发射器。红箭-10 用于对付装甲车辆和低空低速目标。', 'The tracked HJ-10 carrier uses a ZBD-04A chassis and two box launcher banks. The HJ-10 was developed to engage armored vehicles and low, slow aircraft.']],
+  // 装备资料见 https://oshkoshdefense.com/vehicles/mine-resistant-ambush-protected-mrap/
+  ['M-ATV防地雷反伏击车', ['M-ATV 是奥什科什研制的防地雷反伏击全地形车，用于防护巡逻和人员运输。部分车型配备带防护盾的车顶枪位。', 'The Oshkosh M-ATV is a mine-resistant, ambush-protected all-terrain vehicle for protected patrols and transport. Some variants carry a shielded roof gun station.']],
+  // 装备资料见 https://eng.mod.gov.cn/xb/Home/Focus/4828656.html
+  ['89式122毫米自行火箭炮', ['PHZ-89 是中国研制的履带式自行火箭炮，配备 122 毫米多管火箭发射装置，用于炮兵火力支援。', 'The PHZ-89 is a Chinese tracked rocket artillery vehicle equipped with a 122 mm multiple rocket launcher for artillery support.']],
+  // 装备资料见 https://odin.t2com.army.mil/WEG/Asset/9fa9d22444ba435cae5507d93b8aec33
+  ['PTZ-89自行反坦克炮', ['PTZ-89 是中国研制的履带式自行反坦克炮，主武器为一门 120 毫米滑膛炮，用于对付坦克等装甲车辆。', 'The PTZ-89 is a Chinese tracked tank destroyer armed with a 120 mm smoothbore gun. It was developed to engage tanks and other armored vehicles.']],
+  // 装备资料见 https://www.nationalmuseum.af.mil/Visit/Museum-Exhibits/Fact-Sheets/Display/Article/195855/fairchild-republic-a-10a-thunderbolt-ii/
+  ['A-10 对地攻击机', ['A-10「雷电 II」是美国研制的对地攻击机，配备 GAU-8/A 型 30 毫米机炮，主要为地面部队提供近距空中支援。', 'The A-10 Thunderbolt II is a U.S. ground-attack aircraft designed for close air support. It is armed with a 30 mm GAU-8/A cannon.']],
+  // 装备资料见 https://www.army.mil/article/262457
+  ['M142自行火箭炮', ['M142「海马斯」是美国研制的轮式高机动火箭炮系统，可发射多管火箭炮系列的火箭弹和导弹。', 'The M142 HIMARS is a U.S. wheeled artillery launcher that fires rockets and missiles from the Multiple Launch Rocket System family.']],
   ['95式步枪列兵', ['95式自动步枪是中国研制的制式步枪。1997 年，驻港部队进驻香港时公开携行该枪。它主要供步兵单兵使用。', "The Type 95 is a Chinese service rifle for infantry. It was publicly carried by the Hong Kong Garrison when it entered Hong Kong in 1997."]],
   ['M4A1卡宾枪步兵', ['M4A1 由美国 M4 卡宾枪改进而来，属于从 M16 发展出的枪族，主要作为美军的单兵武器使用。', "The M4A1 is a U.S. service carbine developed from the M4, part of the M16 family of rifles."]],
   ['红箭-12（HJ-12）', ['红箭-12 由中国北方工业研制，属于红箭反坦克导弹系列，供步兵对付坦克等装甲目标。', "Developed by China's Norinco, the HJ-12 is part of the Red Arrow anti-tank missile family. It gives infantry a weapon against tanks and other armored vehicles."]],
@@ -16,17 +28,24 @@ const descriptions = new Map<string, Translation>([
   ['MK22先进狙击步枪（ASR）', ['MK22 源于美国先进狙击步枪项目。美国海军陆战队将其用于狙击手的远距离精确射击任务。', "The MK22 grew out of the U.S. Advanced Sniper Rifle program. The U.S. Marine Corps uses it for long-range precision shooting."]],
   ['前卫-12（QW-12）便携式防空导弹', ['前卫-12 属于中国研制的前卫防空导弹系列，为步兵提供近程防空能力。', "The QW-12 belongs to China's Vanguard family of missiles. It provides infantry with short-range air defense."]],
   ['FIM-92“毒刺”（Stinger）便携式防空导弹', ['FIM-92「毒刺」是美国在冷战时期研制的便携式防空导弹，用于拦截低空目标。', "The FIM-92 Stinger is a U.S. portable air defense missile developed during the Cold War to intercept low-flying aircraft."]],
-  ['猛士三代', ['猛士三代由东风在早期猛士系列基础上发展，是用于人员运输、巡逻及多种专用任务的军用车辆平台。', "Dongfeng developed the third-generation Mengshi from earlier models in the series. It serves in transport, patrol and other specialized roles."]],
+  // 装备资料见 https://www.dfmc.com.cn/news/company/news_20221012_1727.html
+  ['猛士三代', ['猛士三代是东风研制的防护型高机动军车平台，包括六轮构型，可用于人员运输、巡逻和专用任务。', 'Dongfeng’s third-generation Mengshi is a protected tactical vehicle platform with six-wheeled variants for transport, patrol, and specialized roles.']],
   ['悍马', ['HMMWV「悍马」是美国研制的多用途军车，1980 年代进入美军服役，用于人员运输、勤务和巡逻等任务。', "The U.S. military introduced the multipurpose HMMWV in the 1980s for personnel transport, patrol and support duties."]],
   ['59式中型坦克', ['59 式是新中国早期批量生产的中型坦克，1959 年公开亮相，长期用于陆军装甲部队。', "The Type 59 was one of China's early mass-produced medium tanks. It appeared in public in 1959 and served with the army's armored units for many years."]],
   ['15式轻型坦克', ['15 式是中国研制的轻型坦克，2018 年由国防部确认已列装，面向山地、高原等环境的装甲作战任务。', "China confirmed the Type 15 was in service in 2018. It is a light tank intended for armored operations in mountainous and high-altitude terrain."]],
   ['96主战坦克', ['96 式是中国研制的主战坦克，1999 年曾参加国庆阅兵。该系列用于陆军装甲部队，后来发展出 96A 改型。', "The Chinese Type 96 main battle tank appeared in the 1999 National Day parade. The series serves in armored units and later produced the Type 96A."]],
   ['99式主战坦克', ['99 式源于中国第三代主战坦克研制项目，用于陆军装甲突击，后续发展出 99A 改型。', "The Type 99 came out of China's third-generation main battle tank program. It is intended for armored assaults and was later developed into the Type 99A."]],
+  // 两型装备资料见 https://www.mod.gov.cn/gfbw/wzll/yw_214068/16407637.html
+  ['100式主战坦克', ['100 式是中国研制的履带式主战坦克，于 2025 年九三阅兵公开亮相，是新一代装甲突击装备的主要平台。', 'The Type 100 is a Chinese tracked main battle tank that debuted at the September 2025 parade. It is the main vehicle in a new family of armored assault vehicles.']],
+  ['100式支援战车', ['100 式支援战车是与 100 坦克配套的履带式伴随支援装备，于 2025 年九三阅兵一同亮相，用于为装甲部队提供伴随支援。', 'The Type 100 support fighting vehicle is a tracked companion vehicle for the Type 100 tank. The two appeared together at the September 2025 parade.']],
   ['M10“布克”战车', ['M10「布克」源于美国陆军的机动防护火力项目，原计划为步兵旅提供直接火力支援。名称纪念两位姓布克的美国军人。', "The M10 Booker came from the U.S. Army's Mobile Protected Firepower program, which sought direct fire support for infantry brigades. It honors two U.S. service members named Booker."]],
   ['M1主战坦克', ['M1「艾布拉姆斯」于 1980 年进入美国陆军，用于装甲部队的地面作战。该系列后来发展出 M1A1、M1A2 等改型。', "The M1 Abrams entered U.S. Army service in 1980 as a main battle tank for armored ground operations. Later variants include the M1A1 and M1A2."]],
   ['04A式履带步战车', ['04A 式是中国研制的步兵战车，曾在 2015 年胜利日阅兵中亮相，用于运送机械化步兵并提供伴随火力支援。', "The Chinese ZBD-04A infantry fighting vehicle appeared in the 2015 Victory Day parade. It carries mechanized infantry and provides fire support."]],
   ['M2步兵战车', ['M2「布雷德利」是美国研制的步兵战车，名称纪念陆军将领奥马尔·布雷德利。其任务包括运送机械化步兵和提供火力支援。', "The M2 Bradley is named after U.S. Army General Omar Bradley. Its roles include transporting mechanized infantry and providing fire support."]],
-  ['PCL-181型车载加榴炮', ['PCL-181 是中国研制的车载加榴炮。中国军网曾于 2020 年报道该型号交付部队，主要用于炮兵的间接火力支援。', "The PCL-181 is a Chinese truck-mounted howitzer. China Military Online reported deliveries in 2020. Its main purpose is indirect fire support."]],
+  // 装备资料见 https://www.mnd.gov.tw/File/39868#page=2
+  ['PCL-171型车载榴弹炮', ['PCL-171 是中国研制的轻型车载榴弹炮，采用猛士三代六轮双排底盘，车尾装有 122 毫米榴弹炮，用于机动火力支援。', 'The PCL-171 is a Chinese lightweight truck-mounted howitzer. It uses a six-wheeled, double-cab Mengshi III chassis with a rear-mounted 122 mm gun for mobile fire support.']],
+  // 装备资料见 https://odin.t2com.army.mil/WEG/Asset/PCL-181_
+  ['PCL-181型车载加榴炮', ['PCL-181 是中国研制的车载加榴炮，采用六轮卡车底盘，车尾装有 155 毫米加榴炮，用于炮兵的间接火力支援。', 'The PCL-181 is a Chinese truck-mounted howitzer. Its six-wheeled truck chassis carries a rear-mounted 155 mm gun for indirect fire support.']],
   ['PLZ-05自行榴弹炮', ['PLZ-05 是中国研制的自行加榴炮，曾在 2015 年胜利日阅兵中亮相，用于机动炮兵的间接火力支援。', "The Chinese PLZ-05 self-propelled howitzer appeared in the 2015 Victory Day parade. It provides indirect fire support for mobile artillery units."]],
   ['M777榴弹炮', ['M777 是英国 BAE 系统公司为美国陆军和海军陆战队研制的轻型榴弹炮，用于为地面部队提供间接火力支援。', "BAE Systems developed the lightweight M777 howitzer for the U.S. Army and Marine Corps. It provides indirect fire support to ground forces."]],
   ['M109自行榴弹炮', ['M109 系列于 1960 年代开始交付美国陆军，用于随地面部队机动并提供炮兵支援。后续改型包括 M109A6「帕拉丁」。', "The U.S. Army began receiving the M109 in the 1960s. It provides artillery support for mobile ground forces. Later models include the M109A6 Paladin."]],
@@ -46,6 +65,10 @@ const descriptions = new Map<string, Translation>([
   ['M163 火神防空车', ['M163「火神」是美国陆军在 20 世纪 60 年代引入的自行高炮，主要用于保护地面部队免受低空威胁。', "The U.S. Army introduced the M163 Vulcan in the 1960s to defend ground forces from low-altitude air threats."]],
   ['歼-10', ['歼-10 是中国自主研制的多用途战斗机，后续发展出多个改型，用于制空和对地作战。', "The J-10 is a Chinese multirole fighter. Variants evolved to carry out air superiority and strike missions."]],
   ['F-16', ['F-16「战隼」从美国的轻型战斗机项目发展而来，早期作战型于 1979 年交付美国空军。该系列用于空战和对地任务。', "The F-16 Fighting Falcon grew out of the U.S. lightweight fighter program. The first operational version was delivered to the U.S. Air Force in 1979. It serves in air combat and strike roles."]],
+  // 机型资料见 https://www.navair.navy.mil/product/AV-8B-Harrier
+  ['AV-8B“鹞II”攻击机', ['AV-8B「鹞 II」是麦克唐纳·道格拉斯研制的单座轻型攻击机，具备短距起飞和垂直降落能力，主要为美国海军陆战队提供近距空中支援。', 'McDonnell Douglas developed the AV-8B Harrier II as a single-seat light attack aircraft. It can take off from short runways and land vertically, and primarily provides close air support for the U.S. Marine Corps.']],
+  // 机型资料见 https://www.navair.navy.mil/fa-18a-d
+  ['F/A-18-对地', ['F/A-18「大黄蜂」是美国研制的双发舰载战斗攻击机，由麦克唐纳·道格拉斯和诺斯罗普发展，可承担舰队防空和对地打击任务。', 'The F/A-18 Hornet is a U.S. twin-engine carrier-capable strike fighter developed by McDonnell Douglas and Northrop. Its roles include fleet air defense and ground attack.']],
   ['歼轰-7A 飞豹', ['歼轰-7A 是中国「飞豹」歼轰-7 系列的改型，承担对地和对海打击任务，曾在中国航展公开展出。', 'The JH-7A is a variant of the Chinese JH-7 Flying Leopard. It serves in ground and maritime strike roles and has been displayed at Airshow China.']],
   ['F-117A 夜鹰', ['F-117A「夜鹰」由洛克希德研制，是首型投入使用的隐身飞机，主要执行对地打击任务。', 'Lockheed developed the F-117A Nighthawk as the first operational stealth aircraft. Its primary role was ground attack.']],
   ['歼-20', ['歼-20是中国自主研制的重型隐身战斗机，2016 年在中国航展首次公开飞行展示，主要担负制空任务。', "China developed the J-20 as a heavy stealth fighter focused on air superiority. It made its first public flying display at Airshow China in 2016."]],
@@ -61,6 +84,8 @@ const descriptions = new Map<string, Translation>([
   ['歼侦-8F 侦察机', ['歼侦-8F 是中国在歼-8F 基础上发展的侦察型号，用于航空影像侦察。', "China developed the JZ-8F from the J-8F as an aircraft for aerial imaging and reconnaissance."]],
   // 机型资料见 https://www.af.mil/About-Us/Fact-Sheets/Display/Article/104560/u-2stu-2s/
   ['U-2 高空侦察机', ['U-2 由洛克希德在冷战时期研制，原型机于 1955 年首飞，主要用于高空影像与情报侦察。', "Lockheed developed the U-2 during the Cold War. The prototype first flew in 1955. Its primary role is high-altitude imagery and intelligence collection."]],
+  // 机型资料见 https://www.af.mil/About-Us/Fact-Sheets/Display/Article/104516/rq-4-global-hawk/
+  ['RQ-4高空长航时无人侦察机', ['RQ-4「全球鹰」是诺斯罗普·格鲁曼研制的高空长航时无人侦察机，可搭载光电、红外和雷达传感器，长时间获取影像与情报。', 'The Northrop Grumman RQ-4 Global Hawk is a high-altitude, long-endurance uncrewed reconnaissance aircraft. It uses electro-optical, infrared, and radar sensors to collect imagery and intelligence over extended flights.']],
   ['红旗-16F（HQ-16F）中远程防空反导导弹', ['红旗-16F 是中国红旗-16 系列的发展型号，用于区域防空。同系列还包括外贸型号 HQ-16FE。', "The Chinese HQ-16F is a development of the HQ-16 family for area air defense. The family includes the HQ-16FE export variant."]],
   ['MIM-104“爱国者”（Patriot）防空导弹', ['MIM-104「爱国者」是美国研制的陆基地空导弹系统，早期用于防空，后续型号扩展了反导用途。', "The U.S. developed the MIM-104 Patriot for land-based air defense. Later versions added and expanded missile defense capabilities."]],
   ['红旗-9（HQ-9）', ['红旗-9 是中国研制的地空导弹系统，曾于 2009 年国庆阅兵亮相，主要用于远程区域防空。', "The Chinese HQ-9 appeared in the 2009 National Day parade. It is intended for long-range area air defense."]],

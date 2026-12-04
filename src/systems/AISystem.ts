@@ -2,7 +2,7 @@
 // 按可见战况选择防守、争夺或出牌目标。
 // 行动点在部署成功后才扣除（由 Game 转发 ai-deploy-success 事件）。
 
-import { ArenaMap, AI_DEPLOY_COOLDOWN, AI_TOWN_SEARCH_WAIT, BASE_PROGRESSION, BATTLE, DEFAULT_AI_DIFFICULTY, ELIXIR, MAIN_BASE_HP, Team, getBaseUpgradeCost, getCardDefs, regenerateElixir } from '../config';
+import { ArenaMap, AI_DEPLOY_COOLDOWN, AI_TOWN_SEARCH_WAIT, BASE_PROGRESSION, DEFAULT_AI_DIFFICULTY, ELIXIR, MAIN_BASE_HP, Team, getBaseUpgradeCost, getCardDefs, penetrationChance, regenerateElixir } from '../config';
 import type { AIDifficulty, UnitStats } from '../config';
 import { isEffectCard, MISSILE_BLAST_DIAMETER, type CardDef, type EffectCardDef } from '../data/EffectCards';
 import { clampToArena, groundDistanceSquared, type GroundPoint } from '../core/Arena';
@@ -65,9 +65,7 @@ function expectedDps(card: UnitStats, target: ObservedUnit): number {
   if (!canHit(card, target)) return 0;
   const damage = Math.max(0, card.damage - target.damageReduction);
   if (isSniperInfantry(card.model) && target.stats.pieceType === '兵') return damage * card.attackSpeed;
-  const { minPenetrationMultiplier: min, maxPenetrationMultiplier: max } = BATTLE;
-  const armor = target.stats.armor;
-  const chance = armor === 0 ? 1 : Math.max(0, Math.min(1, (max - armor / card.armorPen) / (max - min)));
+  const chance = penetrationChance(card.armorPen, target.stats.armor);
   const graze = Math.max(0, 1 - target.damageReduction);
   return (damage * chance + graze * (1 - chance)) * card.attackSpeed;
 }
@@ -407,7 +405,7 @@ export class AISystem {
         continue;
       }
 
-      const unit = allies.find((ally) => ally.deployed && !ally.flying && !patrolUnits.has(ally.id) &&
+      const unit = allies.find((ally) => ally.deployed && !ally.counterattacking && !ally.flying && !patrolUnits.has(ally.id) &&
         nearSite(ally, site, site.occupyRadius) && !hasEnemyInRange(ally, opponents));
       if (!unit) {
         this.townSearches.delete(site.id);
@@ -432,6 +430,7 @@ export class AISystem {
   private advanceTownPatrol(
     unit: ObservedUnit, patrol: TownPatrol, opponents: readonly ObservedUnit[], reposition: Reposition,
   ): boolean {
+    if (unit.counterattacking) return false;
     if (hasEnemyInRange(unit, opponents)) {
       if (unit.destination) reposition(unit.id, unit.pos, false);
       return false;
@@ -452,7 +451,7 @@ export class AISystem {
     const patrolUnits = new Set([...this.townSearches.values()].map((search) => search.patrol?.unitId));
     let best: (Placement & { unit: ObservedUnit }) | undefined;
     for (const unit of allies) {
-      if (unit.destination || patrolUnits.has(unit.id)) continue;
+      if (unit.destination || unit.counterattacking || patrolUnits.has(unit.id)) continue;
       const fighting = hasEnemyInRange(unit, opponents);
       const occupying = !unit.flying && towns.some((site) =>
         site.team !== unit.team && nearSite(unit, site, site.occupyRadius));
