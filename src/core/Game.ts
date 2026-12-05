@@ -21,6 +21,7 @@ import { DeploymentIndicator } from '../entities/DeploymentIndicator';
 import type { Tower } from '../entities/Tower';
 import { Unit } from '../entities/Unit';
 import { Rain } from '../entities/Rain';
+import { gameplayStart, gameplayStop, requestMidgameAd } from '../platform/CrazyGames';
 
 const groundSize = 400 * MAP_SCALE;
 type CombatSound = { weapon: WeaponKind; position: THREE.Vector3 };
@@ -190,6 +191,8 @@ export class Game {
       this.selectUnits([]);
       this.audio.stopMusic();
       if (winner !== null) this.audio.play(winner === this.playerTeam ? 'victory' : 'defeat');
+      gameplayStop();
+      requestMidgameAd(() => this.audio.setSuspended(true), () => this.audio.setSuspended(false));
     });
     this.events.on('map-selected', (arena: ArenaMap) => this.selectMap(arena));
     this.events.on('difficulty-selected', (difficulty: AIDifficulty) => this.ai.setDifficulty(difficulty));
@@ -212,6 +215,8 @@ export class Game {
       this.paused = paused;
       if (paused) this.setTouchBoxSelection(false);
       this.audio.setMusicPaused(paused);
+      if (paused) gameplayStop();
+      else if (this.started) gameplayStart();
     });
     this.events.on('game-restart', () => {
       // 再来一局：重置战场并直接开始
@@ -321,6 +326,7 @@ export class Game {
   }
 
   private startMatch(team: Team): void {
+    gameplayStart();
     this.audio.unlock();
     this.audio.play('start');
     this.audio.startMusic(team);
@@ -391,6 +397,7 @@ export class Game {
   }
 
   private resetMatch(): void {
+    gameplayStop();
     this.started = false;
     this.paused = false;
     this.inspectedTarget = null;

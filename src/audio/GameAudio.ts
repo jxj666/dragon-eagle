@@ -81,6 +81,12 @@ export class GameAudio {
     if (!muted) this.unlock();
   }
 
+  /** 广告期间临时静音，不改动用户静音偏好。 */
+  setSuspended(suspended: boolean): void {
+    if (!this.context || !this.master) return;
+    this.master.gain.setTargetAtTime(suspended || this.mutedState ? 0 : volume, this.context.currentTime, 0.012);
+  }
+
   /** Call from a pointer or keyboard gesture so mobile browsers can start the audio context. */
   unlock(): void {
     if (this.mutedState) return;

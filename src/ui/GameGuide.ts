@@ -410,7 +410,8 @@ function catalogPortrait(model: CardModel, loading: 'lazy' | 'eager'): HTMLImage
   portrait.className = 'card-art';
   portrait.alt = '';
   portrait.draggable = false;
-  portrait.src = `${import.meta.env.BASE_URL}card-thumbnails/${model}.webp`;
+  const embedded = (window as unknown as { __EMBEDDED_ASSETS__?: Record<string, string> }).__EMBEDDED_ASSETS__;
+  portrait.src = embedded?.[`card-thumbnails/${model}.webp`] ?? `${import.meta.env.BASE_URL}card-thumbnails/${model}.webp`;
   return portrait;
 }
 

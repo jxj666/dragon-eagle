@@ -75,3 +75,4 @@
 - [GitHub Pages 工作流](../.github/workflows/deploy.yml)使用 Node 22 和 pnpm 10.26.2。推送 `main` 或手动触发后，工作流从源码构建并发布 `dist/`。
 - 版本号记录在 [package.json](../package.json)，主菜单右下角显示。每次变动更改孙版本（patch）；每一次提交远程（推送 `main`）更改子版本（minor）。
 - [static/](../static/)保存便于归档或独立托管的快照。需要更新快照时用 `pnpm build --base ./ --outDir static` 构建，以 HTTP 服务预览后提交快照文件。
+- CrazyGames 平台接入在 [CrazyGames.ts](../src/platform/CrazyGames.ts)：动态加载官方 SDK v3，开局/恢复上报 gameplayStart，暂停/退出/结算上报 gameplayStop，结算时请求 midgame 插屏广告，广告期间用 `GameAudio.setSuspended` 临时静音且不写用户偏好。脚本加载失败时全部降级为无操作，`export/` 单文件包离线运行不受影响。
