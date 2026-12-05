@@ -1,6 +1,6 @@
 {
   "name": "long-eagle",
-  "version": "0.6.2",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
   "description": "龙与鹰 - 可爱3D兵棋策略游戏（类皇室战争 / 部落冲突）",
