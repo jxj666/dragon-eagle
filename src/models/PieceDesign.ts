@@ -53,6 +53,7 @@ const families = {
   j10Ground: 'fighter',
   f16Ground: 'fighter',
   av8b: 'fighter',
+  q5: 'fighter',
   fa18Ground: 'fighter',
   a10: 'fighter',
   jh7: 'fighter',
@@ -136,7 +137,7 @@ export function isFighterDesign(design: PieceDesign): boolean {
 
 export function isGroundAttackFighter(design: PieceDesign): boolean {
   return design === 'f15e' || design === 'mq9a' || design === 'j16Ground' || design === 'gj11' || design === 'j10Ground' || design === 'f16Ground' || design === 'fa18Ground'
-    || design === 'av8b' || design === 'a10' || design === 'jh7' || design === 'f117';
+    || design === 'av8b' || design === 'a10' || design === 'jh7' || design === 'f117' || design === 'q5';
 }
 
 /** Multiplier on the opponent's detection circles, independent of terrain fog. */
@@ -278,6 +279,7 @@ export function resolvePieceDesign(name: string): PieceDesign {
   if (/^f\/?a18(?!\d)/.test(key)) return 'fa18Ground';
   if (/^av8b|harrierii|鹞(?:ii|2)/.test(key)) return 'av8b';
   if (/^a10(?!\d)|疣猪|warthog/.test(key)) return 'a10';
+  if (/^(?:强|q|a)5(?!\d)/.test(key)) return 'q5';
   if (/^(?:jh|歼轰)7(?!\d)|飞豹/.test(key)) return 'jh7';
   if (/^f117(?!\d)|夜鹰/.test(key)) return 'f117';
   if (/^(?:j|歼)20(?!\d)/.test(key)) return 'j20';

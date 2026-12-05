@@ -50,7 +50,9 @@ export interface UnitDef {
   flying?: boolean;
 }
 
-const STORAGE_KEY = 'long-eagle-editor-v61';
+const STORAGE_KEY = 'long-eagle-editor-v63';
+const V62_STORAGE_KEY = 'long-eagle-editor-v62';
+const V61_STORAGE_KEY = 'long-eagle-editor-v61';
 const V60_STORAGE_KEY = 'long-eagle-editor-v60';
 const V59_STORAGE_KEY = 'long-eagle-editor-v59';
 const V58_STORAGE_KEY = 'long-eagle-editor-v58';
@@ -413,14 +415,16 @@ export function normalizeTable(t: EditorTable): EditorTable {
 
 /** 读取本地保存的单表；损坏时回退默认值 */
 export function loadEditorTable(): EditorTable {
-  for (const key of [STORAGE_KEY, V60_STORAGE_KEY, V59_STORAGE_KEY, V58_STORAGE_KEY, V57_STORAGE_KEY, V56_STORAGE_KEY, V55_STORAGE_KEY, V54_STORAGE_KEY, V53_STORAGE_KEY, V52_STORAGE_KEY, V51_STORAGE_KEY, V50_STORAGE_KEY, V49_STORAGE_KEY, V48_STORAGE_KEY, V47_STORAGE_KEY, V46_STORAGE_KEY, V45_STORAGE_KEY, V44_STORAGE_KEY, V43_STORAGE_KEY, V42_STORAGE_KEY, V41_STORAGE_KEY, V40_STORAGE_KEY, V39_STORAGE_KEY, V38_STORAGE_KEY, V37_STORAGE_KEY, V36_STORAGE_KEY, V35_STORAGE_KEY, V34_STORAGE_KEY, V33_STORAGE_KEY, V32_STORAGE_KEY, V31_STORAGE_KEY, V30_STORAGE_KEY, V29_STORAGE_KEY, V28_STORAGE_KEY, V27_STORAGE_KEY, V26_STORAGE_KEY, V25_STORAGE_KEY, V24_STORAGE_KEY, V23_STORAGE_KEY, V22_STORAGE_KEY, V21_STORAGE_KEY, V20_STORAGE_KEY, V19_STORAGE_KEY, V18_STORAGE_KEY, V17_STORAGE_KEY, V16_STORAGE_KEY, V15_STORAGE_KEY, V14_STORAGE_KEY, V13_STORAGE_KEY, V12_STORAGE_KEY, V11_STORAGE_KEY, V10_STORAGE_KEY, V9_STORAGE_KEY, V8_STORAGE_KEY, V7_STORAGE_KEY, V6_STORAGE_KEY, V5_STORAGE_KEY, V4_STORAGE_KEY, V3_STORAGE_KEY, V2_STORAGE_KEY]) {
+  for (const key of [STORAGE_KEY, V62_STORAGE_KEY, V61_STORAGE_KEY, V60_STORAGE_KEY, V59_STORAGE_KEY, V58_STORAGE_KEY, V57_STORAGE_KEY, V56_STORAGE_KEY, V55_STORAGE_KEY, V54_STORAGE_KEY, V53_STORAGE_KEY, V52_STORAGE_KEY, V51_STORAGE_KEY, V50_STORAGE_KEY, V49_STORAGE_KEY, V48_STORAGE_KEY, V47_STORAGE_KEY, V46_STORAGE_KEY, V45_STORAGE_KEY, V44_STORAGE_KEY, V43_STORAGE_KEY, V42_STORAGE_KEY, V41_STORAGE_KEY, V40_STORAGE_KEY, V39_STORAGE_KEY, V38_STORAGE_KEY, V37_STORAGE_KEY, V36_STORAGE_KEY, V35_STORAGE_KEY, V34_STORAGE_KEY, V33_STORAGE_KEY, V32_STORAGE_KEY, V31_STORAGE_KEY, V30_STORAGE_KEY, V29_STORAGE_KEY, V28_STORAGE_KEY, V27_STORAGE_KEY, V26_STORAGE_KEY, V25_STORAGE_KEY, V24_STORAGE_KEY, V23_STORAGE_KEY, V22_STORAGE_KEY, V21_STORAGE_KEY, V20_STORAGE_KEY, V19_STORAGE_KEY, V18_STORAGE_KEY, V17_STORAGE_KEY, V16_STORAGE_KEY, V15_STORAGE_KEY, V14_STORAGE_KEY, V13_STORAGE_KEY, V12_STORAGE_KEY, V11_STORAGE_KEY, V10_STORAGE_KEY, V9_STORAGE_KEY, V8_STORAGE_KEY, V7_STORAGE_KEY, V6_STORAGE_KEY, V5_STORAGE_KEY, V4_STORAGE_KEY, V3_STORAGE_KEY, V2_STORAGE_KEY]) {
     try {
       const raw = localStorage.getItem(key);
       if (!raw) continue;
       const parsed = JSON.parse(raw) as unknown;
       if (isValidTable(parsed)) {
         const table = normalizeTable(parsed);
-        const beforeMortarTier = key !== STORAGE_KEY;
+        const beforeQ5 = key !== STORAGE_KEY;
+        const beforeRifleRange = beforeQ5 && key !== V62_STORAGE_KEY;
+        const beforeMortarTier = beforeRifleRange && key !== V61_STORAGE_KEY;
         const beforeM1117 = beforeMortarTier && key !== V60_STORAGE_KEY;
         const beforeZbd86 = beforeM1117 && key !== V59_STORAGE_KEY;
         const beforeZsl92 = beforeZbd86 && key !== V58_STORAGE_KEY;
@@ -614,6 +618,15 @@ export function loadEditorTable(): EditorTable {
             restoreMissingStatsForNewPieces(table);
             insertMissingPieces(table, names);
           }
+        }
+        if (beforeQ5 && !table.columns.includes('强-5 攻击机')) {
+          restoreMissingStatsForNewPieces(table);
+          insertMissingPieces(table, ['强-5 攻击机']);
+        }
+        if (beforeRifleRange) {
+          applyDefaultBalance(table, '95式步枪列兵', { range: 2 });
+          applyDefaultBalance(table, '191式步枪兵', { range: 2.2 });
+          applyDefaultBalance(table, 'M4A1卡宾枪步兵', { range: 2 });
         }
         if (beforeMortarTier) applyDefaultBalance(table, 'M252迫击炮组', { stars: 2 });
         if (beforeM1117 && !table.columns.includes('M-1117安全装甲车')) {

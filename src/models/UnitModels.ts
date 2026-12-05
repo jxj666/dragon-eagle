@@ -2303,6 +2303,38 @@ function harrierAttackAircraft(accent: number): THREE.Group {
   return parts.build([0.40, 0.31, -0.11]);
 }
 
+function q5AttackAircraft(accent: number): THREE.Group {
+  const parts = new Parts();
+  const hull = 0xb6bdb1;
+  const trim = 0x8b948a;
+  fuselage(parts, hull, [[1.04, 0.012, 0.246, 0.262], [0.84, 0.070, 0.186, 0.316],
+    [0.60, 0.122, 0.146, 0.368], [0.30, 0.152, 0.116, 0.398], [-0.02, 0.146, 0.110, 0.390],
+    [-0.40, 0.164, 0.122, 0.384], [-0.76, 0.148, 0.152, 0.360], [-1.00, 0.118, 0.182, 0.330]]);
+  fuselage(parts, glass, [[0.70, 0.018, 0.352, 0.372], [0.58, 0.066, 0.360, 0.452],
+    [0.44, 0.084, 0.380, 0.492], [0.30, 0.074, 0.400, 0.470], [0.20, 0.034, 0.410, 0.436]]);
+  parts.sphere(glassHighlight, [0.013, 0.010, 0.098], [-0.032, 0.468, 0.48]);
+  parts.tube(steel, 0.011, [0, 0.254, 1.02], [0, 0.254, 1.15]);
+  sweptFin(parts, hull, 0, 0.30, 0, [[0, -0.50], [0.60, -0.84], [0.58, -0.98], [0, -1.00]]);
+  for (const side of [-1, 1]) {
+    const intakeX = side * 0.158;
+    fuselage(parts, hull, [[0.42, 0.048, 0.208, 0.330], [0.28, 0.058, 0.186, 0.352],
+      [0.06, 0.052, 0.176, 0.342], [-0.16, 0.038, 0.196, 0.322]], false, intakeX, true);
+    parts.sphere(rubber, [0.036, 0.058, 0.013], [intakeX, 0.268, 0.418]);
+    wingPanel(parts, hull, 0.243, [[side * 0.13, 0.14], [side * 0.84, -0.30],
+      [side * 0.80, -0.46], [side * 0.14, -0.50]]);
+    wingPanel(parts, trim, 0.258, [[side * 0.10, -0.70], [side * 0.45, -0.90],
+      [side * 0.41, -1.00], [side * 0.10, -0.98]]);
+    parts.box(accent, [0.10, 0.012, 0.06], [side * 0.58, 0.270, -0.36]);
+    parts.box(trim, [0.034, 0.062, 0.15], [side * 0.38, 0.196, -0.18]);
+    parts.tube(hull, 0.052, [side * 0.38, 0.140, -0.40], [side * 0.38, 0.140, 0.06], 0.030);
+    parts.box(trim, [0.030, 0.055, 0.12], [side * 0.60, 0.205, -0.30]);
+    parts.tube(trim, 0.046, [side * 0.60, 0.158, -0.44], [side * 0.60, 0.158, -0.16]);
+    parts.tube(steel, 0.038, [side * 0.60, 0.158, -0.16], [side * 0.60, 0.158, -0.146]);
+  }
+  for (const x of [-0.072, 0.072]) jetNozzle(parts, x, -1.00, 0.072);
+  return parts.build([0.60, 0.158, -0.146]);
+}
+
 function reaper(accent: number): THREE.Group {
   const p = new Parts();
   const hull = 0xb0b4b2;
@@ -2917,6 +2949,7 @@ export function buildUnitModel(design: PieceDesign, team: Team): THREE.Group {
     else if (design === 'f117') template = nighthawk(accent);
     else if (design === 'a10') template = thunderbolt(accent);
     else if (design === 'av8b') template = harrierAttackAircraft(accent);
+    else if (design === 'q5') template = q5AttackAircraft(accent);
     else if (design === 'rq4') template = globalHawk(accent);
     else if (airframe) template = rosterFighter(accent, airframe, detectionMultiplier(design) < 1, isGroundAttackFighter(design));
     else if (design === 'type100' || design === 'type100Support') template = type100Vehicle(accent, design === 'type100Support');

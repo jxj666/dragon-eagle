@@ -64,6 +64,7 @@
 | F-16(空)、F-16(地) | 2124 | 6.4 | 取高空 Mach 2 换算。[美国空军 F-16 规格](https://www.af.mil/About-Us/Fact-Sheets/Display/Article/104505/f-16-fighting-falcon/) |
 | A-10 | 676 | 4.4 | 采用 A-10C 公布的 420 mph。[美国空军](https://www.af.mil/About-Us/Fact-Sheets/Display/Article/104490/a-10c-thunderbolt-ii/) |
 | AV-8B「鹞 II」 | 1041 | 5.1 | 取厂商公布的 647 mph。[波音机型史](https://www.boeing.com/content/dam/boeing/v2/company/history/pdf/Boeing_Products.pdf#page=70) |
+| 强-5 | 1210 | 5.3 | 取公开的最大平飞速度。[Nanchang Q-5 - Wikipedia](https://en.wikipedia.org/wiki/Nanchang_Q-5) |
 | 歼-20 | 2124 | 6.4 | 估算，采用 Mach 2 级参考速度。[美国国防情报局《中国军力》](https://www.dia.mil/Portals/110/Images/News/Military_Powers_Publications/China_Military_Power.pdf#page=98) |
 | F-22 | 2124 | 6.4 | 采用官方公布的 Mach 2 级参考速度。[美国空军](https://www.af.mil/About-Us/Fact-Sheets/Display/Article/104506/f-22-raptor/) |
 | 歼-35A | 1912 | 6.2 | 估算，按同类中型战斗机的 Mach 1.6–1.8 取上限作为游戏参考。[美国空军 F-35A 规格](https://www.af.mil/About-Us/Fact-Sheets/Display/Article/478441/f-35a-lightning-ii/) · [美国国防情报局《中国军力》](https://www.dia.mil/Portals/110/Images/News/Military_Powers_Publications/China_Military_Power.pdf#page=98) |

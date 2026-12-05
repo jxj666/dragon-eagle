@@ -33,6 +33,7 @@ const descriptions = new Map<string, Translation>([
   ['PTZ-89自行反坦克炮', ['PTZ-89 是中国研制的履带式自行反坦克炮，主武器为一门 120 毫米滑膛炮，用于对付坦克等装甲车辆。', 'The PTZ-89 is a Chinese tracked tank destroyer armed with a 120 mm smoothbore gun. It was developed to engage tanks and other armored vehicles.']],
   // 装备资料见 https://www.nationalmuseum.af.mil/Visit/Museum-Exhibits/Fact-Sheets/Display/Article/195855/fairchild-republic-a-10a-thunderbolt-ii/
   ['A-10 对地攻击机', ['A-10「雷电 II」是美国研制的对地攻击机，配备 GAU-8/A 型 30 毫米机炮，主要为地面部队提供近距空中支援。', 'The A-10 Thunderbolt II is a U.S. ground-attack aircraft designed for close air support. It is armed with a 30 mm GAU-8/A cannon.']],
+  ['强-5 攻击机', ['强-5 是中国在歼-6 基础上研制的单座双发超音速强击机，采用两侧进气和尖锐机头，主要用于对地近距空中支援。', 'The Nanchang Q-5 (NATO reporting name Fantan) is a Chinese single-seat, twin-engine supersonic attack aircraft developed from the J-6. With side intakes and a pointed nose, it was built for close air support.']],
   // 装备资料见 https://www.army.mil/article/262457
   ['M142自行火箭炮', ['M142「海马斯」是美国研制的轮式高机动火箭炮系统，可发射多管火箭炮系列的火箭弹和导弹。', 'The M142 HIMARS is a U.S. wheeled artillery launcher that fires rockets and missiles from the Multiple Launch Rocket System family.']],
   ['95式步枪列兵', ['95式自动步枪是中国研制的制式步枪。1997 年，驻港部队进驻香港时公开携行该枪。它主要供步兵单兵使用。', "The Type 95 is a Chinese service rifle for infantry. It was publicly carried by the Hong Kong Garrison when it entered Hong Kong in 1997."]],
