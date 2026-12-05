@@ -47,7 +47,7 @@ export class Game {
   private battle: BattleSystem;
   private readonly deploymentIndicator: DeploymentIndicator;
   private deploymentPointer: { x: number; y: number } | null = null;
-  private inspectedTarget: Unit | Tower | null = null;
+  private inspectedTarget: Unit | null = null;
   private economy: EconomySystem;
   private ai: AISystem;
   private hud: HUD;
@@ -259,7 +259,7 @@ export class Game {
   private deployAtScreenPoint(x: number, y: number, touch = false): void {
     if (!this.started || this.paused) return;
     const card = this.hud.getSelectedCard();
-    const target = card ? null : this.hud.pickTargetAt(x, y, this.battle.towers, touch ? 'touch' : 'mouse');
+    const target = card ? null : this.hud.pickTargetAt(x, y, touch ? 'touch' : 'mouse');
     if (touch) this.inspectedTarget = target;
     if (target instanceof Unit && target.team === this.playerTeam && target.canReceiveOrders) {
       if (this.selectionFromBox && this.selectedUnits.has(target)) return;
@@ -486,7 +486,7 @@ export class Game {
     const pointer = this.deploymentPointer;
     if (this.inspectedTarget && (!this.inspectedTarget.alive() || !this.inspectedTarget.mesh.visible)) this.inspectedTarget = null;
     const target = this.started && !this.paused
-      ? pointer ? this.hud.pickTargetAt(pointer.x, pointer.y, this.battle.towers) : this.inspectedTarget
+      ? pointer ? this.hud.pickTargetAt(pointer.x, pointer.y) : this.inspectedTarget
       : null;
     this.hud.showInspection(target);
     this.hud.updateProjected();

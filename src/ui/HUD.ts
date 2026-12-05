@@ -24,7 +24,6 @@ import {
 import { Minimap } from './Minimap';
 import type { MinimapState } from './Minimap';
 import { aircraftPatrolRadius, detectionMultiplier, isGroundAttackFighter, pieceFamily } from '../models/PieceDesign';
-import { TownModel } from '../models/TownModel';
 import type { ElixirState } from '../systems/EconomySystem';
 import type { GameAudio } from '../audio/GameAudio';
 import './TacticalHUD.css';
@@ -86,10 +85,7 @@ export class HUD {
   private readonly labelPosition = new THREE.Vector3();
   private readonly pickRay = new THREE.Raycaster();
   private readonly pickPosition = new THREE.Vector2();
-  private readonly landmarkHits: THREE.Intersection[] = [];
-  private readonly landmarkName = document.createElement('span');
   private namedUnit: Unit | null = null;
-  private namedLandmark: TownModel['landmark'];
   private readonly testBtn: HTMLButtonElement;
   private readonly upgradeBtn: HTMLButtonElement;
   private readonly upgradeLabel: HTMLElement;
@@ -109,7 +105,6 @@ export class HUD {
     this.onDeploy = onDeploy;
     updateDocumentLanguage();
     this.root.classList.add('tactical-hud', 'choosing-team');
-    this.landmarkName.className = 'world-landmark-name';
     this.battlefieldOverlay.className = 'battlefield-overlay';
     const controls = document.createElement('div');
     controls.className = 'battle-controls';
@@ -692,7 +687,7 @@ export class HUD {
     );
   }
 
-  pickTargetAt(clientX: number, clientY: number, towns: readonly Tower[], press?: 'mouse' | 'touch'): Unit | Tower | null {
+  pickTargetAt(clientX: number, clientY: number, press?: 'mouse' | 'touch'): Unit | null {
     const rect = this.battlefieldOverlay.getBoundingClientRect();
     const x = (clientX - rect.left) / rect.width;
     const y = (clientY - rect.top) / rect.height;
@@ -702,7 +697,7 @@ export class HUD {
     const anglePerPixel = 2 / (rect.height * this.camera.projectionMatrix.elements[5]);
     const nearbyMargin = press === 'touch' ? 18 : press === 'mouse' ? 16 : 0;
     const minimumHitRadius = press === 'touch' ? 15 : 5;
-    return this.pickUnit(minimumHitRadius * anglePerPixel, nearbyMargin * anglePerPixel) ?? this.pickLandmark(towns);
+    return this.pickUnit(minimumHitRadius * anglePerPixel, nearbyMargin * anglePerPixel);
   }
 
   private pickUnit(minimumRadius: number, nearbyMargin: number): Unit | null {
@@ -737,41 +732,8 @@ export class HUD {
     return best ?? nearby;
   }
 
-  private pickLandmark(towns: readonly Tower[]): Tower | null {
-    let best: Tower | null = null;
-    let nearest = Infinity;
-    const hits = this.landmarkHits;
-    for (const town of towns) {
-      if (!(town.mesh instanceof TownModel) || !town.alive() || !town.mesh.visible) continue;
-      const landmark = town.mesh.landmark?.mesh;
-      if (!landmark?.visible) continue;
-      landmark.updateWorldMatrix(true, false);
-      hits.length = 0;
-      const hit = this.pickRay.intersectObject(landmark, false, hits)[0];
-      if (!hit || hit.distance >= nearest) continue;
-
-      // 同一城镇的民房或旗帜挡在前面时，光线应命中前方的模型。
-      town.mesh.updateWorldMatrix(true, true);
-      hits.length = 0;
-      if (this.pickRay.intersectObject(town.mesh, true, hits)[0]?.object !== landmark) continue;
-      best = town;
-      nearest = hit.distance;
-    }
-    hits.length = 0;
-    return best;
-  }
-
-  showInspection(target: Unit | Tower | null): void {
-    this.showUnitName(target instanceof Unit ? target : null);
-    const landmark = target instanceof Tower && target.mesh instanceof TownModel ? target.mesh.landmark : undefined;
-    if (landmark === this.namedLandmark) return;
-    this.namedLandmark = landmark;
-    if (landmark) {
-      bindTranslation(this.landmarkName, 'text', landmark.name, landmark.englishName);
-      this.battlefieldOverlay.appendChild(this.landmarkName);
-    } else {
-      this.landmarkName.remove();
-    }
+  showInspection(target: Unit | null): void {
+    this.showUnitName(target);
   }
 
   private showUnitName(unit: Unit | null): void {
@@ -900,29 +862,6 @@ export class HUD {
         label.el.classList.toggle('world-label--returning', unit.returning);
       }
     }
-    if (this.namedLandmark) this.projectLandmarkName(this.namedLandmark.mesh, width, height);
-  }
-
-  private projectLandmarkName(mesh: THREE.Mesh, width: number, height: number): void {
-    const bounds = mesh.geometry.boundingBox!;
-    const v = this.labelPosition;
-    this.camera.updateMatrixWorld();
-    mesh.updateWorldMatrix(true, false);
-    bounds.getCenter(v).applyMatrix4(mesh.matrixWorld).project(this.camera);
-    const offscreen = !width || !height || Math.abs(v.x) > 1 || Math.abs(v.y) > 1 || Math.abs(v.z) > 1;
-    this.landmarkName.classList.toggle('hidden', offscreen);
-    if (offscreen) return;
-    const screenX = Math.round((v.x + 1) * width / 2);
-    const { min, max } = bounds;
-    let top = -Infinity;
-    for (const x of [min.x, max.x]) {
-      for (const z of [min.z, max.z]) {
-        // 取边界盒投影的上沿，正俯视时也能把标签放在模型上方。
-        top = Math.max(top, v.set(x, max.y, z).applyMatrix4(mesh.matrixWorld).project(this.camera).y);
-      }
-    }
-    const screenY = Math.max(25, Math.round((1 - top) * height / 2) - 6);
-    this.landmarkName.style.transform = `translate(${screenX}px, ${screenY}px) translate(-50%, -100%)`;
   }
 
   // ---------- 部署 / 其他 ----------

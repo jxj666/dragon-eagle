@@ -940,16 +940,7 @@ body {
   transform: translateX(-50%);
 }
 
-.world-landmark-name {
-  position: absolute;
-  top: 0;
-  left: 0;
-  pointer-events: none;
-  z-index: 5;
-}
-
-.world-unit-name,
-.world-landmark-name {
+.world-unit-name {
   width: max-content;
   max-width: min(50vw, 220px);
   padding: 3px 8px;

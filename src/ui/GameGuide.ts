@@ -154,7 +154,7 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement): v
               <li>${localized("点小地图可把镜头移到该位置。", "Click or tap the minimap to center the camera there.")}</li>
               <li>${localized("小地图上，菱形是主基地，圆圈是普通城镇，虚线框是镜头范围。", "On the minimap, diamonds mark HQs, circles mark ordinary towns, and the dashed outline shows the camera view.")}</li>
               <li>${localized('小地图上的实心圆、方形和三角分别代表步兵、车辆和飞机。', 'Solid circles, squares and triangles on the minimap mark infantry, vehicles and aircraft.')}</li>
-              <li>${localized("鼠标悬停可看单位和地标名称，手机可在未选牌时轻点模型。", "Hover to see unit or landmark names. On touchscreens, tap a model with no card selected.")}</li>
+              <li>${localized("鼠标悬停可看单位型号，手机可在未选牌时轻点模型。", "Hover to see unit models. On touchscreens, tap a model with no card selected.")}</li>
             </ul>
           </div>
         </div>
@@ -243,8 +243,8 @@ export function mountGameGuide(root: HTMLElement, trigger: HTMLButtonElement): v
               "Hold the pointer near the battlefield edge to pan. Panning gets faster closer to the edge. Middle-drag to grab the map, right-drag to pan faster, left-drag to box-select, hold Shift to rotate, and scroll to zoom. On touchscreens, drag to pan and pinch to zoom, or tap Box select to drag a selection.",
             )}</p>
             <p>${localized(
-              "小地图旁可切换斜视或俯视，点小地图可移动镜头。箭头指向落点，圆圈标出射程或盘旋航线。鼠标悬停或触屏轻点可查看单位型号或地标名称，选中的单位也显示型号。横屏手牌在侧栏滚动，竖屏手牌可在底部横滑。",
-              "Use the minimap controls to change the viewing angle or tap the minimap to move the camera. The arrow marks the destination, and the rings show attack range or patrol paths. Hover or tap to see a unit’s model or a landmark’s name. Selected units also show their model. Scroll the side hand in landscape or swipe the bottom hand in portrait.",
+              "小地图旁可切换斜视或俯视，点小地图可移动镜头。箭头指向落点，圆圈标出射程或盘旋航线。鼠标悬停或触屏轻点可查看单位型号，选中的单位也显示型号。横屏手牌在侧栏滚动，竖屏手牌可在底部横滑。",
+              "Use the minimap controls to change the viewing angle or tap the minimap to move the camera. The arrow marks the destination, and the rings show attack range or patrol paths. Hover or tap to see a unit’s model. Selected units also show their model. Scroll the side hand in landscape or swipe the bottom hand in portrait.",
             )}</p>
           </div>
         </div>
